@@ -44,6 +44,7 @@ library of open movies.
 - **Continue Watching and Next Up.** Pick up where you stopped, and the next episode is ready.
 - **Trakt and Simkl.** What you play is scrobbled; watched marks and resume points follow you to every device.
 - **Your lists.** Trakt and Simkl watchlists and lists, with what your library already holds ready to play.
+- **Movies and Shows.** Browse what is popular, trending and coming soon on Trakt as posters, as on DMM web, and find a title to add.
 - **Calendar.** New episodes of your shows, with an optional alert when one airs (phones and tablets).
 - **See what's in every file.** Resolution, HDR or Dolby Vision, every audio and subtitle track.
 - **Keep it tidy.** Search, filter and sort thousands of items, add magnets and `.torrent` files, clear out duplicates, back up and restore.

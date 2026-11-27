@@ -358,6 +358,29 @@ library holds played from a list; Open on DMM landed signed in on the Pixel; the
 QR code holds the plain page; a list changed on Trakt and a status moved on Simkl showed
 after pull to refresh. Not yet on an iPhone or Apple TV (same code; the iOS bundle builds).
 
+## Movies and Shows
+
+Home's film and TV buttons (on a TV, right of the Home tab) open **Movies** and **Shows**, DMM web's
+`/trakt/movies` and `/trakt/shows` pages as posters: Trakt's box office (films only), popular, trending,
+most played, most watched, most favorited and most anticipated lists, read through DMM's
+`/api/info/trakt?browse=movies|shows` as DMM web reads them, and shown the same way, as one grid with each
+title once: released titles newest first, then upcoming ones soonest first, a title on more of the lists
+first among those of the same date. That is about 430 films and 390 shows.
+
+- A poster opens the title's page, as a list's does ([Lists](#lists)): the library's page when it holds the
+  title (its posters say "In library"), else what it is and **Open on DMM** (a QR code on a TV), where releases
+  are found and added.
+- The last answer is kept on the device: a page opens at once, offline too, and DMM is asked again once it is
+  an hour old, or on pull to refresh. Without an answer, a failed read shows its error with Retry.
+- A self-hosted DMM lists these only with a Trakt client id (`TRAKT_CLIENT_ID`); without one the pages are empty.
+- Not in the app: DMM web's other browse pages (MDBList lists, genres, recently updated) and filters.
+
+Tested on 2026-11-27 against debridmediamanager.com: Fire TV Cube (remote: Home's buttons, the grid, a title's
+page and back to the same poster, Shows failing with Retry while the app's network was blocked and loading after,
+the kept Movies list opening offline) and an iPhone SE (3rd generation) simulator on iOS 26.5 with the demo key
+(both pages, scrolled to the end, a title's page, VoiceOver labels). The first Movies grid showed 1.5 s after
+Select on the Fire TV. Not yet on an Android phone, a real iPhone or an Apple TV (same code).
+
 ## Calendar
 
 Home's calendar button (on a TV, right of the Home tab) opens the episodes of **your shows**: what airs today and
