@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './AppContext';
 import type { MainTabParamList, RootStackParamList } from './navigation';
 import { AccountsScreen } from './screens/AccountsScreen';
+import { BrowseScreen } from './screens/BrowseScreen';
 import { CalendarScreen } from './screens/CalendarScreen';
 import { DetailScreen } from './screens/DetailScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -133,6 +134,7 @@ export function AppNavigation() {
 						<Stack.Screen name="Title" component={TitleScreen} options={{ title: '', headerShown: !Platform.isTV }} />
 						<Stack.Screen name="Lists" component={ListsScreen} options={{ title: 'Lists', headerShown: !Platform.isTV }} />
 						<Stack.Screen name="List" component={ListScreen} options={{ title: '', headerShown: !Platform.isTV }} />
+						<Stack.Screen name="Browse" component={BrowseScreen} options={({ route }) => ({ title: route.params.kind === 'movies' ? 'Movies' : 'Shows', headerShown: !Platform.isTV })} />
 						<Stack.Screen name="Calendar" component={CalendarScreen} options={{ title: 'Calendar', headerShown: !Platform.isTV }} />
 						<Stack.Screen name="Player" component={PlayerScreen} options={PLAYER_SCREEN} />
 					</>

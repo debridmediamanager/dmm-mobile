@@ -292,6 +292,8 @@ export function HomeScreen() {
 						{titles.progress || (continueCards.length || nextCards.length ? 'Press and hold a poster for more' : 'What you play shows up here to continue, and the next episode of each show')}
 					</Text>
 				</View>
+				<IconButton icon="movie-open-outline" label="Movies" color={theme.accent} onPress={() => navigation.navigate('Browse', { kind: 'movies' })} />
+				<IconButton icon="television-classic" label="Shows" color={theme.accent} onPress={() => navigation.navigate('Browse', { kind: 'shows' })} />
 				<IconButton icon="calendar-month" label="Calendar" color={theme.accent} onPress={() => navigation.navigate('Calendar')} />
 				{/* Trakt's and Simkl's lists, while either is connected. */}
 				{trackerLists.length ? <IconButton icon="format-list-bulleted" label="Lists" color={theme.accent} onPress={() => navigation.navigate('Lists')} /> : null}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FlatList, Platform, RefreshControl, SectionList, Text, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ListEntry, TrackerList } from '../lists';
 import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
@@ -99,10 +100,7 @@ export function ListScreen({ route, navigation }: NativeStackScreenProps<RootSta
 	const found = connected.find(({ tracker }) => tracker.api.id === route.params.tracker);
 	const list: TrackerList | undefined = found?.lists.find((other) => other.id === route.params.id);
 	const [refreshing, refresh] = useRefresh(found ? [found.tracker] : []);
-	const [width, setWidth] = useState(0);
 	useEffect(() => navigation.setOptions({ title: list?.name ?? '' }), [list?.name, navigation]);
-	const columns = Math.max(3, Math.floor((width - 2 * PADDING + GAP) / (MIN_CARD + GAP)));
-	const cardWidth = width ? Math.floor((width - 2 * PADDING - GAP * (columns - 1)) / columns) : 0;
 	const held = list?.items.filter((item) => library.has(item.imdbId)).length ?? 0;
 	return (
 		<Screen edges={edges}>
@@ -112,33 +110,47 @@ export function ListScreen({ route, navigation }: NativeStackScreenProps<RootSta
 					{[found.tracker.api.name, count(list.items.length), `${held.toLocaleString()} in your library`].join(' · ')}
 				</Text>
 			) : null}
-			<View style={{ flex: 1 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-				{!list ? (
-					<EmptyState title="This list is gone" detail="It was removed, or its tracker was disconnected." />
-				) : width === 0 ? null : list.items.length === 0 ? (
-					<EmptyState title="Nothing on this list" />
-				) : (
-					<FlatList
-						key={columns}
-						data={list.items}
-						numColumns={columns}
-						keyExtractor={(item) => item.imdbId}
-						initialNumToRender={12}
-						windowSize={7}
-						refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} />}
-						columnWrapperStyle={{ gap: GAP, paddingHorizontal: PADDING }}
-						contentContainerStyle={{ paddingTop: 4, paddingBottom: 24, gap: GAP }}
-						renderItem={({ item }) => (
-							<PosterCard
-								imdbId={item.imdbId}
-								width={cardWidth}
-								{...entryCard(item, library.has(item.imdbId))}
-								onPress={() => navigation.navigate('Title', { imdbId: item.imdbId, kind: item.kind, title: item.title, year: item.year })}
-							/>
-						)}
-					/>
-				)}
-			</View>
+			{!list ? (
+				<EmptyState title="This list is gone" detail="It was removed, or its tracker was disconnected." />
+			) : list.items.length === 0 ? (
+				<EmptyState title="Nothing on this list" />
+			) : (
+				<PosterGrid items={list.items} card={(item) => entryCard(item, library.has(item.imdbId))} refreshing={refreshing} onRefresh={refresh} />
+			)}
 		</Screen>
+	);
+}
+
+/** Titles as a grid of posters (a list, Movies, Shows); a tap opens the title's page. */
+export function PosterGrid({ items, card, refreshing, onRefresh }: { items: readonly ListEntry[]; card: (item: ListEntry) => { title: string; detail: string; label: string; dim?: boolean }; refreshing: boolean; onRefresh: () => void }) {
+	const theme = useAppTheme();
+	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+	const [width, setWidth] = useState(0);
+	const columns = Math.max(3, Math.floor((width - 2 * PADDING + GAP) / (MIN_CARD + GAP)));
+	const cardWidth = width ? Math.floor((width - 2 * PADDING - GAP * (columns - 1)) / columns) : 0;
+	return (
+		<View style={{ flex: 1 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+			{width === 0 ? null : (
+				<FlatList
+					key={columns}
+					data={items}
+					numColumns={columns}
+					keyExtractor={(item) => item.imdbId}
+					initialNumToRender={12}
+					windowSize={7}
+					refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.accent} />}
+					columnWrapperStyle={{ gap: GAP, paddingHorizontal: PADDING }}
+					contentContainerStyle={{ paddingTop: 4, paddingBottom: 24, gap: GAP }}
+					renderItem={({ item }) => (
+						<PosterCard
+							imdbId={item.imdbId}
+							width={cardWidth}
+							{...card(item)}
+							onPress={() => navigation.navigate('Title', { imdbId: item.imdbId, kind: item.kind, title: item.title, year: item.year })}
+						/>
+					)}
+				/>
+			)}
+		</View>
 	);
 }
