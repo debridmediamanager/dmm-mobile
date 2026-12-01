@@ -71,6 +71,18 @@ active devices); Google answers by email to the account owner, usually within 7 
 The answers cited the TorBox out-of-memory crash a tester reported in Discord on
 2026-11-16 (fixed by OTA 1.3.0 #2), the Media3 player, TV remote navigation and the
 per-ABI APKs.
+
+The application's answers as sent (300 characters each at most; rex can reuse the shape):
+
+- **How did you recruit users for your closed test?** We posted a call for testers in the sponsors channel of our Discord server, where existing users of our web app Debrid Media Manager talk. Testers joined our Google Group and opted in with their own Google accounts. No paid testing service and no friends-and-family pool.
+- **How easy was it to recruit testers? (choice)** Neither difficult or easy
+- **Describe the engagement you received from testers** Testers were existing users of our web app. They signed in with their own debrid accounts (such as TorBox) on phones, tablets, Android TV and Fire TV, browsed their own libraries and played films and episodes, which is how we expect real users to use it. Play shows 15 monthly active devices.
+- **Summary of the feedback, and how you collected it** Feedback came in our Discord channel. A tester reported, with a screen recording, a crash after connecting a large TorBox library: the app loaded 1,000 items per page and ran out of memory. We cut it to 200 and shipped the fix the next day. Others asked for iPhone and TV versions.
+- **Who is the intended audience of your app?** Adults who already use our web app, Debrid Media Manager, with an account at a debrid service (Real-Debrid, AllDebrid, TorBox, Premiumize and similar) and want to browse and play the files in their own account on phones, tablets and TVs.
+- **Describe how your app provides value to users** It turns the films and shows already stored in the user's own debrid account into a library with posters, seasons and episodes, and plays them in a built-in player or the user's own player app, with resume, next episode and Trakt or Simkl sync, on phones, tablets, Android TV and Fire TV.
+- **Installs expected in the first year (choice)** 0 - 10K
+- **What changes did you make based on the closed test?** We fixed the crash a tester hit with a large TorBox library (200 items per page instead of 1,000), moved the player to Android's Media3 so HDR, Dolby Vision and TrueHD audio play right on TVs, improved remote navigation on TVs, and split the APK per device type to halve its size.
+- **How did you decide that your app is ready for production?** Testers have used every release since 1.0 on phones, tablets, Android TV and Fire TV. The one crash they reported is fixed, Play vitals show no crashes in the last ten days, and we test each release on a Pixel phone and a Fire TV before it ships.
 Testers join the Google Group
 `dmm-mobile-beta@googlegroups.com` (anyone can join; only managers see members),
 then opt in at https://play.google.com/apps/testing/com.debridmediamanager.library.
@@ -184,7 +196,7 @@ email, review of the first build only.
 been intentionally hidden during the review process", with no further detail. On
 2026-12-02 the rejected versions were renamed 1.3.0 through the API, given build 5
 (no over-the-air updates on Apple platforms, see `docs/releasing.md`), a paragraph
-explaining that at the top of the App Review notes, and resubmitted: resolve the
+explaining that at the top of the App Review notes (as in `review.md`), and resubmitted: resolve the
 `reviewSubmissionItem` (`resolved: true`), then `submitted: true` on the same
 `reviewSubmission`. No Resolution Center message was sent then (that needs a web
 sign-in with a two-factor code).

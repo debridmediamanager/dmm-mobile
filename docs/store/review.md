@@ -20,9 +20,12 @@ browser handoff (`src/demo.ts`, tested in `src/demo.test.ts`).
 - **Sign-in required:** Yes
 - **User name:** `demo`
 - **Password:** `dmmdemo`
-- **Notes** (paste as is, one line per paragraph; under 4,000 characters; sent with 1.2.0):
+- **Notes** (paste as is, one line per paragraph; under 4,000 characters; sent with 1.2.0, and with
+  1.3.0 build 5 on 2026-12-02 with the 5.6 paragraph first):
 
 ```text
+GUIDELINE 5.6 (rejection of 1.2.0 on 16 Nov 2026): 1.2.0 checked our update server at every launch and installed JavaScript updates over the air, so the app could change after your review. Build 5 (version 1.3.0) removes this on iPhone, iPad and Apple TV: the app never checks for or downloads code updates there, and Settings > Version says "Updates come from the App Store". Every change now ships as a new build through App Review. No feature is hidden from review: the demo key below opens sample content only because a reviewer has no debrid account; with a real account the same screens list the user's own files.
+
 DMM Mobile manages the user's own cloud storage at a "debrid" service (Real-Debrid, AllDebrid, TorBox, Premiumize, Offcloud or Debrid-Link): paid cloud download services the user already subscribes to. The app lists the files in that account, plays them in its built-in player or a player app the user picks, adds new downloads to the account and deletes old ones. Nothing is sold in the app.
 
 What the app does not do:
