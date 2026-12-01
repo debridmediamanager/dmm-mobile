@@ -66,6 +66,11 @@ on a Windows machine.
 ### First release on a personal account: the 14-day closed test
 
 Status: closed test approved and live on 2026-11-10 15:36, Android TV active.
+Production access applied for on 2026-12-02 (all three requirements met; 15 monthly
+active devices); Google answers by email to the account owner, usually within 7 days.
+The answers cited the TorBox out-of-memory crash a tester reported in Discord on
+2026-11-16 (fixed by OTA 1.3.0 #2), the Media3 player, TV remote navigation and the
+per-ABI APKs.
 Testers join the Google Group
 `dmm-mobile-beta@googlegroups.com` (anyone can join; only managers see members),
 then opt in at https://play.google.com/apps/testing/com.debridmediamanager.library.
@@ -172,6 +177,17 @@ with a two-factor code. Both platforms appear under the same app; attach the
 iOS build to the iOS version and the tvOS build to the Apple TV version, then
 submit both for review. TestFlight first is cheap: the same builds, testers by
 email, review of the first build only.
+
+### If review cites guideline 5.6
+
+1.2.0 (build 4) was rejected on 2026-11-16 under 5.6, "features that appear to have
+been intentionally hidden during the review process", with no further detail. On
+2026-12-02 the rejected versions were renamed 1.3.0 through the API, given build 5
+(no over-the-air updates on Apple platforms, see `docs/releasing.md`), a paragraph
+explaining that at the top of the App Review notes, and resubmitted: resolve the
+`reviewSubmissionItem` (`resolved: true`), then `submitted: true` on the same
+`reviewSubmission`. No Resolution Center message was sent then (that needs a web
+sign-in with a two-factor code).
 
 ### If review cites guideline 5.2.3
 
