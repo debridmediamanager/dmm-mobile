@@ -198,8 +198,14 @@ been intentionally hidden during the review process", with no further detail. On
 (no over-the-air updates on Apple platforms, see `docs/releasing.md`), a paragraph
 explaining that at the top of the App Review notes (as in `review.md`), and resubmitted: resolve the
 `reviewSubmissionItem` (`resolved: true`), then `submitted: true` on the same
-`reviewSubmission`. No Resolution Center message was sent then (that needs a web
-sign-in with a two-factor code).
+`reviewSubmission`. The Resolution Center thread has no reply box once a
+submission is back in Waiting for Review (checked 2026-12-02), so reply there
+before resubmitting. The thread holds Apple's 16 Nov message ("a pattern of unusual
+behavior ... commonly associated with fraudulent activity", features "intentionally
+hidden during the review process") and a reply of 19 Nov. That reply wrongly said
+build 4 had the "Get fixes automatically" switch: build 4 was uploaded 2026-11-14
+15:17 CET from 5cef3db (`checkAutomatically: ON_LOAD`, no switch), and the switch
+(272a0c0) landed at 19:54. The correction went into the review notes instead.
 
 ### If review cites guideline 5.2.3
 
