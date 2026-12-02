@@ -67,7 +67,10 @@ on a Windows machine.
 
 Status: closed test approved and live on 2026-11-10 15:36, Android TV active.
 Production access applied for on 2026-12-02 (all three requirements met; 15 monthly
-active devices); Google answers by email to the account owner, usually within 7 days.
+active devices); granted by email the same day (2026-12-02 15:54 UTC). On 2026-12-03
+production got all 178 countries / regions of the closed test and release 7 (1.3.0),
+the closed test's bundle, at full rollout with its release notes; sent for review with
+managed publishing off, so it goes live as soon as Google approves it.
 The answers cited the TorBox out-of-memory crash a tester reported in Discord on
 2026-11-16 (fixed by OTA 1.3.0 #2), the Media3 player, TV remote navigation and the
 per-ABI APKs.
