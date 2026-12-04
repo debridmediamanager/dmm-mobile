@@ -24,6 +24,7 @@ import rdArchived from './test/fixtures/rd-info-archived-selection-2026-11-09.js
 import rdEncodedXt from './test/fixtures/rd-addmagnet-encoded-xt-2026-11-09.json';
 import { parseBtihMagnet } from './validation';
 import tbFreePlan from './test/fixtures/tb-user-me-free-plan-2026-11-09.json';
+import tbMylist from './test/fixtures/tb-torrents-mylist-files-and-no-files-2026-12-04.json';
 
 const jsonResponse = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
 	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -51,6 +52,48 @@ describe('provider API envelopes and pagination', () => {
 		expect(items).toHaveLength(450);
 		expect(new Set(items.map((item) => item.id)).size).toBe(450);
 		expect(Math.max(...limits)).toBeLessThanOrEqual(200);
+	});
+
+	// 200 rows a page did not bound the body: each row carried every file (about 880 bytes each), so a page of
+	// releases with many files still ran to tens of megabytes. A 99 MB page with one non-ASCII name reproduced the
+	// Play crash on a Pixel 6 (256 MB heap): StringFactory.newStringFromUtf8Bytes asked for 199 MB (2026-12-04).
+	it('lists TorBox without file lists, so the body does not grow with files, and reads files per item', async () => {
+		const serve = (copies: number) => {
+			const urls: string[] = [];
+			let bytes = 0;
+			const withFiles = tbMylist.withFiles.data.map((row) => ({
+				...row,
+				files: Array.from({ length: copies }, (_, copy) => row.files.map((file) => ({ ...file, id: copy * 1000 + file.id, name: `${file.name}.${copy}` }))).flat(),
+			}));
+			const fetchMock = vi.fn((url: string) => {
+				urls.push(url);
+				const params = new URL(url).searchParams;
+				const id = params.get('id');
+				const torrents = url.includes('/torrents/mylist');
+				// TorBox's answer: files: null on every row with files=false, every file otherwise.
+				const rows = !torrents ? [] : id ? withFiles.filter((row) => String(row.id) === id) : params.get('files') === 'false' ? tbMylist.withoutFiles.data : withFiles;
+				const body = JSON.stringify({ ...tbMylist.withoutFiles, data: rows });
+				if (!id) bytes += body.length;
+				return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }));
+			});
+			vi.stubGlobal('fetch', fetchMock);
+			return { urls, bytes: () => bytes };
+		};
+
+		const small = serve(1);
+		await listLibrary('tb', 'secret-token');
+		const large = serve(500);
+		const items = await listLibrary('tb', 'secret-token');
+		expect(large.bytes()).toBe(small.bytes());
+		expect(large.bytes()).toBeLessThan(10_000);
+		expect(large.urls.filter((url) => url.includes('/mylist'))).toHaveLength(3);
+		for (const url of large.urls) expect(new URL(url).searchParams.get('files')).toBe('false');
+		expect(items.map((item) => [item.title, item.filesLoaded, item.files.length])).toEqual([['Tears of Steel', false, 0], ['Sintel', false, 0]]);
+
+		const sintel = await getLibraryDetail('tb', 'secret-token', items[1].id);
+		expect(sintel.filesLoaded).toBe(true);
+		expect(sintel.files).toHaveLength(11 * 500);
+		expect(sintel.files[0].name).toBe('Sintel/poster.jpg.0');
 	});
 
 	it('walks every Real-Debrid page advertised by x-total-count', async () => {

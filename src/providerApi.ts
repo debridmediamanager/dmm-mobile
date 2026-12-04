@@ -15,8 +15,10 @@ const DL_BASE = 'https://debrid-link.fr/api/v2';
 
 const PAGE_SIZE = 1000;
 /**
- * TorBox lists every file of every item: a 1,000-row page of season packs ran a Galaxy S26 Ultra out of
- * Java heap while expo/fetch made the body a string (2026-11-15). Our 576 torrents are 0.64 MB per 200.
+ * TorBox lists every file of every item unless asked `files=false`: a page of releases with many files ran a Galaxy
+ * S26 Ultra out of Java heap while expo/fetch made the body a string (Play vitals, 2026-11-15 to 12-01). On a Pixel 6
+ * a 99 MB page with one non-ASCII name failed the same way, as Java held it as UTF-16 (199 MB). Without files a row is
+ * about 1 KB, so lists ask `files=false` and an item's files are read when it is opened (`detailTorBox`).
  */
 const TB_PAGE_SIZE = 200;
 /**
@@ -772,7 +774,7 @@ async function listTorBoxEndpoint(
 		const offset = page * TB_PAGE_SIZE;
 		const result = await request<unknown>(
 			'tb',
-			`${TB_BASE}/${path}?offset=${offset}&limit=${TB_PAGE_SIZE}&bypass_cache=true&_fresh=${Date.now()}`,
+			`${TB_BASE}/${path}?offset=${offset}&limit=${TB_PAGE_SIZE}&files=false&bypass_cache=true&_fresh=${Date.now()}`,
 			{ headers: authHeaders(token) },
 			signal
 		);
