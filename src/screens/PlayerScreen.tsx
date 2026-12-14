@@ -17,7 +17,7 @@ import { pngInk, type Ink } from '../png';
 import { refOf, type ScrobbleAction } from '../trackerSync';
 import { historyFor, otherDevice } from '../watched';
 import { isSafeExternalUrl } from '../validation';
-import { ActionSheet, Icon, Pressable, TvScale, type IconName, type SheetAction } from '../ui';
+import { ActionSheet, Icon, Pressable, TvScale, WIDE, type IconName, type SheetAction } from '../ui';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 
@@ -179,7 +179,7 @@ export function PlayerScreen({ route, navigation }: Props) {
 	const slide = useRef(new Animated.Value(0)).current;
 	const [area, setArea] = useState({ width: 0, height: 0 });
 	const windowSize = useWindowDimensions();
-	const phone = !Platform.isTV && Math.min(windowSize.width, windowSize.height) < 600;
+	const phone = !Platform.isTV && Math.min(windowSize.width, windowSize.height) < WIDE;
 	const seekFocused = useRef(false);
 	// Clear of a landscape iPhone's Dynamic Island and a phone's camera cutout.
 	const insets = useSafeAreaInsets();
