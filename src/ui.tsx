@@ -22,10 +22,13 @@ export function TvScale({ children }: { children: ReactNode }) {
 	return <View style={{ width: width / TV_SCALE, height: height / TV_SCALE, transform: [{ scale: TV_SCALE }], transformOrigin: 'top left' }}>{children}</View>;
 }
 
-/** Wide is a tablet or a TV: sheets float in the middle and forms keep a readable width. */
+/** A window this wide lays out as a tablet: 600 is where a phone ends on both platforms, and an unfolded iPhone Duo is 669 across. */
+export const WIDE = 600;
+
+/** Wide is a tablet, an unfolded iPhone Duo or a TV: sheets float in the middle and forms keep a readable width. */
 export function useLayout(): { tv: boolean; wide: boolean } {
 	const { width } = useWindowDimensions();
-	return { tv: Platform.isTV, wide: Platform.isTV || width >= 700 };
+	return { tv: Platform.isTV, wide: Platform.isTV || width >= WIDE };
 }
 
 /** Every button in the app. A TV remote's focus is drawn as an outline inside it: no layout space, and a list row's neighbours cannot cover it. */
@@ -123,9 +126,10 @@ export function QrCode({ value, size = 200 }: { value: string; size?: number }) 
 /** The backdrop and panel of a bottom sheet; on a wide screen the panel floats centred instead. */
 export function useSheetStyles() {
 	const { wide } = useLayout();
-	const { bottom } = useSafeAreaInsets();
-	// A bottom sheet clears the gesture bar; a floating one sits inside the backdrop's padding.
-	return { backdrop: [styles.modalBackdrop, wide && { justifyContent: 'center' as const, padding: 24 }], sheet: [styles.modalSheet, wide ? styles.modalSheetWide : { paddingBottom: 18 + bottom }] };
+	const { bottom, left, right } = useSafeAreaInsets();
+	// A bottom sheet clears the gesture bar; a floating one sits inside the backdrop's padding. Both stay clear of a landscape
+	// iPhone's camera and a folded iPhone Duo's status bar strip.
+	return { backdrop: [styles.modalBackdrop, { paddingLeft: left, paddingRight: right }, wide && { justifyContent: 'center' as const, padding: 24, paddingLeft: 24 + left, paddingRight: 24 + right }], sheet: [styles.modalSheet, wide ? styles.modalSheetWide : { paddingBottom: 18 + bottom }] };
 }
 
 /** The app's one icon set; its font is embedded at build time (expo-font in app.json), so icons draw on first frame. */
@@ -199,11 +203,23 @@ export function IconButton({ icon, label, onPress, color, filled = false, disabl
 	);
 }
 
+/** The least room above a page's first row: what a display's round corners need where iOS reserves nothing. */
+const CORNER_CLEARANCE = 20;
+
 export function Screen({ children, edges = ['top', 'bottom'] }: { children: ReactNode; edges?: Edge[] }) {
 	const theme = useAppTheme();
 	// Apple TV's overscan insets would double under its 2× scale; half of them as padding keeps Apple's margin.
 	if (TV_SCALE > 1) return <View style={[styles.screen, { backgroundColor: theme.background, paddingTop: 30, paddingBottom: 30, paddingRight: 40 }]}>{children}</View>;
-	return <SafeAreaView edges={edges} style={[styles.screen, { backgroundColor: theme.background }]}>{children}</SafeAreaView>;
+	// The sides too: a landscape iPhone's camera, and a folded iPhone Duo's status bar strip on pages without the tabs.
+	// An iPhone Duo on its side has no inset at the top, so the top keeps enough to clear the display's round corners.
+	return (
+		<SafeAreaView
+			edges={{ top: edges.includes('top') ? 'maximum' : 'off', bottom: edges.includes('bottom') ? 'additive' : 'off', left: 'additive', right: 'additive' }}
+			style={[styles.screen, { backgroundColor: theme.background }, edges.includes('top') && { paddingTop: CORNER_CLEARANCE }]}
+		>
+			{children}
+		</SafeAreaView>
+	);
 }
 
 export function EmptyState({ title, detail }: { title: string; detail?: string }) {
