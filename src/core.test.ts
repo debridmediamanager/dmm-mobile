@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addProviderFor, duplicatesToDelete, EMPTY_QUERY, filterAndSortLibrary, groupLibrary, mediaTypeOf, sameHashMergeGroups, titleKeyOf, type LibraryQuery } from './core';
+import { addProviderFor, bulkBlocker, duplicatesToDelete, EMPTY_QUERY, filterAndSortLibrary, groupLibrary, mediaTypeOf, sameHashMergeGroups, titleKeyOf, type LibraryQuery } from './core';
 import type { LibraryItem } from './model';
 import { _testing } from './providerApi';
 import pmDorohedoro from './test/fixtures/pm-dorohedoro-s2-episodes-2026-12-15.json';
@@ -175,6 +175,18 @@ describe('magnet and library boundaries', () => {
 		expect(key('Show.S02.1080p.WEB.mkv')).toBe('tv:show:s2');
 		expect(key('Inception.2010.1080p.BluRay.mkv')).toBe('movie:inception:2010');
 		expect(key('[SubsPlease] Frieren - 27 (1080p).mkv')).toBe('tv:subspleasefrieren27:e27');
+	});
+
+	it('explains an empty bulk action by what was asked, not always as a reinsert (Pixel 6, 2026-12-15)', () => {
+		// "Delete 0 shown" said "Nothing to reinsert" with the reinsert explanation.
+		expect(bulkBlocker('delete', [])?.title).toBe('Nothing to delete');
+		expect(bulkBlocker('delete', [])?.message).not.toMatch(/reinsert/i);
+		expect(bulkBlocker('reinsert', [])?.title).toBe('Nothing to reinsert');
+		expect(bulkBlocker('reinsert', [])?.message).not.toMatch(/Premiumize/);
+		// Rows that cannot be reinserted keep the provider explanation.
+		expect(bulkBlocker('reinsert', [item({ provider: 'pm', reinsertable: false })])?.message).toMatch(/Premiumize, Offcloud and Debrid-Link have no reinsert/);
+		expect(bulkBlocker('delete', [item({})])).toBeNull();
+		expect(bulkBlocker('reinsert', [item({ reinsertable: true })])).toBeNull();
 	});
 
 	it('merges only finished rows that share a hash on the same provider', () => {

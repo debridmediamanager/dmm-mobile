@@ -31,6 +31,7 @@ import {
 	mediaTypeOf,
 	sameHashMergeGroups,
 	titleKeyOf,
+	bulkBlocker,
 	type DuplicateRule,
 	type LibraryQuery,
 	type LibraryView,
@@ -176,11 +177,12 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 	};
 
 	const confirmBulk = (action: 'delete' | 'reinsert', rows: readonly LibraryItem[]) => {
-		const eligible = action === 'reinsert' ? rows.filter((item) => item.reinsertable) : rows;
-		if (eligible.length === 0) {
-			Alert.alert('Nothing to reinsert', 'Premiumize, Offcloud and Debrid-Link have no reinsert, TorBox reannounces only active torrents, and AllDebrid restarts only failed ones.');
+		const blocked = bulkBlocker(action, rows);
+		if (blocked) {
+			Alert.alert(blocked.title, blocked.message);
 			return;
 		}
+		const eligible = action === 'reinsert' ? rows.filter((item) => item.reinsertable) : rows;
 		const verb = action === 'delete' ? 'Deleting' : 'Reinserting';
 		confirmNativeAction(
 			action === 'delete' ? `Delete ${eligible.length}?` : `Reinsert ${eligible.length}?`,

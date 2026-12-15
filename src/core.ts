@@ -245,6 +245,13 @@ export function filterLibrary(
 	});
 }
 
+/** Why a bulk delete or reinsert of these rows cannot start, or null when it can. */
+export function bulkBlocker(action: 'delete' | 'reinsert', rows: readonly LibraryItem[]): { title: string; message: string } | null {
+	if (rows.length === 0) return { title: `Nothing to ${action}`, message: `No items are shown, so there is nothing to ${action}.` };
+	if (action === 'delete' || rows.some((item) => item.reinsertable)) return null;
+	return { title: 'Nothing to reinsert', message: 'Premiumize, Offcloud and Debrid-Link have no reinsert, TorBox reannounces only active torrents, and AllDebrid restarts only failed ones.' };
+}
+
 export type DuplicateRule = 'smaller' | 'bigger' | 'older' | 'newer';
 
 /** For each title group, keep one row and return the rest. `rule` names what gets deleted. */
