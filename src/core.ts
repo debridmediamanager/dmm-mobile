@@ -50,7 +50,7 @@ function guessMediaType(item: Pick<LibraryItem, 'filename' | 'files'>): MediaTyp
 		/[a-z]\s?-\s?\d{2,4}\b/.test(name) ||
 		/\d{2,4}\s?-\s?\d{2,4}\b/.test(name) ||
 		// "S2 - 10", "(2024) - 10", "1x05" and dated episodes.
-		/\bs\d{1,2}\s?-\s?\d{1,4}\b/i.test(name) ||
+		/\bs\d{1,2}\s-\s\d{1,4}\b/i.test(name) ||
 		/[)\]]\s?-\s?\d{1,4}\b/.test(name) ||
 		/\b\d{1,2}x\d{2,3}\b/i.test(name) ||
 		DATED.test(name)
@@ -83,8 +83,11 @@ function titleSuffix(filename: string, mediaType: MediaType): string {
 	const date = filename.match(DATED);
 	if (date) return `${date[1]}-${date[2]}-${date[3]}`;
 	const season = filename.match(/\bs(\d{1,2})\b/i) ?? filename.match(/\bseason[\s.]?(\d{1,2})/i);
-	// "E05", "Episode 5", or an absolute number after a dash ("Title - 27", "S2 - 10").
-	const episode = filename.match(/\be(?:pisode)?[\s.]?(\d{1,4})\b/i) ?? filename.match(/\s-\s?(\d{1,4})\b/);
+	// "E05", "Episode 5", or an absolute number after a dash ("Title - 27", "S2 - 10"); not the start of a range or
+	// list ("E01-E09", "Season 1 - 2 - 3"), nor its end: that is a pack.
+	const episode =
+		filename.match(/(?<![-~]\s?)\be(?:pisode)?[\s.]?(\d{1,4})\b(?!\s?[-~]\s?(?:e|ep)?\d)/i) ??
+		filename.match(/(?<!-\s?\d{1,4}\s?)\s-\s?(\d{1,4})\b(?!\s?[-~]\s?\d)/);
 	return `${season ? `s${Number(season[1])}` : ''}${episode ? `e${Number(episode[1])}` : ''}`;
 }
 

@@ -177,6 +177,16 @@ describe('magnet and library boundaries', () => {
 		expect(key('[SubsPlease] Frieren - 27 (1080p).mkv')).toBe('tv:subspleasefrieren27:e27');
 	});
 
+	it('keeps season packs apart from the episodes and packs they overlap', () => {
+		// Real release names: a pack with an episode range or season list is not its first episode, and "S1-2" is not season 1.
+		const key = (filename: string) => titleKeyOf(item({ filename }));
+		expect(key('Dark Matter (2024) Season 1 E01-E09 2160p ATVP WEB-DL DV HDR10+ DDP5_1 Atmos x265 NLsubs')).not.toBe(key('Dark.Matter.S01E01.Pilot.Part.1.1080p.TrueHD.5.1.AVC.REMUX-FraMeSToR.mkv'));
+		expect(key('Rick and Morty Season 1 - 2 - 3 - 4 [1080p] [2.0 MP3] [x265]')).not.toBe(key('Rick and Morty S01E02 Lawnmower Dog 1080p TrueHD 5 1 VC-1 REMUX-FraMeSToR'));
+		expect(key('Dark Matter (2024) Season 1 E01-E09 2160p ATVP WEB-DL DV HDR10+ DDP5_1 Atmos x265 NLsubs')).not.toBe(key('Dark.Matter.S01E09.Episode.#1.9.1080p.TrueHD.5.1.AVC.REMUX-FraMeSToR.mkv'));
+		expect(key('Rick and Morty Season 1 - 2 - 3 - 4 [1080p] [2.0 MP3] [x265]')).toBe('tv:rickandmorty:s1');
+		expect(key('Severance S1-2 2160p HDR 5.1 TXQB')).not.toBe(key('Severance.S01.WEB-DL.2160p.SDR'));
+	});
+
 	it('explains an empty bulk action by what was asked, not always as a reinsert (Pixel 6, 2026-12-15)', () => {
 		// "Delete 0 shown" said "Nothing to reinsert" with the reinsert explanation.
 		expect(bulkBlocker('delete', [])?.title).toBe('Nothing to delete');
