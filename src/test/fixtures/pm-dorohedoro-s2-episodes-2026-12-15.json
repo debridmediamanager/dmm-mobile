@@ -1,0 +1,77 @@
+{
+	"_note": "Premiumize transfer/list, folder/list and item/listall of 2026-12-15, cut to the two Dorohedoro S2 episodes; CDN links redacted.",
+	"transfers": [
+		{
+			"id": "k1Y5gor-czEWIne6Vg-JDQ",
+			"name": "[SubsPlease] Dorohedoro S2 - 10 (1080p) [A4B360B2].mkv",
+			"message": null,
+			"status": "finished",
+			"progress": null,
+			"folder_id": null,
+			"file_id": "xw9fqQYu4cUJjTgP0Le-vQ",
+			"other_cloud_id": null,
+			"created_at": 1789245246,
+			"src": "https://www.premiumize.me/api/job/src?id=k1Y5gor-czEWIne6Vg-JDQ"
+		},
+		{
+			"id": "jLMknM-l65vPFEMaXI5Fqw",
+			"name": "[SubsPlease] Dorohedoro S2 - 11 (1080p) [68D5519C].mkv",
+			"message": null,
+			"status": "finished",
+			"progress": null,
+			"folder_id": null,
+			"file_id": "l1fONRoRtPoChsdORelGMw",
+			"other_cloud_id": null,
+			"created_at": 1789245246,
+			"src": "https://www.premiumize.me/api/job/src?id=jLMknM-l65vPFEMaXI5Fqw"
+		}
+	],
+	"content": [
+		{
+			"id": "xw9fqQYu4cUJjTgP0Le-vQ",
+			"name": "[SubsPlease] Dorohedoro S2 - 10 (1080p) [A4B360B2].mkv",
+			"type": "file",
+			"size": 1503927363,
+			"crc32": "a4b360b2",
+			"created_at": 1789245246,
+			"mime_type": "video/x-matroska",
+			"link": "https://cdn.example/redacted.mkv",
+			"directlink": "https://cdn.example/redacted.mkv",
+			"stream_link": null,
+			"unpackable": false
+		},
+		{
+			"id": "l1fONRoRtPoChsdORelGMw",
+			"name": "[SubsPlease] Dorohedoro S2 - 11 (1080p) [68D5519C].mkv",
+			"type": "file",
+			"size": 1534503247,
+			"crc32": "68d5519c",
+			"created_at": 1789245246,
+			"mime_type": "video/x-matroska",
+			"link": "https://cdn.example/redacted.mkv",
+			"directlink": "https://cdn.example/redacted.mkv",
+			"stream_link": null,
+			"unpackable": false
+		}
+	],
+	"files": [
+		{
+			"id": "xw9fqQYu4cUJjTgP0Le-vQ",
+			"name": "[SubsPlease] Dorohedoro S2 - 10 (1080p) [A4B360B2].mkv",
+			"created_at": 1789245246,
+			"size": 1503927363,
+			"mime_type": "video/x-matroska",
+			"virus_scan": "ok",
+			"path": "[SubsPlease] Dorohedoro S2 - 10 (1080p) [A4B360B2].mkv"
+		},
+		{
+			"id": "l1fONRoRtPoChsdORelGMw",
+			"name": "[SubsPlease] Dorohedoro S2 - 11 (1080p) [68D5519C].mkv",
+			"created_at": 1789245246,
+			"size": 1534503247,
+			"mime_type": "video/x-matroska",
+			"virus_scan": "ok",
+			"path": "[SubsPlease] Dorohedoro S2 - 11 (1080p) [68D5519C].mkv"
+		}
+	]
+}

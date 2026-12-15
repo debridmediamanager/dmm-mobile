@@ -27,6 +27,9 @@ export const EMPTY_QUERY: LibraryQuery = {
 const VIDEO = /\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg|flv|vob|iso)$/i;
 export const isVideoName = (name: string): boolean => VIDEO.test(name);
 
+/** A dated episode: "Show.2024.05.12". */
+const DATED = /\b((?:19|20)\d{2})[.\-_ ](\d{2})[.\-_ ](\d{2})\b/;
+
 const mediaTypes = new WeakMap<object, MediaType>();
 const titleKeys = new WeakMap<object, string>();
 
@@ -45,7 +48,12 @@ function guessMediaType(item: Pick<LibraryItem, 'filename' | 'files'>): MediaTyp
 		/\b(tv|complete)/i.test(name) ||
 		/\b(saison|stage).?\d/i.test(name) ||
 		/[a-z]\s?-\s?\d{2,4}\b/.test(name) ||
-		/\d{2,4}\s?-\s?\d{2,4}\b/.test(name)
+		/\d{2,4}\s?-\s?\d{2,4}\b/.test(name) ||
+		// "S2 - 10", "(2024) - 10", "1x05" and dated episodes.
+		/\bs\d{1,2}\s?-\s?\d{1,4}\b/i.test(name) ||
+		/[)\]]\s?-\s?\d{1,4}\b/.test(name) ||
+		/\b\d{1,2}x\d{2,3}\b/i.test(name) ||
+		DATED.test(name)
 		? 'tv'
 		: 'movie';
 }
@@ -64,13 +72,20 @@ export function parsedTitle(filename: string): string {
 	return normalizeTitle(cut > 0 ? spaced.slice(0, cut) : spaced) || normalizeTitle(filename);
 }
 
-/** What DMM web adds to a title: a film's year, a show's season and episode ("Title ➡️ S03E09"). */
+/**
+ * What DMM web adds to a title: a film's year, a show's season and episode ("Title ➡️ S03E09").
+ * An episode always lands in the key, however it is numbered, so two episodes are never one title's copies.
+ */
 function titleSuffix(filename: string, mediaType: MediaType): string {
 	if (mediaType === 'movie') return filename.match(/\b(19|20)\d{2}\b/)?.[0] ?? '';
-	const episode = filename.match(/\bs(\d{1,2})[\s.]?e(\d{1,3})/i);
-	if (episode) return `s${Number(episode[1])}e${Number(episode[2])}`;
+	const both = filename.match(/\bs(\d{1,2})[\s.]?e(\d{1,3})/i) ?? filename.match(/\b(\d{1,2})x(\d{2,3})\b/i);
+	if (both) return `s${Number(both[1])}e${Number(both[2])}`;
+	const date = filename.match(DATED);
+	if (date) return `${date[1]}-${date[2]}-${date[3]}`;
 	const season = filename.match(/\bs(\d{1,2})\b/i) ?? filename.match(/\bseason[\s.]?(\d{1,2})/i);
-	return season ? `s${Number(season[1])}` : '';
+	// "E05", "Episode 5", or an absolute number after a dash ("Title - 27", "S2 - 10").
+	const episode = filename.match(/\be(?:pisode)?[\s.]?(\d{1,4})\b/i) ?? filename.match(/\s-\s?(\d{1,4})\b/);
+	return `${season ? `s${Number(season[1])}` : ''}${episode ? `e${Number(episode[1])}` : ''}`;
 }
 
 export const titleKeyOf = (item: LibraryItem): string => {

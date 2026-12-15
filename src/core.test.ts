@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addProviderFor, duplicatesToDelete, EMPTY_QUERY, filterAndSortLibrary, groupLibrary, mediaTypeOf, sameHashMergeGroups, titleKeyOf, type LibraryQuery } from './core';
 import type { LibraryItem } from './model';
 import { _testing } from './providerApi';
+import pmDorohedoro from './test/fixtures/pm-dorohedoro-s2-episodes-2026-12-15.json';
 import { isSafeExternalUrl, magnetForHash, parseBtihMagnet } from './validation';
 
 const HASH = '0123456789abcdef0123456789abcdef01234567';
@@ -144,6 +145,36 @@ describe('magnet and library boundaries', () => {
 		expect(ids('bigger')).toEqual(['rd:big', 'rd:mid']);
 		expect(ids('older')).toEqual(['rd:big', 'rd:mid']);
 		expect(ids('newer')).toEqual(['rd:mid', 'rd:small']);
+	});
+
+	it('never counts two episodes of one show as duplicates (Premiumize, 2026-12-15)', () => {
+		// Two SubsPlease episodes named "S2 - 10" and "S2 - 11": typed as films, both keyed "movie:subspleasedorohedoro:".
+		const rows = _testing.buildPremiumizeItems(...([pmDorohedoro.transfers, pmDorohedoro.content, pmDorohedoro.files] as unknown as Parameters<typeof _testing.buildPremiumizeItems>));
+		expect(rows).toHaveLength(2);
+		expect(rows.map(mediaTypeOf)).toEqual(['tv', 'tv']);
+		expect(new Set(rows.map(titleKeyOf)).size).toBe(2);
+		expect(duplicatesToDelete(rows, 'smaller')).toEqual([]);
+		expect([...groupLibrary(rows).titleCounts.values()]).toEqual([1, 1]);
+	});
+
+	it('keys every episode-numbering shape by its episode, and copies of one episode together', () => {
+		const key = (filename: string) => titleKeyOf(item({ filename }));
+		const distinct = [
+			['[SubsPlease] Dorohedoro S2 - 10 (1080p) [A4B360B2].mkv', '[SubsPlease] Dorohedoro S2 - 11 (1080p) [68D5519C].mkv'],
+			['[Group] Show Season 2 - 05 [1080p].mkv', '[Group] Show Season 2 - 06 [1080p].mkv'],
+			['Title (2024) - 10 [1080p].mkv', 'Title (2024) - 11 [1080p].mkv'],
+			['Show.2019.1x05.720p.mkv', 'Show.2019.1x06.720p.mkv'],
+			['Show.2024.05.12.720p.WEB.mkv', 'Show.2024.05.13.720p.WEB.mkv'],
+			['Show.2024.E05.1080p.mkv', 'Show.2024.E06.1080p.mkv'],
+		];
+		for (const [a, b] of distinct) expect(key(a), `${a} / ${b}`).not.toBe(key(b));
+		expect(key('[SubsPlease] Dorohedoro S2 - 10 (1080p) [A4B360B2].mkv')).toBe(key('[SubsPlease] Dorohedoro S2 - 10 (720p) [0F1E2D3C].mkv'));
+		expect(key('Show.2019.1x05.720p.mkv')).toBe(key('Show.2019.1x05.1080p.mkv'));
+		// Unchanged shapes.
+		expect(key('Show.S01E05.1080p.mkv')).toBe('tv:show:s1e5');
+		expect(key('Show.S02.1080p.WEB.mkv')).toBe('tv:show:s2');
+		expect(key('Inception.2010.1080p.BluRay.mkv')).toBe('movie:inception:2010');
+		expect(key('[SubsPlease] Frieren - 27 (1080p).mkv')).toBe('tv:subspleasefrieren27:e27');
 	});
 
 	it('merges only finished rows that share a hash on the same provider', () => {
