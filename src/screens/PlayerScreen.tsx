@@ -11,7 +11,7 @@ import { copyFacts, filmProbe, playerBadges, probeFor } from '../mediaInfo';
 import { PROVIDER_META, type LibraryFile, type LibraryItem } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { FINISHED, playback, playbackKey } from '../playback';
-import { BUILT_IN, chapterAt, clock, chapterMarks, chapterName, chaptersOf, FITS, openFileLink, playerClock, playersForPlatform, ratioBox, SLEEP_MINUTES, sleepLabel, soundUnplayable, SPEEDS, stallMessage, type Fit, type Sleep } from '../player';
+import { BUILT_IN, chapterAt, clock, chapterMarks, chapterName, chaptersOf, FITS, openFileLink, playerClock, playersForPlatform, ratioBox, SLEEP_MINUTES, retryFrom, sleepLabel, soundUnplayable, SPEEDS, stallMessage, type Fit, type Sleep } from '../player';
 import { episodeCode, findEpisode, logoUrl, mainFile, nextEpisode, pickCopy, qualityOf, showEpisodes, type EpisodeCopy } from '../titles';
 import { pngInk, type Ink } from '../png';
 import { refOf, type ScrobbleAction } from '../trackerSync';
@@ -779,7 +779,7 @@ export function PlayerScreen({ route, navigation }: Props) {
 						setError('');
 						soundCheck.current = 'no';
 						setBuffering(true);
-						setStart(position.current.time);
+						setStart(retryFrom(position.current, start));
 						// A new player starts at normal speed: the wrapper may set a rate before its player exists.
 						setRate(1);
 						setAttempt((n) => n + 1);

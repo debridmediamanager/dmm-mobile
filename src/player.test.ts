@@ -7,7 +7,7 @@ vi.mock('expo-intent-launcher', () => ({ startActivityAsync: vi.fn(async () => (
 
 import { Linking } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
-import { chapterAt, chapterMarks, chapterName, chaptersOf, clock, endsAt, iosPlayerUrl, loadPlayer, openFileLink, playerClock, PLAYER_SCREEN, playersForPlatform, playsBuiltIn, ratioBox, sleepLabel, soundUnplayable, stallMessage } from './player';
+import { chapterAt, chapterMarks, chapterName, chaptersOf, clock, endsAt, iosPlayerUrl, loadPlayer, openFileLink, playerClock, PLAYER_SCREEN, playersForPlatform, playsBuiltIn, ratioBox, retryFrom, sleepLabel, soundUnplayable, stallMessage } from './player';
 import { _resetSettingsCache } from './settings';
 
 const TB = 'https://store-024.weur.tb-cdn.st/zip/1?token=abc&x=1';
@@ -207,5 +207,12 @@ describe('a stream that stops or never starts', () => {
 		expect(stallMessage({ time: 0, movedAt: 0, openedAt: T }, T + 3.5 * 60_000)).toBe('It did not start playing in 90 seconds.');
 		// Opening a file is slow on a Fire TV (a 26 s font scan): that is not giving up.
 		expect(stallMessage({ time: 0, movedAt: 0, openedAt: T }, T + 89_000)).toBeNull();
+	});
+
+	it('retries a file that never started from where it was opened, not from the beginning', () => {
+		// Opened at a 42-minute resume point and stuck: the clock still reads 0.
+		expect(retryFrom({ time: 0, movedAt: 0, openedAt: T }, 2_520_000)).toBe(2_520_000);
+		expect(retryFrom({ time: 436_000, movedAt: T, openedAt: T }, 2_520_000)).toBe(436_000);
+		expect(retryFrom({ time: 0, movedAt: 0, openedAt: T }, null)).toBe(0);
 	});
 });

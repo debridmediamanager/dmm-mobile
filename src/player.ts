@@ -201,3 +201,6 @@ export function stallMessage(state: PlayClock, now: number): string | null {
 	if (!state.movedAt) return state.openedAt && now - state.openedAt >= START_MS ? `It did not start playing in ${START_MS / 1000} seconds.` : null;
 	return now - state.movedAt >= STALL_MS ? `Playback stopped at ${clock(state.time)}: the stream stopped arriving.` : null;
 }
+
+/** Where Try again starts: where the clock got to, or where the file was opened when it never started. */
+export const retryFrom = (state: PlayClock, start: number | null): number => (state.movedAt ? state.time : (start ?? 0));
