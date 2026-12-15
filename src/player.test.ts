@@ -7,7 +7,7 @@ vi.mock('expo-intent-launcher', () => ({ startActivityAsync: vi.fn(async () => (
 
 import { Linking } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
-import { chapterAt, chapterMarks, chapterName, chaptersOf, endsAt, iosPlayerUrl, loadPlayer, openFileLink, playerClock, PLAYER_SCREEN, playersForPlatform, playsBuiltIn, ratioBox, sleepLabel, soundUnplayable } from './player';
+import { chapterAt, chapterMarks, chapterName, chaptersOf, clock, endsAt, iosPlayerUrl, loadPlayer, openFileLink, playerClock, PLAYER_SCREEN, playersForPlatform, playsBuiltIn, ratioBox, sleepLabel, soundUnplayable, stallMessage } from './player';
 import { _resetSettingsCache } from './settings';
 
 const TB = 'https://store-024.weur.tb-cdn.st/zip/1?token=abc&x=1';
@@ -189,5 +189,23 @@ describe('chapters', () => {
 		expect(chapterMarks(chapters, 6_901_000)).toEqual([312_480 / 6_901_000, 845_052 / 6_901_000]);
 		// no duration yet (a stream without one)
 		expect(chapterMarks(chapters, 0)).toEqual([]);
+	});
+});
+
+describe('a stream that stops or never starts', () => {
+	const T = 1_800_000_000_000;
+
+	it('stops a stream whose clock has not moved for 30 s, and not before', () => {
+		expect(stallMessage({ time: 436_000, movedAt: T, openedAt: T - 60_000 }, T + 29_000)).toBeNull();
+		expect(stallMessage({ time: 436_000, movedAt: T, openedAt: T - 60_000 }, T + 30_000)).toBe('Playback stopped at 7:16: the stream stopped arriving.');
+		expect(clock(3_723_000)).toBe('1:02:03');
+	});
+
+	it('gives up on a file whose clock never moves (Pixel 6, 2026-12-15)', () => {
+		// Evangelion 1.0, TrueHD on AllDebrid: audio decode errors, then 0:00 and a spinner for 3.5 minutes with no Try again.
+		expect(stallMessage({ time: 0, movedAt: 0, openedAt: T }, T + 30_000)).toBeNull();
+		expect(stallMessage({ time: 0, movedAt: 0, openedAt: T }, T + 3.5 * 60_000)).toBe('It did not start playing in 90 seconds.');
+		// Opening a file is slow on a Fire TV (a 26 s font scan): that is not giving up.
+		expect(stallMessage({ time: 0, movedAt: 0, openedAt: T }, T + 89_000)).toBeNull();
 	});
 });

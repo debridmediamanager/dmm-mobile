@@ -216,7 +216,8 @@ landscape (the rotate button turns a phone to portrait and back).
 - **Next episode**: when an episode ends and the library has the next one (the
   next number in the season, else the next season's first), it starts after a
   10-second countdown, from the same release or provider when it can.
-- A file that does not play, a stream that stops for 30 seconds, or a video whose
+- A file that does not play, a stream that stops for 30 seconds, a file that has
+  not started after 90 seconds, or a video whose
   sound the player cannot decode offers Try again (from where it stopped) and Open
   in another app. On Android it says why (the stream stopped arriving, the
   provider stopped serving the file, or which picture format this device has no

@@ -169,3 +169,35 @@ export const chapterAt = (chapters: Chapter[], ms: number): number => chapters.f
 export const chapterName = (chapters: Chapter[], index: number): string => chapters[index]?.name.trim() || `Chapter ${String(index + 1).padStart(2, '0')}`;
 /** Where the seek bar marks chapter starts, as fractions of the duration: not the start of the file, nothing past its end. */
 export const chapterMarks = (chapters: Chapter[], duration: number): number[] => (duration > 0 ? chapters.map((chapter) => chapter.time / duration).filter((at) => at > 0 && at < 1) : []);
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A position as the player shows it: "4:05", "1:02:03". */
+export const clock = (ms: number): string => {
+	const total = Math.max(0, Math.floor(ms / 1000));
+	const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
+	return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+};
+
+/** A dropped connection leaves libVLC playing a frozen picture with no error (Media3 retries as long): this long without the clock moving is a stop. */
+export const STALL_MS = 30_000;
+
+/**
+ * A file whose clock never moves gets this long: opening one is slower than a stall (libVLC's first font scan on a
+ * Fire TV took 26 s), and one that never starts (a TrueHD track Media3 could not decode on a Pixel 6) has no error.
+ */
+export const START_MS = 90_000;
+
+export interface PlayClock {
+	/** Position in ms. */
+	time: number;
+	/** When the clock last moved; 0 until it first does. */
+	movedAt: number;
+	/** When the player was last asked to play: opened, Try again, or unpaused. */
+	openedAt: number;
+}
+
+/** Why playback has stopped, or null while it is fine. */
+export function stallMessage(state: PlayClock, now: number): string | null {
+	if (!state.movedAt) return state.openedAt && now - state.openedAt >= START_MS ? `It did not start playing in ${START_MS / 1000} seconds.` : null;
+	return now - state.movedAt >= STALL_MS ? `Playback stopped at ${clock(state.time)}: the stream stopped arriving.` : null;
+}

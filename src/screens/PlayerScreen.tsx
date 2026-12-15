@@ -11,7 +11,7 @@ import { copyFacts, filmProbe, playerBadges, probeFor } from '../mediaInfo';
 import { PROVIDER_META, type LibraryFile, type LibraryItem } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { FINISHED, playback, playbackKey } from '../playback';
-import { BUILT_IN, chapterAt, chapterMarks, chapterName, chaptersOf, FITS, openFileLink, playerClock, playersForPlatform, ratioBox, SLEEP_MINUTES, sleepLabel, soundUnplayable, SPEEDS, type Fit, type Sleep } from '../player';
+import { BUILT_IN, chapterAt, clock, chapterMarks, chapterName, chaptersOf, FITS, openFileLink, playerClock, playersForPlatform, ratioBox, SLEEP_MINUTES, sleepLabel, soundUnplayable, SPEEDS, stallMessage, type Fit, type Sleep } from '../player';
 import { episodeCode, findEpisode, logoUrl, mainFile, nextEpisode, pickCopy, qualityOf, showEpisodes, type EpisodeCopy } from '../titles';
 import { pngInk, type Ink } from '../png';
 import { refOf, type ScrobbleAction } from '../trackerSync';
@@ -25,8 +25,6 @@ const SKIP_MS = 10_000;
 const SAVE_EVERY_MS = 5_000;
 const HIDE_AFTER_MS = 4_000;
 const NEXT_IN_S = 10;
-/** A dropped connection leaves libVLC playing a frozen picture with no error (Media3 retries as long): this long without the clock moving is a stop. */
-const STALL_MS = 30_000;
 const SUBTITLE = /\.(srt|ass|ssa|vtt|sub)$/i;
 const ACCENT = '#8ab4ff';
 /** Audio and subtitle delay steps, as VLC's own keys move them. */
@@ -34,12 +32,6 @@ const DELAY_STEP_MS = 50;
 
 const baseName = (name: string) => name.split('/').pop() ?? name;
 const stem = (name: string) => baseName(name).replace(/\.[^.]+$/, '');
-const pad = (n: number) => String(n).padStart(2, '0');
-export const clock = (ms: number): string => {
-	const total = Math.max(0, Math.floor(ms / 1000));
-	const [h, m, s] = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60];
-	return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-};
 const episodeLabel = (copy: EpisodeCopy) => (copy.ref ? episodeCode(copy.ref.season, copy.ref.episode, copy.ref.end) : baseName(copy.file.name));
 /** VLC names tracks after their language and title, which repeat; the sheet needs each label once. */
 const uniqueLabels = (names: string[]) => names.map((name, n) => (names.indexOf(name) === n ? name : `${name} (${names.slice(0, n + 1).filter((other) => other === name).length})`));
@@ -147,7 +139,7 @@ export function PlayerScreen({ route, navigation }: Props) {
 
 	const player = useRef<PlayerRef>(null);
 	const mounted = useRef(true);
-	const position = useRef({ time: 0, duration: 0, savedAt: 0, movedAt: 0 });
+	const position = useRef({ time: 0, duration: 0, savedAt: 0, movedAt: 0, openedAt: 0 });
 	/** Whether the sound was checked once the video started: 'asked' while libVLC lists its tracks. */
 	const soundCheck = useRef<'no' | 'asked' | 'done'>('no');
 	/** Where playback starts; null while asking whether to resume. */
@@ -303,12 +295,14 @@ export function PlayerScreen({ route, navigation }: Props) {
 	const skip = useCallback((ms: number) => seekTo(position.current.time + ms), [seekTo]);
 	useEffect(() => {
 		if (paused || error || countdown !== null || start === null) return undefined;
-		// Counted once the clock has moved: opening a file (libVLC's first font scan on a Fire TV took 26 s) is not a stall.
+		// Each clock is counted from now: a pause or Try again is not a stall.
 		if (position.current.movedAt) position.current.movedAt = Date.now();
+		else position.current.openedAt = Date.now();
 		const timer = setInterval(() => {
-			if (!position.current.movedAt || Date.now() - position.current.movedAt < STALL_MS) return;
+			const stopped = stallMessage(position.current, Date.now());
+			if (!stopped) return;
 			save();
-			setError(`Playback stopped at ${clock(position.current.time)}: the stream stopped arriving.`);
+			setError(stopped);
 		}, 5000);
 		return () => clearInterval(timer);
 	}, [countdown, error, paused, save, start]);
