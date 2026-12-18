@@ -107,6 +107,15 @@ fails unless each one makes sound, and `vlckit/check-hdr.sh` plays the HDR10, HL
 Dolby Vision clips in `vlckit/check/hdr/` and fails unless each frame on screen is still
 PQ or HLG. Add `TVOS=1` for Apple TV. [NOTICE.md](../NOTICE.md) has the licence details.
 
+Known issue, VLCKit 4 only (2026-12-18): a seek to 80% of a 4K HDR10 remux with TrueHD Atmos
+(The Mandalorian S01E01, SiCFoI, 21.4 GB, straight from Real-Debrid) often never plays on:
+on an iPhone 15 Pro playback stayed stuck at the target for 30 s in 4 of 4 tries (one more,
+with libVLC's log on, resumed after 5.2 s), on the Apple TV 4K in 2 of 3. VLCKit 3 resumed
+the same seek every time (iPhone 4 of 4 in 1.6 to 2.0 s, Apple TV 3 of 3 in 1.6 s). A DTS-HD
+DV 7 remux and a DV 8.1 WEB file seek fine on VLCKit 4 (1.6 and 2.2 s). The cause is not
+known; TrueHD is a lead, not a finding. `vlckit/check-hdr.sh --seek name=url` repeats it.
+Hold the App Store build until it is fixed.
+
 `patches/` changes `@lunarr/vlc-player` (applied by `npm ci`): on iPhone, iPad and Apple TV, React
 Native reused a closed player's view for the next video, and a video left paused kept the next one
 from ever starting. `qa/player-reopen.sh <simulator .app>` pauses and closes one clip, opens another
