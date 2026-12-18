@@ -5,8 +5,8 @@
 // tone-maps to SDR before that. Clip names say what they must show: hdr10* and dv81* PQ, hlg* HLG,
 // sdr* SDR. Anything else (dv5*: Dolby Vision profile 5 has no HDR10 base, and libVLC 4 hands it
 // over untagged in a simulator, measured 2026-12-18) is reported, not checked. A clip given as
-// name=url plays that url. With --seek it also seeks
-// each clip to 80% and fails unless playback gets there. Writes its report to Documents/hdr.txt and
+// name=url plays that url. With --seek it also seeks each clip to 80% once its clock runs and fails
+// unless playback gets there; --trace, --log and --opt=:<media option> help find out why. Writes its report to Documents/hdr.txt and
 // stdout, PASS or FAIL on the last line. Built and run by vlckit/check-hdr.sh.
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
@@ -147,7 +147,11 @@ static BOOL isHDRTransfer(NSString *transfer) {
 	[host addSubview:view];
 	VLCMediaPlayer *player = [[VLCMediaPlayer alloc] initWithOptions:@[]];
 	player.drawable = view;
-	player.media = [VLCMedia mediaWithURL:url];
+	VLCMedia *media = [VLCMedia mediaWithURL:url];
+	// --opt=:<libVLC media option>, for example --opt=:no-audio
+	for (NSString *arg in NSProcessInfo.processInfo.arguments)
+		if ([arg hasPrefix:@"--opt="]) [media addOption:[arg substringFromIndex:6]];
+	player.media = media;
 	[player play];
 
 	NSString *layerName = @"none", *transfer = nil;
@@ -175,26 +179,45 @@ static BOOL isHDRTransfer(NSString *transfer) {
 		for (CALayer *layer in layers) [names addObject:NSStringFromClass([layer class])];
 		say(@"layers: %@", [names componentsJoinedByString:@" "]);
 	}
+	if ([NSProcessInfo.processInfo.arguments containsObject:@"--trace"]) {
+		spin(3);
+		say(@"  3 s after the first frame: clock %d ms", player.time.intValue);
+	}
 	NSString *expected = expectedTransfer(name);
 	BOOL ok = !expected || ([expected isEqual:@"SDR"] ? (transfer && !isHDRTransfer(transfer)) : [transfer isEqual:expected]);
 	say(@"%@ %@: %@ layer, frame transfer %@, expected %@, EDR headroom %.2f", !expected ? @"info" : ok ? @"ok  " : @"FAIL",
 		name, layerName, transfer ?: @"(no frame read)", expected ?: @"(not checked)", headroom);
 
 	if (seek) {
+		// Seek once the clock runs, as a viewer does: libVLC 4 drops a seek made before (--early tries it).
+		if (![NSProcessInfo.processInfo.arguments containsObject:@"--early"])
+			for (int tick = 0; tick < 150 && player.time.intValue < 2000; tick++) spin(0.1);
 		int64_t length = player.media.length.intValue;
 		int64_t target = length * 8 / 10;
+		if ([NSProcessInfo.processInfo.arguments containsObject:@"--trace"])
+			say(@"  before seek: clock %d ms, position %.4f", player.time.intValue, player.position);
 		player.time = [VLCTime timeWithInt:(int)target];
 		NSDate *asked = [NSDate date];
 		int64_t at = 0;
 		while ([asked timeIntervalSinceNow] > -30) {
 			spin(0.2);
 			at = player.time.intValue;
+			if ([NSProcessInfo.processInfo.arguments containsObject:@"--trace"])
+				say(@"  t+%.1f s: clock %lld ms, position %.4f", -[asked timeIntervalSinceNow], at, player.position);
 			// The clock answers the target at once; a second past it, playback carried on from there.
 			if (at >= target + 1000) break;
 		}
 		BOOL reached = at >= target + 1000;
-		say(@"%@ %@: seek to %lld ms of %lld, playing on from it %@ after %.1f s", reached ? @"ok  " : @"FAIL", name, target, length,
-			reached ? @"yes" : @"no", -[asked timeIntervalSinceNow]);
+#if __has_include(<VLCKit/VLCKit.h>)
+		if ([NSProcessInfo.processInfo.arguments containsObject:@"--log"]) {
+			VLCMediaStats st = player.media.statistics;
+			say(@"stats: state %ld read %llu demux %llu decoded video %llu audio %llu displayed %llu late %llu lost %llu played audio %llu lost audio %llu",
+				(long)player.state, st.readBytes, st.demuxReadBytes, st.decodedVideo, st.decodedAudio, st.displayedPictures,
+				st.latePictures, st.lostPictures, st.playedAudioBuffers, st.lostAudioBuffers);
+		}
+#endif
+		say(@"%@ %@: seek to %lld ms of %lld, playing on from it %@ after %.1f s (clock at %lld ms)", reached ? @"ok  " : @"FAIL", name,
+			target, length, reached ? @"yes" : @"no", -[asked timeIntervalSinceNow], at);
 		ok = ok && reached;
 	}
 	if (!ok) failures++;

@@ -107,21 +107,22 @@ fails unless each one makes sound, and `vlckit/check-hdr.sh` plays the HDR10, HL
 Dolby Vision clips in `vlckit/check/hdr/` and fails unless each frame on screen is still
 PQ or HLG. Add `TVOS=1` for Apple TV. [NOTICE.md](../NOTICE.md) has the licence details.
 
-Known issue, VLCKit 4 only (2026-12-18): a seek to 80% of a 4K HDR10 remux with TrueHD Atmos
-(The Mandalorian S01E01, SiCFoI, 21.4 GB, straight from Real-Debrid) often never plays on:
-on an iPhone 15 Pro playback stayed stuck at the target for 30 s in 4 of 4 tries (one more,
-with libVLC's log on, resumed after 5.2 s), on the Apple TV 4K in 2 of 3. VLCKit 3 resumed
-the same seek every time (iPhone 4 of 4 in 1.6 to 2.0 s, Apple TV 3 of 3 in 1.6 s). A DTS-HD
-DV 7 remux and a DV 8.1 WEB file seek fine on VLCKit 4 (1.6 and 2.2 s). The cause is not
-known; TrueHD is a lead, not a finding. `vlckit/check-hdr.sh --seek name=url` repeats it.
-Hold the App Store build until it is fixed.
+libVLC 4 changed two things about where playback starts, found on 2026-12-18 with a 4K remux
+that looked like a stalled seek. It counts time from `:start-time` rather than from the start of
+the file (`src/input/input.c` subtracts the start from the time and the length), so a video
+resumed at 31:03 reported 0:02 of 7:46 (VLCKit 3: 31:14). And it drops a seek made before its
+clock runs: a seek right after the first frame left the clock running from 0:00, while the same
+seek two seconds later played on from 31:03 in 2.0 s on an iPhone 15 Pro and an Apple TV 4K.
+The patched player view therefore takes `:start-time` itself and seeks to it, like any seek
+asked for that early, once the clock runs, reporting the target until it gets there.
+`qa/player-resume.sh` resumes a clip at 12 s and fails unless it reports 12 s or more of 20 s.
 
 `patches/` changes `@lunarr/vlc-player` (applied by `npm ci`): on iPhone, iPad and Apple TV, React
 Native reused a closed player's view for the next video, and a video left paused kept the next one
 from ever starting. `qa/player-reopen.sh <simulator .app>` pauses and closes one clip, opens another
 and fails unless the second plays, and `qa/player-events.sh <simulator .app>` checks the events the
-screen relies on (Playing, the duration, the audio tracks, a seek and End); run both when the player
-package changes.
+screen relies on (Playing, the duration, the audio tracks, a seek and End), and `qa/player-resume.sh`
+checks a resume; run all three when the player package changes.
 
 ## Store releases
 

@@ -288,7 +288,7 @@ index f8b3904..c2afb73 100644
 +
  @end
 diff --git a/node_modules/@lunarr/vlc-player/ios/VLCPlayerView.swift b/node_modules/@lunarr/vlc-player/ios/VLCPlayerView.swift
-index 831c97e..121f0c3 100644
+index 831c97e..2b9c51d 100644
 --- a/node_modules/@lunarr/vlc-player/ios/VLCPlayerView.swift
 +++ b/node_modules/@lunarr/vlc-player/ios/VLCPlayerView.swift
 @@ -1,12 +1,16 @@
@@ -313,7 +313,7 @@ index 831c97e..121f0c3 100644
  /// Swift core hosting a libvlc `VLCMediaPlayer`.
  ///
  /// The Fabric `VLCPlayerComponentView` (Objective-C++) is the host view that
-@@ -37,9 +41,9 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+@@ -37,9 +41,16 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
      private var previousTrackEnabled = false
      private var equalizer: VLCAudioEqualizer?
      private var resizeMode = "contain"
@@ -323,10 +323,17 @@ index 831c97e..121f0c3 100644
 +    // VLCKit 4 reports the end as a stop; one the view asked for is not an end.
 +    private var stopRequested = false
 +    private var failed = false
++    // libVLC 4 drops a seek made before its clock runs, and counts time from `:start-time` rather
++    // than from the start of the file, so the resume point and early seeks wait for the clock and
++    // then seek on the file's own timeline (2026-12-18, a 4K remux on an iPhone 15 Pro).
++    private var pendingSeekMs: Int64?
++    private var clockRunning = false
++    // The deferred seek's target, reported until the clock gets there.
++    private var landingMs: Int64?
  
      override public init(frame: CGRect) {
          super.init(frame: frame)
-@@ -176,6 +180,13 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+@@ -176,6 +187,13 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
          // `:no-mediacodec-dr` mode). Force is implicit when enabled.
          let hwEnabled = (src["hwDecoderEnabled"] as? NSNumber)?.intValue ?? -1
  
@@ -340,7 +347,7 @@ index 831c97e..121f0c3 100644
          let newPlayer = VLCMediaPlayer(options: initOptions)
          // Always attach the drawable (as the official app does). libvlc picks
          // audio-only from the stream. Detaching the drawable stalls iOS audio.
-@@ -183,16 +194,20 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+@@ -183,20 +201,31 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
          newPlayer.delegate = self
          newPlayer.scaleFactor = 0
  
@@ -365,7 +372,18 @@ index 831c97e..121f0c3 100644
          }
          media.delegate = self
  
-@@ -206,7 +221,6 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
++        pendingSeekMs = nil
++        clockRunning = false
++        landingMs = nil
+         for option in mediaOptions {
++            if option.hasPrefix(":start-time="), let seconds = Double(option.dropFirst(":start-time=".count)) {
++                if seconds > 0 { pendingSeekMs = Int64(seconds * 1000) }
++                continue
++            }
+             media.addOption(option)
+         }
+ 
+@@ -206,7 +235,6 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
              media.addOption(":avcodec-hw=none")
          }
  
@@ -373,7 +391,20 @@ index 831c97e..121f0c3 100644
          newPlayer.media = media
          player = newPlayer
          applyResizeMode()
-@@ -276,43 +290,59 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+@@ -254,6 +282,12 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+     public func seek(to seconds: Double) {
+         guard let p = player else { return }
+         let ms = Int64(seconds * 1000)
++        if !clockRunning {
++            pendingSeekMs = ms
++            applyPendingSeek(p)
++            onEvent?("Seek", ["currentTime": Int(ms / 1000), "duration": secondsFromTime(p.media?.length)])
++            return
++        }
+         p.time = VLCTime(int: Int32(ms))
+         onEvent?("Seek", [
+             "currentTime": secondsFromTime(p.time),
+@@ -276,43 +310,59 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
  
      // MARK: - Tracks
  
@@ -457,7 +488,7 @@ index 831c97e..121f0c3 100644
      }
  
      public func setSubtitleFile(_ path: String) {
-@@ -458,7 +488,7 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+@@ -458,7 +508,7 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
      public func setResizeMode(_ mode: String?) {
          resizeMode = mode ?? "contain"
          applyResizeMode()
@@ -466,7 +497,7 @@ index 831c97e..121f0c3 100644
          // runloop tick to ensure the first change always lands.
          DispatchQueue.main.async { [weak self] in
              self?.applyResizeMode()
-@@ -472,18 +502,14 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+@@ -472,18 +522,14 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
              // Zoom to fill the view (matching VLC's "fill to screen").
              p.scaleFactor = coverScaleFactor(viewSize: bounds.size, videoSize: p.videoSize)
              p.videoAspectRatio = nil
@@ -486,7 +517,7 @@ index 831c97e..121f0c3 100644
          }
      }
  
-@@ -566,73 +592,63 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+@@ -566,75 +612,77 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
  
      // MARK: - VLCMediaPlayerDelegate
  
@@ -596,10 +627,36 @@ index 831c97e..121f0c3 100644
 +        onEvent?("Buffering", payload)
 +    }
 +
++    /// Seeks to the resume point or an early seek once the clock runs.
++    private func applyPendingSeek(_ p: VLCMediaPlayer) {
++        guard !clockRunning, p.time.intValue > 0 else { return }
++        clockRunning = true
++        if let ms = pendingSeekMs {
++            pendingSeekMs = nil
++            landingMs = ms
++            p.time = VLCTime(int: Int32(ms))
++        }
++    }
++
      public func mediaPlayerTimeChanged(_ aNotification: Notification) {
          guard let p = player else { return }
++        applyPendingSeek(p)
          if progressIntervalMs <= 0 {
-@@ -893,7 +909,7 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+             emitProgress()
+         }
+@@ -882,7 +930,10 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+ 
+     private func emitProgress() {
+         guard let p = player else { return }
+-        let current = secondsFromTime(p.time)
++        applyPendingSeek(p)
++        // Until the seek to it happens, the position is where playback is headed.
++        if let ms = landingMs, Int64(p.time.intValue) >= ms - 1000 { landingMs = nil }
++        let current = (pendingSeekMs ?? landingMs).map { Int($0 / 1000) } ?? secondsFromTime(p.time)
+         let duration = secondsFromTime(p.media?.length)
+         // Emit even when the duration is unknown (e.g. live streams), matching
+         // Android. The original `current < duration` guard dropped all progress
+@@ -893,7 +944,7 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
          updateNowPlayingInfo()
      }
  
@@ -608,7 +665,7 @@ index 831c97e..121f0c3 100644
      private func secondsFromTime(_ time: VLCTime?) -> Int {
          Int(time?.intValue ?? 0) / 1000
      }
-@@ -903,22 +919,21 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+@@ -903,22 +954,21 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
          return String(data: data, encoding: .utf8) ?? "[]"
      }
  
