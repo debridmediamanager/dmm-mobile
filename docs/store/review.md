@@ -23,25 +23,31 @@ dedicated live account or will approve demo mode under
 [Guideline 2.1(a)](https://developer.apple.com/app-store/review/guidelines/#app-completeness).
 Check the reply before resubmitting. Never paste production credentials into review notes.
 
-### Draft notes for the next Apple submission
+### Draft notes for Apple 1.3.0 build 8
 
-Confirm the build number, access method and device results before sending.
+Check both review threads and confirm access before sending. If Apple requires a
+live account, provide a dedicated one through App Review Information and revise
+these steps to include it. The public demo alone cannot test a live transfer.
 
 ```text
-DMM Mobile manages files in existing cloud accounts. It supports Real-Debrid, AllDebrid, TorBox, Premiumize, Offcloud and Debrid-Link. It sells no accounts or content. When you add a magnet, your provider performs the transfer. The app does not run a peer-to-peer client.
+Our earlier notes overstated what a reviewer could see in the demo. In build 6 the Trakt and Simkl controls only appeared after connecting a provider. Settings also described cross-device sync as on even in the demo. We apologize for the inaccurate instructions.
 
-We corrected the store descriptions and removed older screenshots and an iPhone preview that showed previous navigation or sign-in screens. The search field in Library filters your files. On iPhone, iPad and Apple TV there is no separate title Search tab, Movies or Shows catalogue, or signed-in handoff to DMM title pages. These rules apply to every account.
+Build 8 explains the simulation on the sign-in screen. In the demo, Settings shows what Trakt and Simkl do, how to enable them and which settings stay local. Sample playback and watched marks use a separate in-memory history. They are never queued for upload to a linked tracker.
 
-Anyone can choose “Try the demo library” on the sign-in screen. It shows four Blender Foundation films. Three stream from the Internet Archive. Cosmos Laundromat shows simulated download progress at 62%. The demo simulates transfers and deletions locally until you close the app. It has no shows, so its Calendar starts empty. It does not sign in to a provider or sync demo credentials.
+On iPhone, iPad and Apple TV, both the demo and connected accounts have Home, Library, Accounts and Settings. Search in Library filters stored titles. Apple builds exclude the separate DMM catalogue, title search and signed-in handoff to DMM title pages. We corrected the descriptions and removed outdated media. This build also updates the built-in player to VLCKit 4 for HDR playback.
 
-1. Choose “Try the demo library”. On Home, open Tears of Steel and select Open. Choose a subtitle in the player. After 30 seconds, go back to Home to see Continue Watching.
-2. Open Library. Search for Sintel, then clear the filter. Select Torrents to see individual transfers and their actions.
-3. In Library, choose + and enter this example magnet. The demo shows the item as queued and does not send it to a provider.
+To try the public demo
+1. Select “Try the demo library” on Sign in. The legacy API key “dmmdemo” opens the same sample data.
+2. In Settings, find Trakt and Simkl and Remembered across devices. The demo alone cannot connect a tracker or sync logins.
+3. On Home, open Tears of Steel and select Open. Choose a subtitle. Play for over 30 seconds, then return to Home to see Continue Watching. On Apple TV use the remote.
+4. In Library, filter for Sintel. Clear the filter and select Torrents to see transfer actions. The four Blender Foundation films include three playable videos from the Internet Archive and one simulated transfer at 62%. There are no shows, so Calendar starts empty.
+5. In Library choose + and enter the following example. The demo queues it locally. Adds and deletions reset when the app process ends.
 magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny
-4. On Apple TV use the remote to browse, select an item and play it. The sign-in QR code pairs with a phone signed in to DMM. You can also enter a provider key on the TV.
-5. On iPhone and iPad you can also open a magnet or torrent file from another app, share a link, back up or restore a library and enable episode notifications.
 
-A connected account loads the provider’s files and supports live transfers, deletion and provider-specific actions such as reinsertion. Logins and settings sync through the DMM server shown in Accounts. You can change that server. Optional Trakt and Simkl connections in Settings provide lists and watch history. Calendar lists episodes from your shows. Selecting an episode outside your library opens its show details inside the app.
+With a connected account
+In Accounts, users connect an existing Real-Debrid, AllDebrid, TorBox, Premiumize, Offcloud or Debrid-Link account. On Apple TV they can also pair with a signed-in phone by QR code. The provider handles live transfers and deletion. Some actions, such as reinsertion, depend on the provider. DMM Mobile sells nothing and runs no peer-to-peer client. Provider logins and settings sync through the DMM server selected in Accounts.
+
+Connecting Trakt or Simkl in Settings enables watch history and Lists on Home. Calendar shows episodes from shows in the library or linked lists. An episode outside the library opens its show in the app. iPhone and iPad also support torrent file import, link sharing, backup, restore and optional episode alerts.
 
 Contact support@debridmediamanager.com
 ```
@@ -78,6 +84,7 @@ only (never a real account on a store build under test).
 | 8 | Search "sintel", tap a result | DMM page opens in the browser, signed out; iPhone and iPad have no Search tab (build 6) | n/a | n/a | n/a | | | n/a |
 | 9 | Settings, Privacy policy | debridmediamanager.com/privacy opens (TV: address shown) | | | | | | |
 | 9a | Home, calendar button | Calendar opens, empty (the demo films are no shows); Settings → New-episode alerts on asks to allow notifications (not on TVs, which have no such setting) | | | n/a | | | n/a |
+| 9b | Settings, demo only | Trakt and Simkl instructions, no tracker sign-in buttons and “This device only” under Remembered across devices | | | | | | |
 | 10 | Accounts, Disconnect TorBox | Back to sign-in, library empty | | | | | | |
 | 11 | Close and reopen after step 2 | Still signed in, demo library reset to 4 items | | | | | | |
 

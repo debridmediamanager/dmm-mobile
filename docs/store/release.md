@@ -222,6 +222,9 @@ not identify a feature. On December 12 we asked for reproduction steps and
 clarification of demo access in both threads. We corrected the descriptions
 and retired the stale screenshots and iPhone preview listed in `listing.md`.
 Neither the reason for the finding nor approval of demo mode is confirmed.
+Build 7 was uploaded separately. Build 8 explains tracker access and sync during
+the demo and isolates sample history. Use the build 8 draft in `review.md` after
+confirming review access. Preserve the existing threads until Apple responds.
 
 Build 6 hid the Browse buttons but still registered the route. Its production
 export also contained the web search and handoff implementations. The next
