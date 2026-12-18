@@ -700,7 +700,7 @@ diff --git a/node_modules/@lunarr/vlc-player/react-native-vlc-player.podspec b/n
 index b417fe6..94eeb63 100644
 --- a/node_modules/@lunarr/vlc-player/react-native-vlc-player.podspec
 +++ b/node_modules/@lunarr/vlc-player/react-native-vlc-player.podspec
-@@ -50,18 +50,7 @@ Pod::Spec.new do |s|
+@@ -50,18 +50,8 @@ Pod::Spec.new do |s|
      s.dependency 'ReactCommon'
    end
  
@@ -718,6 +718,7 @@ index b417fe6..94eeb63 100644
 -  podfile_content = File.exist?(podfile_path) ? File.read(podfile_path) : ''
 -  tvos = podfile_content.match?(/^\s*platform\s*:\s*tvos\b/)
 -  s.dependency tvos ? 'TVVLCKit' : 'MobileVLCKit', '~> 3.7.3'
++  s.frameworks = 'VideoToolbox'
 +  # VLCKit 4 is one framework for iOS and tvOS. libVLC 4 shows HDR10, HLG and Dolby Vision as
 +  # HDR (AVSampleBufferDisplayLayer); VLCKit 3's OpenGL ES output tone-mapped them to SDR.
 +  s.dependency 'VLCKit', '4.0.0-b1'
