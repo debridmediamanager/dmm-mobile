@@ -38,8 +38,8 @@ Credentials are kept only in the platform secure store. Disconnecting a
 provider deletes its secure-store item and invalidates outstanding requests
 before clearing that provider's library rows.
 
-**Try the demo library** on the sign-in screen (or the demo key `dmmdemo` as any provider's API key) and opens a sample library
-of open movies without a debrid account.
+Choose **Try the demo library** on the sign-in screen to play sample films without a provider account. The key `dmmdemo` in any provider field also works.
+Demo transfers and deletions are simulated. Sample playback and watched marks stay in memory until the app quits. Settings explains how to enable Trakt, Simkl and cross-device sync by adding a provider in Accounts.
 
 ## Self-hosted DMM
 

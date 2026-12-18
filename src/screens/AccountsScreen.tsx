@@ -33,7 +33,7 @@ export function AccountsScreen() {
 							<Text style={[styles.outlineButtonText, { color: theme.accent }]}>Try the demo library</Text>
 						</Pressable>
 					) : null}
-					{ready && !signedIn ? <Text style={[styles.detailMeta, { color: theme.muted }]}>No debrid account? Look around a sample library of Blender's open movies, which really play.</Text> : null}
+					{ready && !signedIn ? <Text style={[styles.detailMeta, { color: theme.muted }]}>Play sample films from the Blender Foundation. Transfers and deletions are simulated. Sync and tracking require a provider account.</Text> : null}
 					{Platform.isTV ? <TvLinkPanel key={origin} onLinked={linkState} signedIn={signedIn} /> : null}
 					{Platform.isTV ? (
 						<Pressable accessibilityRole="button" accessibilityState={{ expanded: keyEntry }} onPress={() => setKeyEntry((open) => !open)} style={[styles.outlineButton, { borderColor: theme.accent, alignSelf: 'flex-start', marginTop: 8 }]}>

@@ -185,6 +185,7 @@ export function SettingsScreen() {
 	const players = playersForPlatform();
 	const player = players.find((option) => option.id === settings.player) ?? players[0];
 	const connected = PROVIDERS.filter((id) => snapshot.connected[id]);
+	const demoOnly = !trackersAvailable && Boolean(trakt || simkl) && connected.length > 0;
 	// A saved provider that is not connected here (it may be on DMM web) leaves adds on the first connected one.
 	const addProvider = settings.addProvider && connected.includes(settings.addProvider as ProviderId) ? (settings.addProvider as ProviderId) : null;
 
@@ -228,7 +229,11 @@ export function SettingsScreen() {
 				<Text style={[styles.heading, { color: theme.text }]}>Settings</Text>
 				{row('Open videos with', `Built-in plays videos in the app. A player app chosen here is used on DMM web too.${Platform.isTV ? '' : ' Subtitle and other files open in the browser.'}`, <DropdownChip label={player.label} active={player.id !== players[0].id} onPress={() => setPicking('player')} />)}
 				{row('Add to', 'The provider the Add screen and magnet links from other apps start on.', <DropdownChip label={addProvider ? PROVIDER_META[addProvider].label : 'First connected'} active={Boolean(addProvider)} onPress={() => setPicking('addProvider')} />)}
-				{/* The demo key alone never reaches a tracker. */}
+				{demoOnly ? row(
+					'Trakt and Simkl',
+					'Add a provider in Accounts to link a tracker here. A linked tracker syncs watch history and adds Lists to Home. Demo playback stays on this device.',
+					null
+				) : null}
 				{trakt && trackersAvailable ? (
 					<TrackerRow
 						tracker={trakt}
@@ -270,7 +275,9 @@ export function SettingsScreen() {
 							<Switch accessibilityLabel="New-episode alerts" value={alerts} onValueChange={(next) => void switchAlerts(next)} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={Platform.OS === 'android' ? theme.surface : undefined} />
 						)
 					: null}
-				{row('Remembered across devices', 'Always on in the app. Sign in to any one provider here or on DMM web with "Remember my logins and settings across devices", and your other logins and these settings come back. Anyone who can sign in to one of those accounts gets all of them, so do not use a shared debrid account.', <Text style={{ color: theme.accent, fontWeight: '700' }}>On</Text>)}
+				{demoOnly
+					? row('Remembered across devices', 'This device only. Adding a provider in Accounts turns on sync for logins and settings. Use a private account.', null)
+					: row('Remembered across devices', 'Always on in the app. Sign in to any one provider here or on DMM web with "Remember my logins and settings across devices", and your other logins and these settings come back. Anyone who can sign in to one of those accounts gets all of them, so do not use a shared debrid account.', <Text style={{ color: theme.accent, fontWeight: '700' }}>On</Text>)}
 				{autoFixes !== null
 					? row(
 							'Get fixes automatically',
