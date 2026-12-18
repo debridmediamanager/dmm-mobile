@@ -78,6 +78,7 @@ const sizeOf = (files: readonly LibraryFile[]) => files.reduce((total, file) => 
 function demoItem(provider: ProviderId, title: DemoTitle, index: number): LibraryItem {
 	const files: LibraryFile[] = title.files.map((file, fileIndex) => ({ id: String(fileIndex + 1), name: file.name, size: file.size, link: file.url || undefined, selected: true }));
 	return {
+		demo: true,
 		id: `${provider}:demo${index + 1}`,
 		provider,
 		title: title.title,
@@ -120,6 +121,7 @@ function find(provider: ProviderId, itemId: string): LibraryItem {
 function addQueued(provider: ProviderId, name: string, hash = '') {
 	added += 1;
 	library(provider).unshift({
+		demo: true,
 		id: `${provider}:demo-added${added}`,
 		provider,
 		title: name,

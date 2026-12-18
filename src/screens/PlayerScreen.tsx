@@ -10,12 +10,12 @@ import { formatBytes, isVideoName } from '../core';
 import { copyFacts, filmProbe, playerBadges, probeFor } from '../mediaInfo';
 import { PROVIDER_META, type LibraryFile, type LibraryItem } from '../model';
 import type { RootStackParamList } from '../navigation';
-import { FINISHED, playback, playbackKey } from '../playback';
+import { FINISHED, playbackKey } from '../playback';
 import { BUILT_IN, chapterAt, clock, chapterMarks, chapterName, chaptersOf, FITS, openFileLink, playerClock, playersForPlatform, ratioBox, SLEEP_MINUTES, retryFrom, sleepLabel, soundUnplayable, SPEEDS, stallMessage, type Fit, type Sleep } from '../player';
 import { episodeCode, findEpisode, logoUrl, mainFile, nextEpisode, pickCopy, qualityOf, showEpisodes, type EpisodeCopy } from '../titles';
 import { pngInk, type Ink } from '../png';
 import { refOf, type ScrobbleAction } from '../trackerSync';
-import { otherDevice } from '../watched';
+import { historyFor, otherDevice } from '../watched';
 import { isSafeExternalUrl } from '../validation';
 import { ActionSheet, Icon, Pressable, TvScale, type IconName, type SheetAction } from '../ui';
 
@@ -85,6 +85,7 @@ export function PlayerScreen({ route, navigation }: Props) {
 	// Probes and file lists that arrive while it plays.
 	useSyncExternalStore(titles.subscribe, titles.getVersion);
 	const file = item.files.find((entry) => entry.id === fileId) ?? { id: fileId, name: 'Video', size: 0 };
+	const { playback } = historyFor([item]);
 	const key = playbackKey(item, file);
 	const named = titles.identification(item);
 
@@ -198,7 +199,7 @@ export function PlayerScreen({ route, navigation }: Props) {
 			// Another device's newer pause (through Trakt or Simkl) wins over this device's own resume point.
 			const ref = refOf(meta);
 			const local = playback.get(key);
-			const remote = ref ? trackers.map((tracker) => tracker.resumeFor(ref)).reduce((a, b) => (b && (!a || b.pausedAt > a.pausedAt) ? b : a), undefined) : undefined;
+			const remote = ref && !item.demo ? trackers.map((tracker) => tracker.resumeFor(ref)).reduce((a, b) => (b && (!a || b.pausedAt > a.pausedAt) ? b : a), undefined) : undefined;
 			const fraction = remote && otherDevice(remote, local) ? remote.progress / 100 : 0;
 			const at = fraction && local?.duration ? Math.round(fraction * local.duration) : fraction ? 0 : playback.resumeAt(key);
 			const offer = at ? { ms: at } : fraction ? { fraction } : null;
@@ -229,11 +230,11 @@ export function PlayerScreen({ route, navigation }: Props) {
 	const scrobble = useCallback(
 		(action: ScrobbleAction, again = false) => {
 			const { time: at, duration: length } = position.current;
-			if (!length || scrobbled.current === 'stop' || (scrobbled.current === action && !again)) return;
+			if (item.demo || !length || scrobbled.current === 'stop' || (scrobbled.current === action && !again)) return;
 			scrobbled.current = action;
 			for (const tracker of trackers) tracker.scrobble({ ...meta, provider: item.provider }, action, (at / length) * 100, again);
 		},
-		[item.provider, meta, trackers]
+		[item.demo, item.provider, meta, trackers]
 	);
 	// On leaving the player, and when the app goes to the background (the player pauses itself). Through a ref:
 	// the episode's name can arrive after opening, and a re-run would tell the trackers it stopped.

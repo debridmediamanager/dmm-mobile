@@ -9,11 +9,10 @@ import { copyDetails, copyFacts, filmProbe, probeFor, type FileProbe } from '../
 import type { LibraryFile, LibraryItem } from '../model';
 import { PROVIDER_META } from '../model';
 import type { RootStackParamList } from '../navigation';
-import { playback } from '../playback';
 import { useAppTheme } from '../theme';
 import { mainFile, posterUrls, qualityOf, seasonRange, smallerTmdb, type EpisodeCopy, type TitleInfo } from '../titles';
 import { ActionSheet, EmptyState, FilterButton, Icon, Pressable, Screen, styles, TV_SCALE, TvScale, useLayout, useSheetStyles, type SheetAction } from '../ui';
-import { progressOf, resumable, rowRefs, rowsUpTo, seasonRows, watched, watchKey, type HeldEpisode } from '../watched';
+import { progressOf, resumable, rowRefs, rowsUpTo, seasonRows, historyFor, watchKey, type HeldEpisode } from '../watched';
 import { useOpenCopy, useWatch } from './hooks';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Title'>;
@@ -46,6 +45,7 @@ export function TitleScreen({ route, navigation }: Props) {
 		// `version`: a copy named after the page opened joins it
 		[imdbId, snapshot.items, titles, version]
 	);
+	const { playback, watched } = historyFor(copies);
 	const named = copies.map((item) => titles.identification(item)).find(Boolean);
 	const kind = named?.kind ?? route.params.kind ?? 'movie';
 	const held = copies.length > 0;
@@ -82,7 +82,7 @@ export function TitleScreen({ route, navigation }: Props) {
 	const shownSeason = season ?? seasons[0] ?? (episodes?.unplaced.length ? 'unplaced' : null);
 
 	// Watched is per title: any copy, any provider. Re-rendered by useWatch on every change.
-	const playing = useMemo(() => resumable(playback.list()), [playVersion]);
+	const playing = useMemo(() => resumable(playback.list()), [playback, playVersion]);
 	const isWatched = (row: Pick<HeldEpisode, 'season' | 'episode'>) => watched.watchedAt({ imdbId, season: row.season, episode: row.episode }) !== undefined;
 	const seasonState = (number: number) => {
 		const rows = episodes ? seasonRows(episodes, number) : [];

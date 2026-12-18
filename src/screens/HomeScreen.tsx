@@ -8,13 +8,12 @@ import { filePath } from '../core';
 import type { LibraryFile, LibraryItem } from '../model';
 import { PROVIDER_META } from '../model';
 import type { RootStackParamList } from '../navigation';
-import { playback } from '../playback';
 import { useAppTheme } from '../theme';
 import { timeLabel, dayLabel, dayStart } from '../calendar';
 import { episodeCode, groupTitles, mainFile, pickCopy, seasonRange } from '../titles';
 import { ActionSheet, EmptyState, ErrorBanner, IconButton, Pressable, Screen, styles, useLayout, type SheetAction } from '../ui';
 import { watchlist } from '../lists';
-import { continueWatching, nextUp, releaseFinder, remoteResumes, resumable, rowRefs, titleStates, watched, watchKey, type NextUp, type RemotePlayback, type WatchRef } from '../watched';
+import { continueWatching, historyFor, libraryHistory, nextUp, releaseFinder, remoteResumes, resumable, rowRefs, titleStates, watched, watchKey, type NextUp, type RemotePlayback, type WatchRef } from '../watched';
 import { useCalendar, useOpenCopy, useTrackerLists, useWatch } from './hooks';
 import { entryCard } from './ListsScreen';
 import { PosterCard } from './TitlesView';
@@ -74,8 +73,7 @@ export function HomeScreen() {
 	const groups = useMemo(() => groupTitles(snapshot.items, (item) => titles.identification(item)).titles, [snapshot.items, titles, version]);
 	const board = useMemo(() => {
 		const byId = new Map(groups.map((group) => [group.imdbId, group]));
-		const marks = watched.list();
-		const entries = playback.list();
+		const { marks, entries, samples } = libraryHistory(groups);
 		// A show's next episode plays from the release it was last played from, when that has it.
 		const find = releaseFinder(snapshot.items);
 		const lastPlayed = new Map<string, LibraryItem>();
@@ -85,7 +83,7 @@ export function HomeScreen() {
 		}
 		// Left part way on another device (Trakt, Simkl): newer than anything played here, so it replaces this device's row.
 		const unread: string[] = [];
-		const away = remoteResumes(entries, trackers.flatMap((tracker) => tracker.playback()), (imdbId) => byId.has(imdbId), (ref) => watched.watchedAt(ref)).flatMap((point) => {
+		const away = remoteResumes(entries, trackers.flatMap((tracker) => tracker.playback()), (imdbId) => byId.has(imdbId) && !samples.has(imdbId), (ref) => watched.watchedAt(ref)).flatMap((point) => {
 			const group = byId.get(point.imdbId)!;
 			const before = lastPlayed.get(point.imdbId);
 			if (point.season === undefined) {
@@ -101,7 +99,7 @@ export function HomeScreen() {
 			return [{ point, item: copy.item, pick: (files: LibraryFile[]) => files.find((file) => file.id === copy.file.id) }];
 		});
 		const elsewhere = new Set(away.map(({ point }) => point.imdbId));
-		const resume = continueWatching(entries, snapshot.items, (ref) => watched.watchedAt(ref)).filter(({ entry }) => !entry.imdbId || !elsewhere.has(entry.imdbId));
+		const resume = continueWatching(entries, snapshot.items, (ref) => historyFor(byId.get(ref.imdbId)?.items ?? []).watched.watchedAt(ref)).filter(({ entry }) => !entry.imdbId || !elsewhere.has(entry.imdbId));
 		const resuming = new Set([
 			...resume.map(({ entry }) => (entry.imdbId && entry.season !== undefined ? watchKey({ imdbId: entry.imdbId, season: entry.season, episode: entry.episode }) : '')),
 			...away.map(({ point }) => watchKey(point)),
@@ -156,13 +154,13 @@ export function HomeScreen() {
 				{
 					label: 'Remove from Continue Watching',
 					onPress: () => {
-						void playback.forget(key);
+						void historyFor([item]).playback.forget(key);
 						// The trackers have this pause too (it was scrobbled): gone there as well, or it would come back from another device.
 						const ref = entry.season !== undefined ? { imdbId: entry.imdbId!, season: entry.season, episode: entry.episode } : { imdbId: entry.imdbId! };
-						if (entry.imdbId) trackers.forEach((tracker) => tracker.forget(ref));
+						if (entry.imdbId && !item.demo) trackers.forEach((tracker) => tracker.forget(ref));
 					},
 				},
-				...(refs.length ? [{ label: 'Mark watched', onPress: () => void watched.set(refs, true) }] : []),
+				...(refs.length ? [{ label: 'Mark watched', onPress: () => void historyFor([item]).watched.set(refs, true) }] : []),
 				...(group ? [{ label: group.kind === 'tv' ? 'Go to show' : 'Go to film', onPress: () => goTo(group.imdbId) }] : []),
 			],
 		};
@@ -241,7 +239,7 @@ export function HomeScreen() {
 			watched: state?.watched,
 			progress: state?.watched ? 0 : state?.progress,
 			open: () => goTo(group.imdbId),
-			actions: group.kind === 'movie' ? [{ label: state?.watched ? 'Mark unwatched' : 'Mark watched', onPress: () => void watched.set([{ imdbId: group.imdbId }], !state?.watched) }] : [],
+			actions: group.kind === 'movie' ? [{ label: state?.watched ? 'Mark unwatched' : 'Mark watched', onPress: () => void historyFor(group.items).watched.set([{ imdbId: group.imdbId }], !state?.watched) }] : [],
 		};
 	});
 

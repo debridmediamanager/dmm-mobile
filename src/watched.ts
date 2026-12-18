@@ -1,5 +1,5 @@
 import type { LibraryItem } from './model';
-import { documentStore, FINISHED, MIN_RESUME_MS, playback, type PlaybackEntry, type PlaybackEvent } from './playback';
+import { documentStore, FINISHED, MIN_RESUME_MS, playback, PlaybackStore, type PlaybackEntry, type PlaybackEvent } from './playback';
 import type { CacheStore } from './titleIndex';
 import { pickCopy, type EpisodeCopy, type ShowEpisodes, type TitleGroup } from './titles';
 
@@ -184,6 +184,29 @@ export class WatchStore {
 
 export const watched = new WatchStore();
 watched.follow(playback);
+
+// Demo playback and manual marks share an in-memory history. Trackers subscribe only
+// to the persistent one, so even a later sign-in cannot upload sample activity.
+const memoryOnly: CacheStore = { read: async () => null, write: async () => undefined };
+export const demoHistory = { watched: new WatchStore(memoryOnly), playback: new PlaybackStore(memoryOnly) };
+demoHistory.watched.follow(demoHistory.playback);
+const accountHistory = { watched, playback };
+
+/** A title-level action belongs to the account if it holds a real copy. File actions use just that file's release. */
+export const historyFor = (items: readonly LibraryItem[]) =>
+	items.length && items.every((item) => item.demo) ? demoHistory : accountHistory;
+
+/** Home and Library can show real and sample titles together. Never display one history as the other. */
+export function libraryHistory(groups: readonly TitleGroup[]) {
+	const samples = new Set(groups.filter((group) => historyFor(group.items) === demoHistory).map((group) => group.imdbId));
+	const marks = watched.list().filter((mark) => !samples.has(mark.imdbId));
+	const entries = playback.list().filter(([, entry]) => !entry.imdbId || !samples.has(entry.imdbId));
+	if (samples.size) {
+		marks.push(...demoHistory.watched.list().filter((mark) => samples.has(mark.imdbId)));
+		entries.push(...demoHistory.playback.list().filter(([, entry]) => entry.imdbId && samples.has(entry.imdbId)));
+	}
+	return { marks, entries, samples };
+}
 
 /** A row of a show's episode list: its number, the last one a multi-episode file holds, and its copies. */
 export interface HeldEpisode {

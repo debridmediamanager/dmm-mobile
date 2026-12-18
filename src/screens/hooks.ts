@@ -12,7 +12,7 @@ import { openFileLink, playsBuiltIn } from '../player';
 import { groupTitles, type TitleGroup } from '../titles';
 import type { TrackerSync } from '../trackerSync';
 import { isSafeExternalUrl } from '../validation';
-import { watched } from '../watched';
+import { demoHistory, watched } from '../watched';
 
 /** Re-renders on every change to what was watched or played; the numbers are memo keys. */
 export function useWatch(): { watchVersion: number; playVersion: number } {
@@ -20,7 +20,11 @@ export function useWatch(): { watchVersion: number; playVersion: number } {
 		void watched.load();
 		void playback.load();
 	}, []);
-	return { watchVersion: useSyncExternalStore(watched.subscribe, watched.getVersion), playVersion: useSyncExternalStore(playback.watch, playback.getVersion) };
+	const watchVersion = useSyncExternalStore(watched.subscribe, watched.getVersion);
+	const playVersion = useSyncExternalStore(playback.watch, playback.getVersion);
+	const sampleWatchVersion = useSyncExternalStore(demoHistory.watched.subscribe, demoHistory.watched.getVersion);
+	const samplePlayVersion = useSyncExternalStore(demoHistory.playback.watch, demoHistory.playback.getVersion);
+	return { watchVersion: watchVersion + sampleWatchVersion, playVersion: playVersion + samplePlayVersion };
 }
 
 /**

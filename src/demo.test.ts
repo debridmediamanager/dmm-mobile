@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
-import { DEMO_KEY, resetDemo, withDemo } from './demo';
+vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
+
+import { playbackKey } from './playback';
+import { groupTitles } from './titles';
+import { historyFor, libraryHistory, TRACKERS } from './watched';
+import { demoIdentification, DEMO_KEY, resetDemo, withDemo } from './demo';
 import type { ProviderId } from './model';
 import { LibrarySession, type SessionApi } from './session';
 import type { CredentialStorage } from './storage';
@@ -71,5 +76,36 @@ describe('the demo library reviewers sign in with', () => {
 		const listLibrary = vi.fn(async () => []);
 		await withDemo({ ...providers, listLibrary } as SessionApi).listLibrary('rd', 'real-token');
 		expect(listLibrary).toHaveBeenCalledWith('rd', 'real-token', undefined);
+	});
+});
+
+describe('demo watch history', () => {
+	it('keeps finished films and manual marks out of both tracker queues, even when a real library has the same film', async () => {
+		const session = new LibrarySession(storage(), withDemo(providers), sync());
+		await session.connect('tb', DEMO_KEY);
+		await session.refreshAll();
+		const [film] = session.snapshot().items;
+		const ref = { imdbId: demoIdentification(film.hash)!.imdbId };
+		const file = film.files[0];
+		const sample = historyFor([film]);
+		const copy = { ...film, demo: false };
+		const real = historyFor([copy]);
+		await sample.playback.record(playbackKey(film, file), 90_000, 100_000, { ...ref, kind: 'movie', name: file.name });
+		await vi.waitFor(() => expect(sample.watched.watchedAt(ref)).toBeDefined());
+		for (const tracker of TRACKERS) expect(real.watched.pending(tracker)).toEqual([]);
+		await sample.watched.set([ref], false);
+		await sample.watched.set([ref], true);
+		for (const tracker of TRACKERS) expect(real.watched.pending(tracker)).toEqual([]);
+		expect(real.playback.get(playbackKey(film, file))).toBeUndefined();
+		expect(real.watched.watchedAt(ref)).toBeUndefined();
+
+		const library = (items: typeof film[]) => libraryHistory(groupTitles(items, (item) => demoIdentification(item.hash)).titles);
+		expect(library([film]).marks).toMatchObject([ref]);
+		expect(library([film]).entries).toHaveLength(1);
+		expect(library([copy]).marks).toEqual([]);
+		expect(library([film, copy]).entries).toEqual([]);
+		expect(historyFor([film, copy])).toBe(real);
+		await real.watched.set([ref], true);
+		for (const tracker of TRACKERS) expect(real.watched.pending(tracker)).toMatchObject([ref]);
 	});
 });

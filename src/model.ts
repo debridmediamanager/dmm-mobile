@@ -70,6 +70,8 @@ export interface LibraryFile {
 }
 
 export interface LibraryItem {
+	/** Local sample data. A real release can have the same provider, hash and title. */
+	demo?: boolean;
 	id: string;
 	provider: ProviderId;
 	title: string;

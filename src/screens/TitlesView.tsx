@@ -6,8 +6,7 @@ import type { LibraryItem, MediaType } from '../model';
 import { useAppTheme } from '../theme';
 import { groupTitles, posterUrls, seasonRange, type TitleGroup } from '../titles';
 import { EmptyState, Icon, LibraryRow, Pressable } from '../ui';
-import { playback } from '../playback';
-import { resumable, titleStates, watched, type TitleState } from '../watched';
+import { libraryHistory, resumable, titleStates, type TitleState } from '../watched';
 import { useWatch } from './hooks';
 
 const GAP = 10;
@@ -132,7 +131,10 @@ export function TitlesView({
 	const grouped = useMemo(() => groupTitles(items, (item) => titles.identification(item)), [items, titles, version]);
 	const { watchVersion, playVersion } = useWatch();
 	const states = useMemo(
-		() => titleStates(grouped.titles, (group) => titles.episodesOf(group.items, group.imdbId), watched.list(), resumable(playback.list())),
+		() => {
+			const { marks, entries } = libraryHistory(grouped.titles);
+			return titleStates(grouped.titles, (group) => titles.episodesOf(group.items, group.imdbId), marks, resumable(entries));
+		},
 		// the versions are the stores' change signals
 		[grouped, titles, version, watchVersion, playVersion]
 	);
