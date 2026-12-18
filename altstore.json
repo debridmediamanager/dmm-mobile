@@ -17,6 +17,14 @@
       "versions": [
         {
           "version": "1.3.0",
+          "buildVersion": "7",
+          "date": "2026-12-18T09:48:00Z",
+          "downloadURL": "https://github.com/debridmediamanager/dmm-mobile/releases/download/v1.3.0/dmm-mobile-1.3.0-7-ios.ipa",
+          "size": 33038665,
+          "minOSVersion": "16.4"
+        },
+        {
+          "version": "1.3.0",
           "buildVersion": "5",
           "date": "2026-11-19T19:30:00Z",
           "downloadURL": "https://github.com/debridmediamanager/dmm-mobile/releases/download/v1.3.0/dmm-mobile-1.3.0-5-ios.ipa",
