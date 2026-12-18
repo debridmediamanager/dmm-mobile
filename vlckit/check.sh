@@ -1,8 +1,9 @@
 #!/bin/sh
 # Plays the clips in vlckit/check (or the files given) with a VLCKit framework in a throwaway
-# simulator, and fails unless every one makes sound. Run it on each build of the frameworks:
-#   vlckit/check.sh vlckit/MobileVLCKit.xcframework
-#   vlckit/check.sh vlckit/TVVLCKit.xcframework
+# simulator, and fails unless every one makes sound. Run it on each build of the framework, for
+# iPhone and (TVOS=1) Apple TV:
+#   vlckit/check.sh vlckit/VLCKit.xcframework
+#   TVOS=1 vlckit/check.sh vlckit/VLCKit.xcframework
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 XC=$(cd "$1" && pwd)

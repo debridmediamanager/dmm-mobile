@@ -241,10 +241,21 @@ index 48153f5..8b03ec7 100644
 +    }
  }
 diff --git a/node_modules/@lunarr/vlc-player/ios/VLCPlayerComponentView.mm b/node_modules/@lunarr/vlc-player/ios/VLCPlayerComponentView.mm
-index f8b3904..ecbca1d 100644
+index f8b3904..c2afb73 100644
 --- a/node_modules/@lunarr/vlc-player/ios/VLCPlayerComponentView.mm
 +++ b/node_modules/@lunarr/vlc-player/ios/VLCPlayerComponentView.mm
-@@ -129,6 +129,8 @@ - (void)emitEvent:(NSString *)type payload:(NSDictionary *)payload
+@@ -1,9 +1,5 @@
+ #import "VLCPlayerComponentView.h"
+-#if TARGET_OS_TV
+-#import <TVVLCKit/TVVLCKit.h>
+-#else
+-#import <MobileVLCKit/MobileVLCKit.h>
+-#endif
++#import <VLCKit/VLCKit.h>
+ #import "RCTVLCPlayerModule-Swift.h"
+ 
+ #import <react/renderer/components/VLCPlayerSpec/RCTComponentViewHelpers.h>
+@@ -129,6 +125,8 @@ - (void)emitEvent:(NSString *)type payload:(NSDictionary *)payload
            .audioIndex = [payload[@"audioIndex"] intValue],
            .subtitle = [self stdString:payload[@"subtitle"]],
            .subtitleIndex = [payload[@"subtitleIndex"] intValue],
@@ -253,7 +264,7 @@ index f8b3904..ecbca1d 100644
        };
        emitter.onTracks(e);
        return;
-@@ -210,6 +212,12 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
+@@ -210,6 +208,12 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
    return concreteComponentDescriptorProvider<VLCPlayerComponentDescriptor>();
  }
  
@@ -266,42 +277,394 @@ index f8b3904..ecbca1d 100644
  - (void)prepareForRecycle
  {
    // Fabric may move a removed component view into a recycling pool. Release
-@@ -413,4 +421,9 @@ - (void)setEqualizerBandGains:(NSString *)gains
+@@ -413,4 +417,9 @@ - (void)setEqualizerBandGains:(NSString *)gains
    [_playerView setEqualizerBandGains:gains];
  }
  
-+// VLCKit 3 has no picture in picture.
++// Picture in picture is not wired up on iPhone, iPad and Apple TV.
 +- (void)enterPictureInPicture
 +{
 +}
 +
  @end
 diff --git a/node_modules/@lunarr/vlc-player/ios/VLCPlayerView.swift b/node_modules/@lunarr/vlc-player/ios/VLCPlayerView.swift
-index 831c97e..95f2212 100644
+index 831c97e..121f0c3 100644
 --- a/node_modules/@lunarr/vlc-player/ios/VLCPlayerView.swift
 +++ b/node_modules/@lunarr/vlc-player/ios/VLCPlayerView.swift
-@@ -299,11 +299,21 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
-             ])
+@@ -1,12 +1,16 @@
+ import UIKit
+-#if os(tvOS)
+-import TVVLCKit
+-#else
+-import MobileVLCKit
+-#endif
++// VLCKit 4: libVLC 4 draws into an AVSampleBufferDisplayLayer with the frames' HDR and Dolby Vision
++// metadata, so HDR10, HLG and Dolby Vision show as HDR. VLCKit 3 drew through OpenGL ES, all SDR.
++import VLCKit
+ import AVFoundation
+ import MediaPlayer
+ 
++/// Holds a player on its way out, so the main thread keeps no reference of its own.
++private final class PlayerHandoff {
++    var player: VLCMediaPlayer?
++    init(_ player: VLCMediaPlayer?) { self.player = player }
++}
++
+ /// Swift core hosting a libvlc `VLCMediaPlayer`.
+ ///
+ /// The Fabric `VLCPlayerComponentView` (Objective-C++) is the host view that
+@@ -37,9 +41,9 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+     private var previousTrackEnabled = false
+     private var equalizer: VLCAudioEqualizer?
+     private var resizeMode = "contain"
+-    // Retained so the C pointer passed to MobileVLCKit's videoAspectRatio stays
+-    // valid for the lifetime of the value (the setter does not necessarily copy).
+-    private var stretchAspect: NSString?
++    // VLCKit 4 reports the end as a stop; one the view asked for is not an end.
++    private var stopRequested = false
++    private var failed = false
+ 
+     override public init(frame: CGRect) {
+         super.init(frame: frame)
+@@ -176,6 +180,13 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+         // `:no-mediacodec-dr` mode). Force is implicit when enabled.
+         let hwEnabled = (src["hwDecoderEnabled"] as? NSNumber)?.intValue ?? -1
+ 
++        stopRequested = false
++        failed = false
++        // VLCKit 4 calls delegates on libVLC's own threads by default; this view and its timers want
++        // the main thread, as VLCKit 3 called them.
++        if !(VLCLibrary.sharedEventsConfiguration is VLCEventsLegacyConfiguration) {
++            VLCLibrary.sharedEventsConfiguration = VLCEventsLegacyConfiguration()
++        }
+         let newPlayer = VLCMediaPlayer(options: initOptions)
+         // Always attach the drawable (as the official app does). libvlc picks
+         // audio-only from the stream. Detaching the drawable stalls iOS audio.
+@@ -183,16 +194,20 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+         newPlayer.delegate = self
+         newPlayer.scaleFactor = 0
+ 
+-        let media: VLCMedia
++        let opened: VLCMedia?
+         if let url = URL(string: uri), let scheme = url.scheme, !scheme.isEmpty, scheme != "file" {
+             // Real remote MRLs (http/https/rtsp/...) open by URL.
+-            media = VLCMedia(url: url)
++            opened = VLCMedia(url: url)
+         } else if let fileURL = URL(string: uri), fileURL.isFileURL {
+             // Strip the file:// prefix or libvlc cannot open local audio.
+-            media = VLCMedia(path: fileURL.path)
++            opened = VLCMedia(path: fileURL.path)
+         } else {
+             // Bare filesystem path (e.g. /private/var/...).
+-            media = VLCMedia(path: uri)
++            opened = VLCMedia(path: uri)
++        }
++        guard let media = opened else {
++            onEvent?("Error", ["type": "Error", "currentTime": 0, "duration": 0])
++            return
+         }
+         media.delegate = self
+ 
+@@ -206,7 +221,6 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+             media.addOption(":avcodec-hw=none")
          }
  
-+        // -1: the current title's chapters.
-+        let chapters: [[String: Any]] = (p.chapterDescriptions(ofTitle: -1) as? [[String: Any]] ?? []).map {
-+            [
-+                "name": $0[VLCChapterDescriptionName] as? String ?? "",
-+                "time": ($0[VLCChapterDescriptionTimeOffset] as? NSNumber)?.int64Value ?? 0,
-+            ]
+-        media.parse()
+         newPlayer.media = media
+         player = newPlayer
+         applyResizeMode()
+@@ -276,43 +290,59 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+ 
+     // MARK: - Tracks
+ 
++    /// Tracks as VLCKit 3 listed them, which the screen keeps: a "Disable" entry with id -1 first,
++    /// then each track with its position as its id, and the selected id (-1 for none).
++    private func listed(_ tracks: [VLCMediaPlayer.Track]) -> (items: [[String: Any]], selected: Int) {
++        var items: [[String: Any]] = [["id": -1, "name": "Disable"]]
++        var selected = -1
++        for (i, track) in tracks.enumerated() {
++            items.append(["id": i, "name": track.trackName])
++            if selected == -1, track.isSelected { selected = i }
 +        }
++        return (items, selected)
++    }
 +
+     public func getTracks() {
+         guard let p = player else { return }
++        let audio = listed(p.audioTracks)
++        let subtitle = listed(p.textTracks)
+ 
+-        var audio: [[String: Any]] = []
+-        let audioIndexes = p.audioTrackIndexes ?? []
+-        let audioNames = p.audioTrackNames ?? []
+-        for (i, idx) in audioIndexes.enumerated() {
+-            audio.append([
+-                "id": (idx as? NSNumber)?.intValue ?? Int(i),
+-                "name": i < audioNames.count ? (audioNames[i] as? String ?? "") : "",
+-            ])
+-        }
+-
+-        var subtitle: [[String: Any]] = []
+-        let subIndexes = p.videoSubTitlesIndexes ?? []
+-        let subNames = p.videoSubTitlesNames ?? []
+-        for (i, idx) in subIndexes.enumerated() {
+-            subtitle.append([
+-                "id": (idx as? NSNumber)?.intValue ?? Int(i),
+-                "name": i < subNames.count ? (subNames[i] as? String ?? "") : "",
+-            ])
++        // -1: the current title's chapters.
++        let chapters: [[String: Any]] = p.chapterDescriptions(ofTitle: -1).map {
++            [
++                "name": $0.name ?? "",
++                "time": Int64($0.timeOffset.intValue),
++            ]
+         }
+ 
          onEvent?("Tracks", [
-             "audio": jsonString(audio),
-             "audioIndex": Int(p.currentAudioTrackIndex),
-             "subtitle": jsonString(subtitle),
-             "subtitleIndex": Int(p.currentVideoSubTitleIndex),
+-            "audio": jsonString(audio),
+-            "audioIndex": Int(p.currentAudioTrackIndex),
+-            "subtitle": jsonString(subtitle),
+-            "subtitleIndex": Int(p.currentVideoSubTitleIndex),
++            "audio": jsonString(audio.items),
++            "audioIndex": audio.selected,
++            "subtitle": jsonString(subtitle.items),
++            "subtitleIndex": subtitle.selected,
 +            "chapters": jsonString(chapters),
 +            "chapterIndex": Int(p.currentChapterIndex),
          ])
      }
  
+     public func selectAudioTrack(_ index: Int) {
+-        player?.currentAudioTrackIndex = Int32(index)
++        guard let p = player else { return }
++        let tracks = p.audioTracks
++        if index >= 0, index < tracks.count {
++            tracks[index].isSelectedExclusively = true
++        } else {
++            p.deselectAllAudioTracks()
++        }
+     }
+ 
+     public func selectSubtitleTrack(_ index: Int) {
+-        player?.currentVideoSubTitleIndex = Int32(index)
++        guard let p = player else { return }
++        let tracks = p.textTracks
++        if index >= 0, index < tracks.count {
++            tracks[index].isSelectedExclusively = true
++        } else {
++            p.deselectAllTextTracks()
++        }
+     }
+ 
+     public func setSubtitleFile(_ path: String) {
+@@ -458,7 +488,7 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+     public func setResizeMode(_ mode: String?) {
+         resizeMode = mode ?? "contain"
+         applyResizeMode()
+-        // MobileVLCKit applies these asynchronously, so re-assert on the next
++        // VLCKit applies these asynchronously, so re-assert on the next
+         // runloop tick to ensure the first change always lands.
+         DispatchQueue.main.async { [weak self] in
+             self?.applyResizeMode()
+@@ -472,18 +502,14 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+             // Zoom to fill the view (matching VLC's "fill to screen").
+             p.scaleFactor = coverScaleFactor(viewSize: bounds.size, videoSize: p.videoSize)
+             p.videoAspectRatio = nil
+-            p.videoCropGeometry = nil
+         case "stretch":
+             // Distort to fill by forcing the container aspect on the video.
+-            stretchAspect = aspectRatioString(bounds.size) as NSString
+             p.scaleFactor = 0
+-            p.videoAspectRatio = UnsafeMutablePointer(mutating: stretchAspect!.utf8String)
+-            p.videoCropGeometry = nil
++            p.videoAspectRatio = aspectRatioString(bounds.size)
+         default:
+             // contain / fit / center / original: natural aspect, fitted.
+             p.scaleFactor = 0
+             p.videoAspectRatio = nil
+-            p.videoCropGeometry = nil
+         }
+     }
+ 
+@@ -566,73 +592,63 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+ 
+     // MARK: - VLCMediaPlayerDelegate
+ 
+-    public func mediaPlayerStateChanged(_ aNotification: Notification) {
++    private func timing(_ type: String, _ p: VLCMediaPlayer) -> [String: Any] {
++        ["type": type, "currentTime": secondsFromTime(p.time), "duration": secondsFromTime(p.media?.length)]
++    }
++
++    public func mediaPlayerStateChanged(_ newState: VLCMediaPlayerState) {
+         guard let p = player else { return }
+-        switch p.state {
++        switch newState {
+         case .opening:
+-            onEvent?("Opening", [
+-                "type": "Opening",
+-                "currentTime": secondsFromTime(p.time),
+-                "duration": secondsFromTime(p.media?.length),
+-            ])
++            onEvent?("Opening", timing("Opening", p))
+         case .paused:
+             isPaused = true
+             stopProgressTimer()
+             updateNowPlayingInfo()
+-            onEvent?("Paused", [
+-                "type": "Paused",
+-                "currentTime": secondsFromTime(p.time),
+-                "duration": secondsFromTime(p.media?.length),
+-            ])
++            onEvent?("Paused", timing("Paused", p))
+         case .stopped:
+-            stopProgressTimer()
+-            clearNowPlayingInfo()
+-            onEvent?("Stopped", [
+-                "type": "Stopped",
+-                "currentTime": secondsFromTime(p.time),
+-                "duration": secondsFromTime(p.media?.length),
+-            ])
+-        case .buffering:
+-            onEvent?("Buffering", [
+-                "type": "Buffering",
+-                "currentTime": secondsFromTime(p.time),
+-                "duration": secondsFromTime(p.media?.length),
+-                "isBuffering": !p.isPlaying,
+-            ])
++            // libVLC 4 has no ended state: playback that stops by itself reached the end.
++            if !stopRequested, !failed {
++                ended(p)
++            } else {
++                stopProgressTimer()
++                clearNowPlayingInfo()
++                onEvent?("Stopped", timing("Stopped", p))
++            }
+         case .playing:
+             isPaused = false
+             startProgressTimer()
+             updateNowPlayingInfo()
+-            onEvent?("Playing", [
+-                "type": "Playing",
+-                "currentTime": secondsFromTime(p.time),
+-                "duration": secondsFromTime(p.media?.length),
+-            ])
+-        case .ended:
+-            if isRepeat {
+-                p.time = VLCTime(int: 0)
+-                p.play()
+-            } else {
+-                stopProgressTimer()
+-                updateNowPlayingInfo()
+-                onEvent?("Ended", [
+-                    "type": "Ended",
+-                    "currentTime": secondsFromTime(p.time),
+-                    "duration": secondsFromTime(p.media?.length),
+-                ])
+-            }
++            onEvent?("Playing", timing("Playing", p))
+         case .error:
+-            onEvent?("Error", [
+-                "type": "Error",
+-                "currentTime": secondsFromTime(p.time),
+-                "duration": secondsFromTime(p.media?.length),
+-            ])
++            failed = true
++            onEvent?("Error", timing("Error", p))
+             releasePlayer()
+         default:
+             break
+         }
+     }
+ 
++    private func ended(_ p: VLCMediaPlayer) {
++        if isRepeat {
++            p.play()
++            return
++        }
++        stopProgressTimer()
++        updateNowPlayingInfo()
++        var payload = timing("Ended", p)
++        // At the end, as VLCKit 3 reported it; libVLC 4 has already let go of the position.
++        payload["currentTime"] = payload["duration"]
++        onEvent?("Ended", payload)
++    }
++
++    public func mediaPlayerBufferingChanged(_ progress: Float) {
++        guard let p = player else { return }
++        var payload = timing("Buffering", p)
++        payload["isBuffering"] = progress < 100
++        onEvent?("Buffering", payload)
++    }
++
+     public func mediaPlayerTimeChanged(_ aNotification: Notification) {
+         guard let p = player else { return }
+         if progressIntervalMs <= 0 {
+@@ -893,7 +909,7 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+         updateNowPlayingInfo()
+     }
+ 
+-    /// MobileVLCKit reports times in milliseconds via `VLCTime.intValue`.
++    /// VLCKit reports times in milliseconds via `VLCTime.intValue`.
+     private func secondsFromTime(_ time: VLCTime?) -> Int {
+         Int(time?.intValue ?? 0) / 1000
+     }
+@@ -903,22 +919,21 @@ public final class VLCPlayerView: UIView, VLCMediaPlayerDelegate, VLCMediaDelega
+         return String(data: data, encoding: .utf8) ?? "[]"
+     }
+ 
+-    /// MobileVLCKit expects a C string for the video aspect ratio, the setter
+-    /// copies the value, so a transient buffer is safe here (mirrors the ObjC
+-    /// `cStringUsingEncoding` usage).
+     private func applyAspectRatio(_ ratio: String) {
+-        let cString = Array(ratio.utf8CString)
+-        cString.withUnsafeBufferPointer { buf in
+-            player?.videoAspectRatio = UnsafeMutablePointer(mutating: buf.baseAddress)
+-        }
++        player?.videoAspectRatio = ratio
+     }
+ 
+     public func releasePlayer() {
+         stopProgressTimer()
+         clearNowPlayingInfo()
+-        if let p = player {
+-            p.stop()
++        if player != nil {
++            stopRequested = true
++            // libVLC 4 closes its video output on the main thread when a player goes away, so the
++            // last reference goes on another thread: released here, it would wait for itself forever.
++            let dying = PlayerHandoff(player)
+             player = nil
++            dying.player?.stop()
++            DispatchQueue.global(qos: .utility).async { dying.player = nil }
+         }
+         // Recycled views keep their observers, a background event must not
+         // rebuild or resume a player for media the host already left.
+diff --git a/node_modules/@lunarr/vlc-player/react-native-vlc-player.podspec b/node_modules/@lunarr/vlc-player/react-native-vlc-player.podspec
+index b417fe6..94eeb63 100644
+--- a/node_modules/@lunarr/vlc-player/react-native-vlc-player.podspec
++++ b/node_modules/@lunarr/vlc-player/react-native-vlc-player.podspec
+@@ -50,18 +50,7 @@ Pod::Spec.new do |s|
+     s.dependency 'ReactCommon'
+   end
+ 
+-  # libvlc ships separate binaries for iOS and tvOS (MobileVLCKit vs TVVLCKit),
+-  # versioned in lockstep (both 3.7.3). A single podspec with a platform-conditional
+-  # dependency is required because autolinkers (Expo's included) pick exactly one
+-  # podspec per package with no platform awareness - the "-tvos" naming convention
+-  # is not honored, so a second podspec would be selected for every platform.
+-  #
+-  # The target platform is detected from the Podfile file itself. Evaluating it
+-  # would be unsafe: podspecs can be evaluated while the Podfile is still being
+-  # loaded (Expo's autolinking manager does this eagerly), so accessing
+-  # Pod::Config.instance.podfile would trigger a re-entrant Podfile evaluation.
+-  podfile_path = Pod::Config.instance.podfile_path || (Pathname.new(Dir.pwd) + 'Podfile')
+-  podfile_content = File.exist?(podfile_path) ? File.read(podfile_path) : ''
+-  tvos = podfile_content.match?(/^\s*platform\s*:\s*tvos\b/)
+-  s.dependency tvos ? 'TVVLCKit' : 'MobileVLCKit', '~> 3.7.3'
++  # VLCKit 4 is one framework for iOS and tvOS. libVLC 4 shows HDR10, HLG and Dolby Vision as
++  # HDR (AVSampleBufferDisplayLayer); VLCKit 3's OpenGL ES output tone-mapped them to SDR.
++  s.dependency 'VLCKit', '4.0.0-b1'
+ end
 diff --git a/node_modules/@lunarr/vlc-player/specs/VLCPlayerNativeComponent.ts b/node_modules/@lunarr/vlc-player/specs/VLCPlayerNativeComponent.ts
 index 3983507..30c8e55 100644
 --- a/node_modules/@lunarr/vlc-player/specs/VLCPlayerNativeComponent.ts

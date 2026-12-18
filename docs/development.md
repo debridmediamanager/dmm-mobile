@@ -92,21 +92,27 @@ and whether it is selected and supported, the player's states, the first frame a
 
 ## The player's VLCKit on iPhone, iPad and Apple TV
 
-On iPhone, iPad and Apple TV the built-in player is libVLC 3 through `@lunarr/vlc-player`.
-The app does not use VideoLAN's MobileVLCKit and
-TVVLCKit pods: VLCKit switches FFmpeg's TrueHD decoder off for Apple (its patch
-0003), so TrueHD-only files played silent there. `vlckit/build.sh` builds the same
-VLCKit 3.7.5 with the decoder back on (about 25 minutes per platform on an M3
-Pro), the frameworks sit in this repository's GitHub release `vlckit-3.7.5-truehd`,
-`vlckit/fetch.sh` downloads and checks them, and `plugins/withVlcKit.js` points the
-Podfile at them. `vlckit/check.sh` plays the real TrueHD clips in `vlckit/check/` in a simulator and
-fails unless each one makes sound; run it on every new build. [NOTICE.md](../NOTICE.md)
-has the licence details.
+On iPhone, iPad and Apple TV the built-in player is libVLC 4 through `@lunarr/vlc-player`
+and our build of VideoLAN's VLCKit 4.0.0-b1. libVLC 4 hands each frame to an
+AVSampleBufferDisplayLayer with its transfer function, mastering display and Dolby
+Vision metadata, so HDR10, HLG and Dolby Vision show as HDR on an HDR screen. VLCKit 3
+drew into an OpenGL ES layer, which has no HDR output, and tone-mapped everything to SDR
+first (reported 2026-12-18). VLCKit 4's FFmpeg keeps the TrueHD decoder that VLCKit 3
+switched off for Apple. `vlckit/build.sh ios` and `vlckit/build.sh tvos` build it (one
+framework for both platforms once the second finishes), the framework sits in this
+repository's GitHub release `vlckit-4.0.0-b1`, `vlckit/fetch.sh` downloads and checks it,
+and `plugins/withVlcKit.js` points the Podfile at it. Run both checks in a simulator on
+every new build: `vlckit/check.sh` plays the real TrueHD clips in `vlckit/check/` and
+fails unless each one makes sound, and `vlckit/check-hdr.sh` plays the HDR10, HLG and
+Dolby Vision clips in `vlckit/check/hdr/` and fails unless each frame on screen is still
+PQ or HLG. Add `TVOS=1` for Apple TV. [NOTICE.md](../NOTICE.md) has the licence details.
 
 `patches/` changes `@lunarr/vlc-player` (applied by `npm ci`): on iPhone, iPad and Apple TV, React
 Native reused a closed player's view for the next video, and a video left paused kept the next one
 from ever starting. `qa/player-reopen.sh <simulator .app>` pauses and closes one clip, opens another
-and fails unless the second plays; run it when the player package changes.
+and fails unless the second plays, and `qa/player-events.sh <simulator .app>` checks the events the
+screen relies on (Playing, the duration, the audio tracks, a seek and End); run both when the player
+package changes.
 
 ## Store releases
 

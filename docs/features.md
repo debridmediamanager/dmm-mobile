@@ -176,8 +176,9 @@ landscape (the rotate button turns a phone to portrait and back).
   without a Dolby Vision screen) says so, with Open in another app. A seek reads
   from where it lands: a jump from 55 to 100 minutes in a 59 GB 4K remux played
   again after 0.6 s and 13 MB on a Pixel 6.
-- **iPhone, iPad and Apple TV**: libVLC 3 (through `@lunarr/vlc-player`); HDR plays
-  but shows as SDR.
+- **iPhone, iPad and Apple TV**: libVLC 4 (through `@lunarr/vlc-player`). HDR10 and HLG
+  show as HDR on a screen that has it, and Dolby Vision profiles 8.1 and 7 as their HDR10
+  picture.
 
 - **Controls**: play/pause and 10-second skips in the middle, the seek bar, and
   above it the title's logo (metahub; its name when there is none), the episode

@@ -1,10 +1,9 @@
-// VideoLAN's MobileVLCKit and TVVLCKit leave out FFmpeg's TrueHD decoder (VLCKit's patch 0003), so a
-// file whose only sound is TrueHD played silent on iPhone, iPad and Apple TV (2026-11-12). The pods
-// come from our build of the same VLCKit with the decoder instead: vlckit/build.sh, vlckit/fetch.sh.
+// The player's VLCKit is our own build of VideoLAN's VLCKit 4 (vlckit/build.sh, vlckit/fetch.sh), one
+// framework for iPhone, iPad and Apple TV. libVLC 4 shows HDR10, HLG and Dolby Vision as HDR; VLCKit 3's
+// OpenGL ES output tone-mapped them to SDR (2026-12-18).
 const { withPodfile } = require('expo/config-plugins');
 
-// Chosen when pods install, as @lunarr/vlc-player chooses: config-tv turns `platform :ios` into `platform :tvos`.
-const POD = "  pod(File.read(__FILE__).match?(/^platform :tvos/) ? 'TVVLCKit' : 'MobileVLCKit', :path => '../vlckit')";
+const POD = "  pod 'VLCKit', :path => '../vlckit'";
 
 module.exports = function withVlcKit(config) {
 	return withPodfile(config, (mod) => {

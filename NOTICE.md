@@ -24,15 +24,15 @@ is compatible with the app's AGPL-3.0-only.
   zlib-compressed MKV tracks (`ZlibMatroskaExtractor`), and the audio and subtitle delays. Each place says what it
   took (`modules/dmm-player/android/.../MkvFixes.kt`, `Delays.kt`).
 
-**iPhone, iPad and Apple TV: LGPL-2.1-or-later.** MobileVLCKit and TVVLCKit are our build of
-VLCKit 3.7.5 (https://code.videolan.org/videolan/VLCKit, tag 3.7.5) with one more patch,
-`vlckit/0048-contrib-ffmpeg-build-the-MLP-TrueHD-decoder-again.patch`, which builds
-FFmpeg's MLP/TrueHD decoder (LGPL-2.1-or-later). VLCKit builds its libraries with
-`--disable-gpl --disable-gnuv3` and with live555 2016.10.21, a release still under the
-LGPL-2.1 (its patch 0007), so nothing under the GPL is in them. `vlckit/build.sh` is the
-complete build, and the frameworks the app ships are in the GitHub release
-`vlckit-3.7.5-truehd` (https://github.com/debridmediamanager/dmm-mobile/releases/tag/vlckit-3.7.5-truehd).
-They link dynamically, so they can be replaced. The LGPL lets them be part of an
+**iPhone, iPad and Apple TV: LGPL-2.1-or-later.** VLCKit is our build of VideoLAN's
+VLCKit 4.0.0-b1 (https://code.videolan.org/videolan/VLCKit, tag 4.0.0-b1), unchanged
+apart from leaving out the Intel simulator slices. VLCKit builds libVLC and its libraries
+with `--disable-gpl --disable-gnuv3` and with live555 2016.10.21, a release still under
+the LGPL-2.1 (its patches 0001 and 0002), so nothing under the GPL is in them. FFmpeg's
+MLP/TrueHD decoder (LGPL-2.1-or-later) is in VLCKit 4's own build. `vlckit/build.sh` is
+the complete build, and the framework the app ships is in the GitHub release
+`vlckit-4.0.0-b1` (https://github.com/debridmediamanager/dmm-mobile/releases/tag/vlckit-4.0.0-b1).
+It links dynamically, so it can be replaced. The LGPL lets it be part of an
 AGPL-3.0-only app.
 
 Everything else the app bundles (React Native, Expo, React Navigation and their

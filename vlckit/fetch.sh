@@ -1,19 +1,14 @@
 #!/bin/sh
-# Downloads the VLCKit frameworks vlckit/build.sh made from this repository's public GitHub
-# release, checks them against the build's sums and unpacks them into vlckit/, where the pods
-# take them from. Run it before `expo prebuild -p ios`.
+# Downloads the VLCKit framework vlckit/build.sh made from this repository's public GitHub release,
+# checks it against the build's sum and unpacks it into vlckit/, where the pod takes it from. Run it
+# before `expo prebuild -p ios`.
 set -eu
 cd "$(dirname "$0")"
-for kit in MobileVLCKit TVVLCKit; do
-	curl -fL --retry 3 -o $kit-3.7.5-truehd.tar.xz \
-		https://github.com/debridmediamanager/dmm-mobile/releases/download/vlckit-3.7.5-truehd/$kit-3.7.5-truehd.tar.xz
-done
-shasum -a 256 -c <<'EOF'
-72cff36a54cd5d576b8c56ddad14e4a6aff20c81d643763841ca782015cbb176  MobileVLCKit-3.7.5-truehd.tar.xz
-cbbac3a87b035de7a672ff60117ba2817099d6f38257352f16d376ec91dc1a6d  TVVLCKit-3.7.5-truehd.tar.xz
-EOF
-for kit in MobileVLCKit TVVLCKit; do
-	rm -rf $kit.xcframework
-	tar -xJf $kit-3.7.5-truehd.tar.xz
-	rm $kit-3.7.5-truehd.tar.xz
-done
+curl -fL --retry 3 -o VLCKit-4.0.0-b1.tar.xz \
+	https://github.com/debridmediamanager/dmm-mobile/releases/download/vlckit-4.0.0-b1/VLCKit-4.0.0-b1.tar.xz
+shasum -a 256 -c <<'SUMS'
+b04357c58f673f48ca7dee6d3280856e489c3db45ca6610ab003965e50b7bb60  VLCKit-4.0.0-b1.tar.xz
+SUMS
+rm -rf VLCKit.xcframework
+tar -xJf VLCKit-4.0.0-b1.tar.xz
+rm VLCKit-4.0.0-b1.tar.xz
