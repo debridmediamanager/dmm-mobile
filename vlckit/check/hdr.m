@@ -180,7 +180,7 @@ static BOOL isHDRTransfer(NSString *transfer) {
 	say(@"%@ %@: %@ layer, frame transfer %@, expected %@, EDR headroom %.2f", !expected ? @"info" : ok ? @"ok  " : @"FAIL",
 		name, layerName, transfer ?: @"(no frame read)", expected ?: @"(not checked)", headroom);
 
-	if (seek && ok) {
+	if (seek) {
 		int64_t length = player.media.length.intValue;
 		int64_t target = length * 8 / 10;
 		player.time = [VLCTime timeWithInt:(int)target];
@@ -195,7 +195,7 @@ static BOOL isHDRTransfer(NSString *transfer) {
 		BOOL reached = at >= target + 1000;
 		say(@"%@ %@: seek to %lld ms of %lld, playing on from it %@ after %.1f s", reached ? @"ok  " : @"FAIL", name, target, length,
 			reached ? @"yes" : @"no", -[asked timeIntervalSinceNow]);
-		ok = reached;
+		ok = ok && reached;
 	}
 	if (!ok) failures++;
 	// libVLC 4 closes its video output on the main thread when the player goes away, so the last
