@@ -485,7 +485,12 @@ ask the update server, and every change reaches them as a new build through App 
 
 On a tablet or TV the tabs become a rail on the left and sheets float in the
 middle. On a TV the rail is a slim column of icons, and the focused one shows
-its name beside it. On a TV everything is reached with the remote: the focused control is
+its name beside it. An iPhone uses iOS's own tab bar, in Liquid Glass where iOS
+draws it. It places itself: under the pages, and on an iPhone Duo in the strip down
+one edge that holds the camera and status bar, folded or unfolded. Holding it there
+names the tabs, and sliding to one and letting go opens it. An unfolded iPhone Duo
+is wide enough for a tablet's floating sheets.
+On a TV everything is reached with the remote: the focused control is
 outlined, Select opens a text field's keyboard (Android TV otherwise keeps the
 remote inside a focused field), and the dark theme is always on. Apple TV draws
 the Android TV layout at twice the size, so both look the same. What a TV has

@@ -1,5 +1,6 @@
 import { NavigationContainer, DarkTheme as NavigationDarkTheme, DefaultTheme as NavigationDefaultTheme } from '@react-navigation/native';
 import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/unstable';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -27,6 +28,21 @@ import { fetchFixesOnStart } from './updates';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator<MainTabParamList>();
+/**
+ * An iPhone gets iOS's own tab bar, which places itself: under the pages, and on an iPhone Duo in the strip it keeps
+ * down one edge for the camera and status bar, where holding it names the tabs and a slide picks one. It is Liquid Glass
+ * wherever iOS draws that. Not an iPad, where iOS floats it over the top of the page, on our headers: it keeps the rail.
+ */
+const SystemTabs = createNativeBottomTabNavigator<MainTabParamList>();
+const SYSTEM_TABS = Platform.OS === 'ios' && !Platform.isTV && !Platform.isPad;
+/** SF Symbols for it: selected, then not. */
+const SYSTEM_TAB_ICONS = {
+	Home: ['house.fill', 'house'],
+	Library: ['books.vertical.fill', 'books.vertical'],
+	Search: ['magnifyingglass', 'magnifyingglass'],
+	Accounts: ['person.badge.key.fill', 'person.badge.key'],
+	Settings: ['gearshape.fill', 'gearshape'],
+} as const;
 const TAB_ICONS: Record<keyof MainTabParamList, [IconName, IconName]> = {
 	Home: ['home', 'home-outline'],
 	Library: ['bookshelf', 'bookshelf'],
@@ -48,6 +64,16 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 		const subscription = Linking.addEventListener('url', (event) => open(event.url));
 		return () => subscription.remove();
 	}, [navigation]);
+	if (SYSTEM_TABS) {
+		return (
+			<SystemTabs.Navigator screenOptions={({ route }) => ({ headerShown: false, tabBarIcon: ({ focused }) => ({ type: 'sfSymbol', name: SYSTEM_TAB_ICONS[route.name][focused ? 0 : 1] }), tabBarActiveTintColor: theme.accent })}>
+				<SystemTabs.Screen name="Home" component={HomeScreen} />
+				<SystemTabs.Screen name="Library" component={LibraryScreen} />
+				<SystemTabs.Screen name="Accounts" component={AccountsScreen} />
+				<SystemTabs.Screen name="Settings" component={SettingsScreen} />
+			</SystemTabs.Navigator>
+		);
+	}
 	return (
 		<Tabs.Navigator
 			// Apple TV's 80-point side safe area, drawn twice over by TvScale, would make the rail three times its width.
