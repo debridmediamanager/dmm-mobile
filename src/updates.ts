@@ -8,8 +8,9 @@ import * as Updates from 'expo-updates';
  * download only with the user's consent (IzzyOnDroid's inclusion policy, "Self-Updaters"). Settings → Get fixes
  * automatically: on by default in an install from Google Play or the Amazon Appstore, which already update the app by
  * themselves; off in any other Android install (the GitHub APK, Obtainium, IzzyOnDroid) until switched on.
- * iPhone, iPad and Apple TV never get them: there every change is a build App Review has seen (guideline 5.6 rejection,
- * 2026-11-16). expo-updates stays in those builds, unused, so Android's native fingerprint does not change.
+ * iPhone, iPad and Apple TV never get them: there every change is a build App Review has seen (guidelines 2.5.19 and
+ * 5.6). Their builds use updates.ios.ts instead and do not link expo-updates at all (package.json
+ * expo.autolinking.ios.exclude, plugins/withoutAppleUpdates.js).
  * expo-updates' own check at launch is off (app.json `checkAutomatically: NEVER`), so this is the only automatic one.
  */
 const KEY = 'dmm.updates.auto';

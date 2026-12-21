@@ -1,14 +1,13 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, Platform, ScrollView, Switch, Text, View, type ScrollViewInstance } from 'react-native';
-import * as Updates from 'expo-updates';
 import { useApp } from '../AppContext';
 import { alertsAllowed, alertsOn, alertsSupported, setAlerts } from '../alerts';
 import { PROVIDERS, PROVIDER_META, type ProviderId } from '../model';
 import { playersForPlatform } from '../player';
 import { loadSettings, onSettingsChange, saveSetting, type AppSettings, type SettingName } from '../settings';
 import { useAppTheme } from '../theme';
-import { autoFixesOn, fixesAvailable, setAutoFixes } from '../updates';
-import { ActionSheet, DropdownChip, FilterButton, Pressable, QrCode, Screen, styles, type SheetAction, useLayout } from '../ui';
+import { UpdateRows } from './UpdateRows';
+import { ActionSheet, DropdownChip, Pressable, QrCode, Screen, styles, type SheetAction, useLayout } from '../ui';
 import { OFFICIAL_DMM_ORIGIN } from '../tvLink';
 import { pollSimklLink, startSimklLink, type TrackerLink } from '../simkl';
 import { pollTraktLink, startTraktLink } from '../trakt';
@@ -174,12 +173,6 @@ export function SettingsScreen() {
 			Alert.alert('Could not change alerts', caught instanceof Error ? caught.message : String(caught));
 		}
 	};
-	const updates = Updates.useUpdates();
-	const [checking, setChecking] = useState(false);
-	// Get fixes automatically: null until read.
-	const [autoFixes, setAutoFixesState] = useState<boolean | null>(null);
-	useEffect(() => void (fixesAvailable() && autoFixesOn().then(setAutoFixesState)), []);
-	const switchAutoFixes = (on: boolean) => void setAutoFixes(on).then(() => setAutoFixesState(on), (caught) => Alert.alert('Could not save the setting', caught instanceof Error ? caught.message : String(caught)));
 	const save = (name: SettingName, value: string) => void saveSetting(name, value).catch((caught) => Alert.alert('Could not save the setting', caught instanceof Error ? caught.message : String(caught)));
 
 	const players = playersForPlatform();
@@ -193,22 +186,6 @@ export function SettingsScreen() {
 		player: players.map((option) => ({ label: option.label, checked: option.id === player.id, onPress: () => save('player', option.id) })),
 		addProvider: connected.map((id) => ({ label: PROVIDER_META[id].label, checked: id === addProvider, onPress: () => save('addProvider', id) })),
 	};
-
-	// With fixes on, the app also checks on every start and applies a downloaded update on the next one; this is for a TV left running.
-	const updateApp = async () => {
-		if (updates.isUpdatePending) return void Updates.reloadAsync();
-		setChecking(true);
-		try {
-			if ((await Updates.checkForUpdateAsync()).isAvailable) await Updates.fetchUpdateAsync();
-			else Alert.alert('DMM Mobile is up to date');
-		} catch (caught) {
-			Alert.alert('Could not check for updates', caught instanceof Error ? caught.message : String(caught));
-		} finally {
-			setChecking(false);
-		}
-	};
-	const running = updates.currentlyRunning;
-	const versionDetail = Platform.OS !== 'android' ? 'Updates come from the App Store.' : !Updates.isEnabled ? 'Updates are off in this build.' : running.isEmbeddedLaunch || !running.createdAt ? 'As installed.' : `Updated ${running.createdAt.toLocaleString()}.`;
 
 	const row = (title: string, detail: string, control: React.ReactNode) => (
 		<View style={[styles.accountCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -278,14 +255,7 @@ export function SettingsScreen() {
 				{demoOnly
 					? row('Remembered across devices', 'This device only. Adding a provider in Accounts turns on sync for logins and settings. Use a private account.', null)
 					: row('Remembered across devices', 'Always on in the app. Sign in to any one provider here or on DMM web with "Remember my logins and settings across devices", and your other logins and these settings come back. Anyone who can sign in to one of those accounts gets all of them, so do not use a shared debrid account.', <Text style={{ color: theme.accent, fontWeight: '700' }}>On</Text>)}
-				{autoFixes !== null
-					? row(
-							'Get fixes automatically',
-							'Downloads small updates to the app from debridmediamanager.com and uses them from the next start. They come straight from us, without the checks of the store or repository you installed DMM Mobile from.',
-							<Switch accessibilityLabel="Get fixes automatically" value={autoFixes} onValueChange={switchAutoFixes} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={Platform.OS === 'android' ? theme.surface : undefined} />
-						)
-					: null}
-				{row(`Version ${Updates.runtimeVersion ?? ''}`.trim(), updates.isUpdatePending ? `${versionDetail} An update is ready.` : versionDetail, fixesAvailable() ? <FilterButton label={updates.isUpdatePending ? 'Restart' : checking ? 'Checking…' : 'Check'} active={updates.isUpdatePending} onPress={() => void (checking ? undefined : updateApp())} /> : null)}
+				<UpdateRows row={row} />
 				{/* A TV has no browser, so it shows where the pages are. */}
 				{[['Privacy policy', '/privacy'], ['Help and support', '/support']].map(([title, path]) => <Fragment key={path}>{row(title, Platform.isTV ? `${OFFICIAL_DMM_ORIGIN.replace('https://', '')}${path}` : 'Opens on debridmediamanager.com.', Platform.isTV ? null : (
 					<Pressable accessibilityRole="link" accessibilityLabel={title} onPress={() => void Linking.openURL(`${OFFICIAL_DMM_ORIGIN}${path}`)} style={[styles.outlineButton, { borderColor: theme.accent }]}>

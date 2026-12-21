@@ -123,7 +123,8 @@
       "./plugins/withVlcKit",
       "./plugins/withPictureInPicture",
       "./plugins/withCleartextTraffic",
-      "./plugins/withoutDependencyInfo"
+      "./plugins/withoutDependencyInfo",
+      "./plugins/withoutAppleUpdates"
     ],
     "updates": {
       "url": "https://ota.debridmediamanager.com/manifest",
