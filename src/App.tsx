@@ -1,4 +1,4 @@
-import { NavigationContainer, DarkTheme as NavigationDarkTheme, DefaultTheme as NavigationDefaultTheme, useIsFocused } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme as NavigationDarkTheme, DefaultTheme as NavigationDefaultTheme, useNavigationState } from '@react-navigation/native';
 import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
@@ -25,7 +25,7 @@ import type { LibrarySession } from './session';
 import { PROVIDERS } from './model';
 import { parseIncomingLink } from './share';
 import { fetchFixesOnStart } from './updates';
-import { SYSTEM_TAB_OPTIONS } from './layout';
+import { freezesTab, SYSTEM_TAB_OPTIONS } from './layout';
 import { SYSTEM_TAB_ICONS, SystemTabs } from './systemTabs';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -41,15 +41,15 @@ const TAB_ICONS: Record<keyof MainTabParamList, [IconName, IconName]> = {
 /**
  * A page on iOS's own tab bar. Its pages run under the bar, which the app's safe area leaves out, so a list's last row
  * sat behind it: a provider of its own puts the bar into the page's insets (Screen pads by them). Sheets and other hooks
- * keep the window's insets, since a sheet covers the bar. Like the app tabs' freezeOnBlur, a page off screen stops
- * rendering until it is back, so a big library is not regrouped behind Home.
+ * keep the window's insets, since a sheet covers the bar. Like the app tabs' freezeOnBlur, a page whose tab is not
+ * selected stops rendering until it is back, so a big library is not regrouped behind Home (freezesTab).
  */
-function SystemTabPage({ children }: { children: ReactNode }) {
+function SystemTabPage({ routeKey, children }: { routeKey: string; children: ReactNode }) {
 	const insets = useSafeAreaInsets();
 	const frame = useSafeAreaFrame();
-	const focused = useIsFocused();
+	const frozen = useNavigationState((tabs) => freezesTab(tabs, routeKey));
 	return (
-		<Freeze freeze={!focused}>
+		<Freeze freeze={frozen}>
 			<SafeAreaProvider>
 				<SafeAreaInsetsContext.Provider value={insets}>
 					<SafeAreaFrameContext.Provider value={frame}>{children}</SafeAreaFrameContext.Provider>
@@ -74,7 +74,7 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 	}, [navigation]);
 	if (SystemTabs) {
 		return (
-			<SystemTabs.Navigator screenLayout={({ children }) => <SystemTabPage>{children}</SystemTabPage>} screenOptions={({ route }) => ({ ...SYSTEM_TAB_OPTIONS, tabBarIcon: ({ focused }) => ({ type: 'sfSymbol', name: SYSTEM_TAB_ICONS[route.name][focused ? 0 : 1] }), tabBarActiveTintColor: theme.accent })}>
+			<SystemTabs.Navigator screenLayout={({ route, children }) => <SystemTabPage routeKey={route.key}>{children}</SystemTabPage>} screenOptions={({ route }) => ({ ...SYSTEM_TAB_OPTIONS, tabBarIcon: ({ focused }) => ({ type: 'sfSymbol', name: SYSTEM_TAB_ICONS[route.name][focused ? 0 : 1] }), tabBarActiveTintColor: theme.accent })}>
 				<SystemTabs.Screen name="Home" component={HomeScreen} />
 				<SystemTabs.Screen name="Library" component={LibraryScreen} />
 				<SystemTabs.Screen name="Accounts" component={AccountsScreen} />

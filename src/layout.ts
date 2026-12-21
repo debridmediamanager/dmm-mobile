@@ -26,6 +26,14 @@ export function usesSystemTabs(os: string, idiom: string | undefined): boolean {
 export const SYSTEM_TAB_OPTIONS = { headerShown: false, lazy: true } as const;
 
 /**
+ * Whether a page on iOS's own tab bar stops rendering: only when another tab is selected, as the app tabs' freezeOnBlur
+ * did. Not when a stack page covers it, since a swipe back from that page shows the tab behind it while it moves.
+ */
+export function freezesTab(tabs: { index: number; routes: readonly { key: string }[] }, key: string): boolean {
+	return tabs.routes[tabs.index]?.key !== key;
+}
+
+/**
  * Which display corners a page's safe area follows: on iOS the top and bottom grow where the round corners reach past
  * the regular safe area, which an iPhone Duo on its side (no inset at the top) needs and an upright iPhone already has.
  * Android keeps its plain insets: it always reports its status bar, and Android TV and the web report nothing.

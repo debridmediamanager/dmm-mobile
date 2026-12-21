@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPhonePlayer, isWide, keepsSideInsets, screenCornerAdaptation, sheetSideInsets, SYSTEM_TAB_OPTIONS, usesSystemTabs, WIDE } from './layout';
+import { freezesTab, isPhonePlayer, isWide, keepsSideInsets, screenCornerAdaptation, sheetSideInsets, SYSTEM_TAB_OPTIONS, usesSystemTabs, WIDE } from './layout';
 
 describe('tablet layout breakpoint', () => {
 	it('keeps every phone in portrait on the phone layout', () => {
@@ -29,6 +29,15 @@ describe("iOS's own tab bar", () => {
 		for (const idiom of ['pad', 'tv', 'mac', 'vision', 'carplay', undefined]) expect(usesSystemTabs('ios', idiom)).toBe(false);
 		expect(usesSystemTabs('android', undefined)).toBe(false);
 		expect(usesSystemTabs('web', undefined)).toBe(false);
+	});
+
+	// A first follow-up froze a tab on blur, which a stack page also causes: a swipe back from Sintel's page showed a
+	// blank Library behind it in the iPhone simulator.
+	it('freezes only tabs that are not selected, not the one under a stack page', () => {
+		const tabs = { index: 1, routes: [{ key: 'Home-1' }, { key: 'Library-2' }, { key: 'Accounts-3' }] };
+		expect(freezesTab(tabs, 'Library-2')).toBe(false);
+		expect(freezesTab(tabs, 'Home-1')).toBe(true);
+		expect(freezesTab(tabs, 'Accounts-3')).toBe(true);
 	});
 
 	// The native tab navigator renders every tab at launch by default; the app's tabs never did.
