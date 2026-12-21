@@ -1,8 +1,9 @@
-import { NavigationContainer, DarkTheme as NavigationDarkTheme, DefaultTheme as NavigationDefaultTheme } from '@react-navigation/native';
+import { NavigationContainer, DarkTheme as NavigationDarkTheme, DefaultTheme as NavigationDefaultTheme, useIsFocused } from '@react-navigation/native';
 import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaFrameContext, SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Freeze } from 'react-freeze';
 import { AppProvider, useApp } from './AppContext';
 import type { MainTabParamList, RootStackParamList } from './navigation';
 import { AccountsScreen } from './screens/AccountsScreen';
@@ -17,7 +18,7 @@ import { LibraryScreen } from './screens/LibraryScreen';
 import { ListScreen, ListsScreen } from './screens/ListsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { useAppTheme } from './theme';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Linking, Platform, Text, TVFocusGuideView, View } from 'react-native';
 import { Icon, Pressable, TvScale, useLayout, type IconName } from './ui';
 import type { LibrarySession } from './session';
@@ -37,6 +38,27 @@ const TAB_ICONS: Record<keyof MainTabParamList, [IconName, IconName]> = {
 	Settings: ['cog', 'cog-outline'],
 };
 
+/**
+ * A page on iOS's own tab bar. Its pages run under the bar, which the app's safe area leaves out, so a list's last row
+ * sat behind it: a provider of its own puts the bar into the page's insets (Screen pads by them). Sheets and other hooks
+ * keep the window's insets, since a sheet covers the bar. Like the app tabs' freezeOnBlur, a page off screen stops
+ * rendering until it is back, so a big library is not regrouped behind Home.
+ */
+function SystemTabPage({ children }: { children: ReactNode }) {
+	const insets = useSafeAreaInsets();
+	const frame = useSafeAreaFrame();
+	const focused = useIsFocused();
+	return (
+		<Freeze freeze={!focused}>
+			<SafeAreaProvider>
+				<SafeAreaInsetsContext.Provider value={insets}>
+					<SafeAreaFrameContext.Provider value={frame}>{children}</SafeAreaFrameContext.Provider>
+				</SafeAreaInsetsContext.Provider>
+			</SafeAreaProvider>
+		</Freeze>
+	);
+}
+
 function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Main'>) {
 	const theme = useAppTheme();
 	const { wide, tv } = useLayout();
@@ -52,7 +74,7 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 	}, [navigation]);
 	if (SystemTabs) {
 		return (
-			<SystemTabs.Navigator screenOptions={({ route }) => ({ ...SYSTEM_TAB_OPTIONS, tabBarIcon: ({ focused }) => ({ type: 'sfSymbol', name: SYSTEM_TAB_ICONS[route.name][focused ? 0 : 1] }), tabBarActiveTintColor: theme.accent })}>
+			<SystemTabs.Navigator screenLayout={({ children }) => <SystemTabPage>{children}</SystemTabPage>} screenOptions={({ route }) => ({ ...SYSTEM_TAB_OPTIONS, tabBarIcon: ({ focused }) => ({ type: 'sfSymbol', name: SYSTEM_TAB_ICONS[route.name][focused ? 0 : 1] }), tabBarActiveTintColor: theme.accent })}>
 				<SystemTabs.Screen name="Home" component={HomeScreen} />
 				<SystemTabs.Screen name="Library" component={LibraryScreen} />
 				<SystemTabs.Screen name="Accounts" component={AccountsScreen} />
