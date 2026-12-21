@@ -11,6 +11,7 @@ import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvL
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
 import { useAppTheme } from './theme';
+import { isWide, topClearance } from './layout';
 
 /** Apple TV lays out 1920×1080 points where Android TV has 960×540 dp; drawing at half size and scaling by two gives both one layout. */
 export const TV_SCALE = Platform.OS === 'ios' && Platform.isTV ? 2 : 1;
@@ -22,13 +23,10 @@ export function TvScale({ children }: { children: ReactNode }) {
 	return <View style={{ width: width / TV_SCALE, height: height / TV_SCALE, transform: [{ scale: TV_SCALE }], transformOrigin: 'top left' }}>{children}</View>;
 }
 
-/** A window this wide lays out as a tablet: 600 is where a phone ends on both platforms, and an unfolded iPhone Duo is 669 across. */
-export const WIDE = 600;
-
 /** Wide is a tablet, an unfolded iPhone Duo or a TV: sheets float in the middle and forms keep a readable width. */
 export function useLayout(): { tv: boolean; wide: boolean } {
 	const { width } = useWindowDimensions();
-	return { tv: Platform.isTV, wide: Platform.isTV || width >= WIDE };
+	return { tv: Platform.isTV, wide: isWide(width, Platform.isTV) };
 }
 
 /** Every button in the app. A TV remote's focus is drawn as an outline inside it: no layout space, and a list row's neighbours cannot cover it. */
@@ -203,8 +201,8 @@ export function IconButton({ icon, label, onPress, color, filled = false, disabl
 	);
 }
 
-/** The least room above a page's first row: what a display's round corners need where iOS reserves nothing. */
-const CORNER_CLEARANCE = 20;
+/** The least room above a page's first row (layout.ts). */
+const CORNER_CLEARANCE = topClearance(Platform.OS);
 
 export function Screen({ children, edges = ['top', 'bottom'] }: { children: ReactNode; edges?: Edge[] }) {
 	const theme = useAppTheme();

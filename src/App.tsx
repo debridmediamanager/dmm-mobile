@@ -25,6 +25,7 @@ import type { LibrarySession } from './session';
 import { PROVIDERS } from './model';
 import { parseIncomingLink } from './share';
 import { fetchFixesOnStart } from './updates';
+import { usesSystemTabs } from './layout';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator<MainTabParamList>();
@@ -34,7 +35,7 @@ const Tabs = createBottomTabNavigator<MainTabParamList>();
  * wherever iOS draws that. Not an iPad, where iOS floats it over the top of the page, on our headers: it keeps the rail.
  */
 const SystemTabs = createNativeBottomTabNavigator<MainTabParamList>();
-const SYSTEM_TABS = Platform.OS === 'ios' && !Platform.isTV && !Platform.isPad;
+const SYSTEM_TABS = usesSystemTabs(Platform.OS, Platform.isTV, Platform.OS === 'ios' && Platform.isPad);
 /** SF Symbols for it: selected, then not. */
 const SYSTEM_TAB_ICONS = {
 	Home: ['house.fill', 'house'],
