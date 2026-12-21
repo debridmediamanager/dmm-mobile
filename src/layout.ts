@@ -35,9 +35,16 @@ export function screenCornerAdaptation(os: string): 'vertical' | undefined {
 }
 
 /**
- * The side insets a sheet's backdrop keeps clear: a landscape iPhone's camera and a folded iPhone Duo's status bar strip.
- * Not on a TV, whose overscan insets the Apple TV scale would draw twice over, and whose sheets keep the room they had.
+ * Whether pages and sheets keep the side insets clear: a landscape iPhone's camera and a folded iPhone Duo's status bar
+ * strip. Only on iPhone and iPad. Android's safe area views take the whole window's insets wherever they sit, so a page
+ * beside the rail, which already clears the cutout, would get the same gap a second time. Not on a TV either, whose
+ * overscan insets the Apple TV scale would draw twice over.
  */
-export function sheetSideInsets(insets: { left: number; right: number }, tv: boolean): { left: number; right: number } {
-	return tv ? { left: 0, right: 0 } : { left: insets.left, right: insets.right };
+export function keepsSideInsets(os: string, tv: boolean): boolean {
+	return os === 'ios' && !tv;
+}
+
+/** The side insets a sheet's backdrop keeps clear (keepsSideInsets). */
+export function sheetSideInsets(insets: { left: number; right: number }, os: string, tv: boolean): { left: number; right: number } {
+	return keepsSideInsets(os, tv) ? { left: insets.left, right: insets.right } : { left: 0, right: 0 };
 }

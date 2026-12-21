@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPhonePlayer, isWide, screenCornerAdaptation, sheetSideInsets, SYSTEM_TAB_OPTIONS, usesSystemTabs, WIDE } from './layout';
+import { isPhonePlayer, isWide, keepsSideInsets, screenCornerAdaptation, sheetSideInsets, SYSTEM_TAB_OPTIONS, usesSystemTabs, WIDE } from './layout';
 
 describe('tablet layout breakpoint', () => {
 	it('keeps every phone in portrait on the phone layout', () => {
@@ -51,14 +51,24 @@ describe('room above a page', () => {
 	});
 });
 
-describe('sheet side insets', () => {
+describe('side insets', () => {
 	it("keep a landscape iPhone's camera and a folded iPhone Duo's strip clear", () => {
-		expect(sheetSideInsets({ left: 62, right: 62 }, false)).toEqual({ left: 62, right: 62 });
-		expect(sheetSideInsets({ left: 0, right: 0 }, false)).toEqual({ left: 0, right: 0 });
+		expect(keepsSideInsets('ios', false)).toBe(true);
+		expect(sheetSideInsets({ left: 62, right: 62 }, 'ios', false)).toEqual({ left: 62, right: 62 });
 	});
 
 	// Apple TV reports 80-point side insets, which its 2x scale would draw twice; its sheets kept 24 points before PR #1.
 	it('stay off on a TV', () => {
-		expect(sheetSideInsets({ left: 80, right: 80 }, true)).toEqual({ left: 0, right: 0 });
+		expect(keepsSideInsets('ios', true)).toBe(false);
+		expect(sheetSideInsets({ left: 80, right: 80 }, 'ios', true)).toEqual({ left: 0, right: 0 });
+		expect(sheetSideInsets({ left: 0, right: 0 }, 'android', true)).toEqual({ left: 0, right: 0 });
+	});
+
+	// On the Android 16 emulator in landscape, PR #1 moved Home 128 px right of the rail, which had already cleared the
+	// 128 px cutout: Android's safe area views take the window's insets wherever they sit.
+	it('stay off on Android and the web', () => {
+		expect(keepsSideInsets('android', false)).toBe(false);
+		expect(keepsSideInsets('web', false)).toBe(false);
+		expect(sheetSideInsets({ left: 128, right: 128 }, 'android', false)).toEqual({ left: 0, right: 0 });
 	});
 });

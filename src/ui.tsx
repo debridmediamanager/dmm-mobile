@@ -11,7 +11,7 @@ import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvL
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
 import { useAppTheme } from './theme';
-import { isWide, screenCornerAdaptation, sheetSideInsets } from './layout';
+import { isWide, keepsSideInsets, screenCornerAdaptation, sheetSideInsets } from './layout';
 
 /** Apple TV lays out 1920×1080 points where Android TV has 960×540 dp; drawing at half size and scaling by two gives both one layout. */
 export const TV_SCALE = Platform.OS === 'ios' && Platform.isTV ? 2 : 1;
@@ -126,7 +126,7 @@ export function useSheetStyles() {
 	const { wide, tv } = useLayout();
 	const insets = useSafeAreaInsets();
 	const { bottom } = insets;
-	const { left, right } = sheetSideInsets(insets, tv);
+	const { left, right } = sheetSideInsets(insets, Platform.OS, tv);
 	// A bottom sheet clears the gesture bar; a floating one sits inside the backdrop's padding. Both keep the side insets.
 	return { backdrop: [styles.modalBackdrop, { paddingLeft: left, paddingRight: right }, wide && { justifyContent: 'center' as const, padding: 24, paddingLeft: 24 + left, paddingRight: 24 + right }], sheet: [styles.modalSheet, wide ? styles.modalSheetWide : { paddingBottom: 18 + bottom }] };
 }
@@ -202,15 +202,18 @@ export function IconButton({ icon, label, onPress, color, filled = false, disabl
 	);
 }
 
+/** A page's side edges: kept clear on iPhone and iPad only (layout.ts). */
+const SIDES = keepsSideInsets(Platform.OS, Platform.isTV) ? 'additive' : 'off';
+
 export function Screen({ children, edges = ['top', 'bottom'] }: { children: ReactNode; edges?: Edge[] }) {
 	const theme = useAppTheme();
 	// Apple TV's overscan insets would double under its 2× scale; half of them as padding keeps Apple's margin.
 	if (TV_SCALE > 1) return <View style={[styles.screen, { backgroundColor: theme.background, paddingTop: 30, paddingBottom: 30, paddingRight: 40 }]}>{children}</View>;
-	// The sides too: a landscape iPhone's camera, and a folded iPhone Duo's status bar strip on pages without the tabs.
+	// The sides on iOS too: a landscape iPhone's camera, and a folded iPhone Duo's status bar strip on pages without the tabs.
 	// An iPhone Duo on its side has no inset at the top: on iOS the top follows the display's round corners instead.
 	return (
 		<SafeAreaView
-			edges={{ top: edges.includes('top') ? 'additive' : 'off', bottom: edges.includes('bottom') ? 'additive' : 'off', left: 'additive', right: 'additive' }}
+			edges={{ top: edges.includes('top') ? 'additive' : 'off', bottom: edges.includes('bottom') ? 'additive' : 'off', left: SIDES, right: SIDES }}
 			cornerAdaptation={screenCornerAdaptation(Platform.OS)}
 			style={[styles.screen, { backgroundColor: theme.background }]}
 		>
