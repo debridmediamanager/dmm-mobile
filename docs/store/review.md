@@ -23,6 +23,42 @@ dedicated live account or will approve demo mode under
 [Guideline 2.1(a)](https://developer.apple.com/app-store/review/guidelines/#app-completeness).
 Check the reply before resubmitting. Never paste production credentials into review notes.
 
+### Draft notes for Apple 1.3.0 build 9
+
+Build 8 was rejected on 2026-12-21, again under 5.6 with no screen named. Build 9 removes the over-the-air
+updater from Apple builds and gives App Review a dedicated live account instead of the demo alone (Guideline
+2.1(a)). That account is a Real-Debrid account used only by App Review (Apple's own IPs), never by us or a
+service, and its library holds only openly licensed films. Its API key goes into App Review Information, never
+into this file. Ask for an App Review call before submitting and fold in what Apple says.
+
+```text
+Thank you for reviewing DMM Mobile again. We have not been able to identify which feature looked hidden, so this build removes everything a review cannot exercise and gives you a live account.
+
+What changed in build 9
+1. No over-the-air updates. Earlier Apple builds still linked Expo's update module and named an update server in Expo.plist, although the app never called it on Apple platforms. Build 9 does not link that module at all and the Apple binary names no update server. Every change on iPhone, iPad and Apple TV reaches users only as an App Store build.
+2. A live account for review. Sign in with the Real-Debrid API key in App Review Information (Accounts, Real-Debrid, Enter an API key instead). Its library holds openly licensed films only. Everything you see with it is what every user sees: the app has no feature that depends on who is signed in, no remote switch, and no hidden menu or gesture.
+3. The demo library stays for a quick look without an account.
+
+What the app does on iPhone, iPad and Apple TV
+DMM Mobile shows the films and shows already stored in the user's own debrid cloud account (Real-Debrid, AllDebrid, TorBox, Premiumize, Offcloud or Debrid-Link) as one library with Home, Library, Accounts and Settings, and plays them in its built-in player or another player app. Users can add a magnet link or a .torrent file to their own provider account, which performs the transfer on its servers. The app runs no peer-to-peer client, hosts no content, sells nothing and offers no catalogue or search of content outside the user's library. Logins and settings sync through the DMM server selected in Accounts (debridmediamanager.com by default). Trakt or Simkl can be connected in Settings for watch history, lists and the Calendar.
+
+The Android app has additional features (over-the-air fixes and a title catalogue that opens the Debrid Media Manager website). They are not in the Apple builds at all, as code or as switches, and the App Store description lists only what the Apple builds do.
+
+With the review account
+1. Accounts: enter the API key. Home and Library fill with the account's films.
+2. Open a film and play it. Choose a subtitle, play for 30 seconds, return to Home to see Continue Watching.
+3. Library: + adds the magnet below to the account; Torrents shows its progress.
+magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny
+4. Select an item and delete it.
+
+With the demo (no account)
+Select "Try the demo library" on Sign in. It plays open movies from the Blender Foundation; adds and deletes change only the sample library until the app closes.
+
+We can provide a screen recording of both on iPhone and Apple TV, or join a call.
+
+Contact support@debridmediamanager.com
+```
+
 ### Draft notes for Apple 1.3.0 build 8
 
 Check both review threads and confirm access before sending. If Apple requires a

@@ -86,9 +86,15 @@ module `modules/dmm-player` is native code, and `@lunarr/vlc-player` left Androi
 1.3.0 for iPhone, iPad and Apple TV (build 5, 2026-11-17) takes no updates over the air at all:
 App Review rejected 1.2.0 under guideline 5.6 ("features that appear to have been intentionally
 hidden during the review process"), and the Get fixes automatically switch, which said updates skip
-the store's checks, was the likeliest reason. `src/updates.ts` only asks the update server on Android;
-expo-updates stays in the Apple builds, unused, so Android's native fingerprint is unchanged. The workflow
-still exports iOS manifests, which no Apple build requests. Ship every iOS and tvOS change as a build.
+the store's checks, was the likeliest reason. Through build 8 `src/updates.ts` only asked the update server on
+Android, but expo-updates stayed linked in the Apple builds with its update URL in `Expo.plist`. Since build 9
+(2026-12-22, after the fourth 5.6 rejection; App Review guideline 2.5.19 bans dormant features in the binary)
+Apple builds do not link expo-updates (`package.json` `expo.autolinking.ios.exclude`), `plugins/withoutAppleUpdates.js`
+removes its `EXUpdates*` keys from `Expo.plist`, and `src/updates.ios.ts` and `src/screens/UpdateRows.ios.tsx`
+keep the updater's JavaScript and Settings rows out of the Apple bundle (`qa/check-store-bundle.mjs`). That
+changed Android's fingerprint, which already differed from `v1.3.0` since the VLCKit 4 plugin change of
+2026-12-18, so Android fixes for 1.3.0 go out from a branch off `v1.3.0`. The workflow still exports iOS
+manifests, which no Apple build requests. Ship every iOS and tvOS change as a build.
 
 A binary runs its own code until an update newer than the build itself is
 published: updates are ordered by date, so one published before the build is

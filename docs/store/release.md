@@ -234,6 +234,13 @@ or `node qa/check-store-bundle.mjs dist android` against its export. For Apple
 TV export with `EXPO_TV=1` and use the ios check. This checks the JavaScript
 bundle only. Verify the signed app and the metadata together before submission.
 
+Build 8 was rejected on both platforms on 2026-12-21 with the same 5.6 text, and the December 12 questions were
+never answered. Its binaries still linked expo-updates with `EXUpdatesEnabled` true and the update URL in
+`Expo.plist`, a dormant feature under guideline 2.5.19, and review had only the demo. Build 9 removes the
+updater from Apple builds (`docs/releasing.md`) and the draft notes in `review.md` give review a dedicated
+live account. Ask for an App Review call before submitting it. After exporting, also check the signed `.app`:
+`Expo.plist` must have no `EXUpdates` keys and `Frameworks/` and the bundle no `EXUpdates`.
+
 ### If review cites guideline 5.2.3
 
 Apple rejects apps that "facilitate illegal file sharing". The notes in
