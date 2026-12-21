@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPhonePlayer, isWide, topClearance, usesSystemTabs, WIDE } from './layout';
+import { isPhonePlayer, isWide, SYSTEM_TAB_OPTIONS, topClearance, usesSystemTabs, WIDE } from './layout';
 
 describe('tablet layout breakpoint', () => {
 	it('keeps every phone in portrait on the phone layout', () => {
@@ -31,6 +31,12 @@ describe("iOS's own tab bar", () => {
 		expect(usesSystemTabs('android', false, false)).toBe(false);
 		expect(usesSystemTabs('android', true, false)).toBe(false);
 		expect(usesSystemTabs('web', false, false)).toBe(false);
+	});
+
+	// The native tab navigator renders every tab at launch by default; the app's tabs never did.
+	it('renders a tab on its first visit, as the app tabs do', () => {
+		expect(SYSTEM_TAB_OPTIONS.lazy).toBe(true);
+		expect(SYSTEM_TAB_OPTIONS.headerShown).toBe(false);
 	});
 });
 

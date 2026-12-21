@@ -20,6 +20,12 @@ export function usesSystemTabs(os: string, tv: boolean, pad: boolean): boolean {
 }
 
 /**
+ * Options every tab takes on iOS's own tab bar. Its tabs render at launch unless lazy, where the app's tabs waited
+ * for their first visit: Library would otherwise build its whole grid behind Home on every start.
+ */
+export const SYSTEM_TAB_OPTIONS = { headerShown: false, lazy: true } as const;
+
+/**
  * The least room above a page's first row: what a display's round corners need where iOS reserves nothing (an iPhone
  * Duo on its side). Android always reports its status bar, and Android TV and the web report nothing, where 20 more
  * would only move their pages down.

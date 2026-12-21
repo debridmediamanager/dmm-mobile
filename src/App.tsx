@@ -25,7 +25,7 @@ import type { LibrarySession } from './session';
 import { PROVIDERS } from './model';
 import { parseIncomingLink } from './share';
 import { fetchFixesOnStart } from './updates';
-import { usesSystemTabs } from './layout';
+import { SYSTEM_TAB_OPTIONS, usesSystemTabs } from './layout';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator<MainTabParamList>();
@@ -67,7 +67,7 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 	}, [navigation]);
 	if (SYSTEM_TABS) {
 		return (
-			<SystemTabs.Navigator screenOptions={({ route }) => ({ headerShown: false, tabBarIcon: ({ focused }) => ({ type: 'sfSymbol', name: SYSTEM_TAB_ICONS[route.name][focused ? 0 : 1] }), tabBarActiveTintColor: theme.accent })}>
+			<SystemTabs.Navigator screenOptions={({ route }) => ({ ...SYSTEM_TAB_OPTIONS, tabBarIcon: ({ focused }) => ({ type: 'sfSymbol', name: SYSTEM_TAB_ICONS[route.name][focused ? 0 : 1] }), tabBarActiveTintColor: theme.accent })}>
 				<SystemTabs.Screen name="Home" component={HomeScreen} />
 				<SystemTabs.Screen name="Library" component={LibraryScreen} />
 				<SystemTabs.Screen name="Accounts" component={AccountsScreen} />
