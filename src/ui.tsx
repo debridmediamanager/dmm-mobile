@@ -11,7 +11,7 @@ import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvL
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
 import { useAppTheme } from './theme';
-import { isWide, topClearance } from './layout';
+import { isWide, sheetSideInsets, topClearance } from './layout';
 
 /** Apple TV lays out 1920×1080 points where Android TV has 960×540 dp; drawing at half size and scaling by two gives both one layout. */
 export const TV_SCALE = Platform.OS === 'ios' && Platform.isTV ? 2 : 1;
@@ -123,10 +123,11 @@ export function QrCode({ value, size = 200 }: { value: string; size?: number }) 
 
 /** The backdrop and panel of a bottom sheet; on a wide screen the panel floats centred instead. */
 export function useSheetStyles() {
-	const { wide } = useLayout();
-	const { bottom, left, right } = useSafeAreaInsets();
-	// A bottom sheet clears the gesture bar; a floating one sits inside the backdrop's padding. Both stay clear of a landscape
-	// iPhone's camera and a folded iPhone Duo's status bar strip.
+	const { wide, tv } = useLayout();
+	const insets = useSafeAreaInsets();
+	const { bottom } = insets;
+	const { left, right } = sheetSideInsets(insets, tv);
+	// A bottom sheet clears the gesture bar; a floating one sits inside the backdrop's padding. Both keep the side insets.
 	return { backdrop: [styles.modalBackdrop, { paddingLeft: left, paddingRight: right }, wide && { justifyContent: 'center' as const, padding: 24, paddingLeft: 24 + left, paddingRight: 24 + right }], sheet: [styles.modalSheet, wide ? styles.modalSheetWide : { paddingBottom: 18 + bottom }] };
 }
 

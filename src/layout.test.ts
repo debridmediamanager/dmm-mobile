@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPhonePlayer, isWide, SYSTEM_TAB_OPTIONS, topClearance, usesSystemTabs, WIDE } from './layout';
+import { isPhonePlayer, isWide, sheetSideInsets, SYSTEM_TAB_OPTIONS, topClearance, usesSystemTabs, WIDE } from './layout';
 
 describe('tablet layout breakpoint', () => {
 	it('keeps every phone in portrait on the phone layout', () => {
@@ -50,5 +50,17 @@ describe('room above a page', () => {
 	it('adds nothing on Android, Android TV or the web', () => {
 		expect(topClearance('android')).toBe(0);
 		expect(topClearance('web')).toBe(0);
+	});
+});
+
+describe('sheet side insets', () => {
+	it("keep a landscape iPhone's camera and a folded iPhone Duo's strip clear", () => {
+		expect(sheetSideInsets({ left: 62, right: 62 }, false)).toEqual({ left: 62, right: 62 });
+		expect(sheetSideInsets({ left: 0, right: 0 }, false)).toEqual({ left: 0, right: 0 });
+	});
+
+	// Apple TV reports 80-point side insets, which its 2x scale would draw twice; its sheets kept 24 points before PR #1.
+	it('stay off on a TV', () => {
+		expect(sheetSideInsets({ left: 80, right: 80 }, true)).toEqual({ left: 0, right: 0 });
 	});
 });

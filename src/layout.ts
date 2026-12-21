@@ -33,3 +33,11 @@ export const SYSTEM_TAB_OPTIONS = { headerShown: false, lazy: true } as const;
 export function topClearance(os: string): number {
 	return os === 'ios' ? 20 : 0;
 }
+
+/**
+ * The side insets a sheet's backdrop keeps clear: a landscape iPhone's camera and a folded iPhone Duo's status bar strip.
+ * Not on a TV, whose overscan insets the Apple TV scale would draw twice over, and whose sheets keep the room they had.
+ */
+export function sheetSideInsets(insets: { left: number; right: number }, tv: boolean): { left: number; right: number } {
+	return tv ? { left: 0, right: 0 } : { left: insets.left, right: insets.right };
+}
