@@ -26,12 +26,12 @@ export function usesSystemTabs(os: string, idiom: string | undefined): boolean {
 export const SYSTEM_TAB_OPTIONS = { headerShown: false, lazy: true } as const;
 
 /**
- * The least room above a page's first row: what a display's round corners need where iOS reserves nothing (an iPhone
- * Duo on its side). Android always reports its status bar, and Android TV and the web report nothing, where 20 more
- * would only move their pages down.
+ * Which display corners a page's safe area follows: on iOS the top and bottom grow where the round corners reach past
+ * the regular safe area, which an iPhone Duo on its side (no inset at the top) needs and an upright iPhone already has.
+ * Android keeps its plain insets: it always reports its status bar, and Android TV and the web report nothing.
  */
-export function topClearance(os: string): number {
-	return os === 'ios' ? 20 : 0;
+export function screenCornerAdaptation(os: string): 'vertical' | undefined {
+	return os === 'ios' ? 'vertical' : undefined;
 }
 
 /**

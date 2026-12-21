@@ -11,7 +11,7 @@ import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvL
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
 import { useAppTheme } from './theme';
-import { isWide, sheetSideInsets, topClearance } from './layout';
+import { isWide, screenCornerAdaptation, sheetSideInsets } from './layout';
 
 /** Apple TV lays out 1920×1080 points where Android TV has 960×540 dp; drawing at half size and scaling by two gives both one layout. */
 export const TV_SCALE = Platform.OS === 'ios' && Platform.isTV ? 2 : 1;
@@ -202,19 +202,17 @@ export function IconButton({ icon, label, onPress, color, filled = false, disabl
 	);
 }
 
-/** The least room above a page's first row (layout.ts). */
-const CORNER_CLEARANCE = topClearance(Platform.OS);
-
 export function Screen({ children, edges = ['top', 'bottom'] }: { children: ReactNode; edges?: Edge[] }) {
 	const theme = useAppTheme();
 	// Apple TV's overscan insets would double under its 2× scale; half of them as padding keeps Apple's margin.
 	if (TV_SCALE > 1) return <View style={[styles.screen, { backgroundColor: theme.background, paddingTop: 30, paddingBottom: 30, paddingRight: 40 }]}>{children}</View>;
 	// The sides too: a landscape iPhone's camera, and a folded iPhone Duo's status bar strip on pages without the tabs.
-	// An iPhone Duo on its side has no inset at the top, so the top keeps enough to clear the display's round corners.
+	// An iPhone Duo on its side has no inset at the top: on iOS the top follows the display's round corners instead.
 	return (
 		<SafeAreaView
-			edges={{ top: edges.includes('top') ? 'maximum' : 'off', bottom: edges.includes('bottom') ? 'additive' : 'off', left: 'additive', right: 'additive' }}
-			style={[styles.screen, { backgroundColor: theme.background }, edges.includes('top') && { paddingTop: CORNER_CLEARANCE }]}
+			edges={{ top: edges.includes('top') ? 'additive' : 'off', bottom: edges.includes('bottom') ? 'additive' : 'off', left: 'additive', right: 'additive' }}
+			cornerAdaptation={screenCornerAdaptation(Platform.OS)}
+			style={[styles.screen, { backgroundColor: theme.background }]}
 		>
 			{children}
 		</SafeAreaView>
