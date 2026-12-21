@@ -19,7 +19,11 @@ export function usesSystemTabs(os: string, tv: boolean, pad: boolean): boolean {
 	return os === 'ios' && !tv && !pad;
 }
 
-/** The least room above a page's first row: what a display's round corners need where iOS reserves nothing. */
-export function topClearance(_os: string): number {
-	return 20;
+/**
+ * The least room above a page's first row: what a display's round corners need where iOS reserves nothing (an iPhone
+ * Duo on its side). Android always reports its status bar, and Android TV and the web report nothing, where 20 more
+ * would only move their pages down.
+ */
+export function topClearance(os: string): number {
+	return os === 'ios' ? 20 : 0;
 }

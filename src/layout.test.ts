@@ -39,4 +39,10 @@ describe('room above a page', () => {
 		expect(topClearance('ios')).toBe(20);
 	});
 
+	// PR #1 gave every page 20 dp at the top on every platform. Android TV and the web report no top inset, so their
+	// pages moved down; Android phones and tablets always report the status bar, so only they were unaffected.
+	it('adds nothing on Android, Android TV or the web', () => {
+		expect(topClearance('android')).toBe(0);
+		expect(topClearance('web')).toBe(0);
+	});
 });
