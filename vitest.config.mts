@@ -13,5 +13,7 @@ export default defineConfig({
 		setupFiles: ['./test.setup.ts'],
 		globals: true,
 		clearMocks: true,
+		// Its ESM build imports files without extensions, which Node cannot resolve; Vite can.
+		server: { deps: { inline: ['@react-navigation/bottom-tabs'] } },
 	},
 });

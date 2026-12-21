@@ -22,15 +22,13 @@ describe('tablet layout breakpoint', () => {
 
 describe("iOS's own tab bar", () => {
 	it('is for an iPhone only', () => {
-		expect(usesSystemTabs('ios', false, false)).toBe(true);
+		expect(usesSystemTabs('ios', 'phone')).toBe(true);
 	});
 
-	it('leaves iPad, Apple TV, Android, Android TV and the web on the app tabs', () => {
-		expect(usesSystemTabs('ios', false, true)).toBe(false);
-		expect(usesSystemTabs('ios', true, false)).toBe(false);
-		expect(usesSystemTabs('android', false, false)).toBe(false);
-		expect(usesSystemTabs('android', true, false)).toBe(false);
-		expect(usesSystemTabs('web', false, false)).toBe(false);
+	it('leaves iPad, Apple TV, Mac, Vision Pro, Android, Android TV and the web on the app tabs', () => {
+		for (const idiom of ['pad', 'tv', 'mac', 'vision', 'carplay', undefined]) expect(usesSystemTabs('ios', idiom)).toBe(false);
+		expect(usesSystemTabs('android', undefined)).toBe(false);
+		expect(usesSystemTabs('web', undefined)).toBe(false);
 	});
 
 	// The native tab navigator renders every tab at launch by default; the app's tabs never did.

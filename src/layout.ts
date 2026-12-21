@@ -12,11 +12,11 @@ export function isPhonePlayer(width: number, height: number, tv: boolean): boole
 }
 
 /**
- * iOS's own tab bar, on an iPhone only: on an iPad iOS floats it over the top of the page, on our headers, so it keeps
- * the rail; Apple TV, Android and the web keep the app's tabs.
+ * iOS's own tab bar, on an iPhone only (UIKit's phone idiom): on an iPad iOS floats it over the top of the page, on our
+ * headers, so it keeps the rail; Apple TV, a Mac or Vision Pro running the iPad app, Android and the web keep the app's tabs.
  */
-export function usesSystemTabs(os: string, tv: boolean, pad: boolean): boolean {
-	return os === 'ios' && !tv && !pad;
+export function usesSystemTabs(os: string, idiom: string | undefined): boolean {
+	return os === 'ios' && idiom === 'phone';
 }
 
 /**
