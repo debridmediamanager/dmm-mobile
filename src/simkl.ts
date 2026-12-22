@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import app from '../app.json';
+// Not app.json itself: importing it put the whole app config, update URL included, into every bundle.
+import Constants from 'expo-constants';
 import type { TraktHttp, TraktReply } from './trackerSync';
 
 /**
@@ -17,8 +18,9 @@ export const SIMKL_CLIENT_ID = 'ee604693523d56749368fc703b2467b60a2ee2531af258f6
 const WRITE = 'media:read media:write';
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 /** Simkl wants the app named on every request. */
-const QUERY = `client_id=${SIMKL_CLIENT_ID}&app-name=dmm-mobile&app-version=${app.expo.version}`;
-const USER_AGENT = `dmm-mobile/${app.expo.version}`;
+const VERSION = Constants.expoConfig?.version ?? '0';
+const QUERY = `client_id=${SIMKL_CLIENT_ID}&app-name=dmm-mobile&app-version=${VERSION}`;
+const USER_AGENT = `dmm-mobile/${VERSION}`;
 
 export interface SimklLogin {
 	accessToken: string;

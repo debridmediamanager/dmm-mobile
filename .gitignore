@@ -16,3 +16,6 @@ vlckit/build/
 vlckit/out/
 vlckit/*.xcframework
 modules/*/android/build/
+
+# Release archives and exports (docs/store/release.md)
+/build/

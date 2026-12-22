@@ -49,3 +49,37 @@ describe('no over-the-air updates on iPhone, iPad and Apple TV', () => {
 		expect(app.expo.plugins).toContain('./plugins/withoutAppleUpdates');
 	});
 });
+
+describe('the embedded app config on Apple builds', () => {
+	const plugin = require('../plugins/withoutAppleUpdates.js') as {
+		withoutUpdatesConfig: (config: Record<string, unknown>, env: Record<string, string | undefined>) => Record<string, unknown>;
+		markAppleBuild: (contents: string) => string;
+		MARKER: string;
+	};
+	const config = { name: 'DMM Mobile', version: '1.3.0', updates: { url: 'https://ota.debridmediamanager.com/manifest' } };
+
+	it('drops updates, and so the update URL, when the Xcode build marks itself as Apple', () => {
+		expect(plugin.withoutUpdatesConfig(config, { DMM_APPLE_BUILD: '1' })).toEqual({ name: 'DMM Mobile', version: '1.3.0' });
+	});
+
+	it('keeps updates everywhere else, Android and expo export included', () => {
+		expect(plugin.withoutUpdatesConfig(config, {})).toEqual(config);
+	});
+
+	it('marks .xcode.env once', () => {
+		const once = plugin.markAppleBuild('export NODE_BINARY=$(command -v node)\n');
+		expect(once).toContain(plugin.MARKER);
+		expect(plugin.markAppleBuild(once)).toBe(once);
+	});
+});
+
+describe('bundled sources', () => {
+	it('never import app.json, which carries the update URL into the bundle', () => {
+		const { readdirSync } = require('node:fs') as typeof import('node:fs');
+		const root = new URL('.', import.meta.url);
+		const files = (readdirSync(root, { recursive: true }) as string[]).filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
+		const hits = files.filter((file) => /from '(\.\.\/)+app\.json'/.test(readFileSync(new URL(file, root), 'utf8')));
+		expect(files.length).toBeGreaterThan(20);
+		expect(hits).toEqual([]);
+	});
+});

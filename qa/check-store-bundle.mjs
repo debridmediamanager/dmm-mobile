@@ -19,3 +19,5 @@ assert.deepEqual(present, platform === 'ios' ? [] : discovery, `Unexpected DMM d
 const updater = ['Get fixes automatically', 'An update is ready', 'dmm.updates.auto', 'checkForUpdateAsync', 'ERR_UPDATES_DISABLED'];
 const updaterPresent = updater.filter((marker) => bundle.includes(marker));
 assert.deepEqual(updaterPresent, platform === 'ios' ? [] : updater, `Unexpected over-the-air updater in ${platform} export`);
+// Nor the update server's address, which an import of app.json once carried into every bundle (src/simkl.ts).
+if (platform === 'ios') assert.ok(!bundle.includes('ota.debridmediamanager.com'), 'The Apple export names the update server');
