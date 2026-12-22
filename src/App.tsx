@@ -1,5 +1,5 @@
 import { NavigationContainer, DarkTheme as NavigationDarkTheme, DefaultTheme as NavigationDefaultTheme, useNavigationState } from '@react-navigation/native';
-import { BottomTabBar, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { BottomTabBar, createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaFrameContext, SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,13 +19,13 @@ import { ListScreen, ListsScreen } from './screens/ListsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { useAppTheme } from './theme';
 import { useEffect, type ReactNode } from 'react';
-import { I18nManager, Linking, Platform, Text, TVFocusGuideView, View } from 'react-native';
+import { I18nManager, Linking, Platform, ScrollView, StyleSheet, Text, TVFocusGuideView, View } from 'react-native';
 import { Icon, Pressable, RailSideContext, TvScale, useLayout, type IconName } from './ui';
 import type { LibrarySession } from './session';
 import { PROVIDERS } from './model';
 import { parseIncomingLink } from './share';
 import { fetchFixesOnStart } from './updates';
-import { freezesTab, railSide, SYSTEM_TAB_OPTIONS } from './layout';
+import { freezesTab, railInsets, railSide, scrollsRail, SYSTEM_TAB_OPTIONS } from './layout';
 import { SYSTEM_TAB_ICONS, SystemTabs } from './systemTabs';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -56,6 +56,23 @@ function SystemTabPage({ routeKey, children }: { routeKey: string; children: Rea
 				</SafeAreaInsetsContext.Provider>
 			</SafeAreaProvider>
 		</Freeze>
+	);
+}
+
+/**
+ * The rail in a ScrollView (scrollsRail): it still fills a tall window and scrolls in a short one. The status and
+ * navigation bars stay outside what scrolls, so the items never pass under them; the frame draws the rail's colour and
+ * edge there and the bar's own edge is off (tabBarStyle), or the two would draw side by side.
+ */
+function ScrollingRail({ insets, ...props }: BottomTabBarProps) {
+	const theme = useAppTheme();
+	return (
+		<View style={{ backgroundColor: theme.surface, borderEndWidth: StyleSheet.hairlineWidth, borderColor: theme.border, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+			{/* A rail that fits stays still instead of rubber-banding on iOS; with the keyboard up, a tab opens on the first tap. */}
+			<ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} contentInsetAdjustmentBehavior="never" alwaysBounceVertical={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+				<BottomTabBar {...props} insets={railInsets(insets, I18nManager.isRTL)} />
+			</ScrollView>
+		</View>
 	);
 }
 
@@ -92,7 +109,7 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 			// a guide the rail's full height takes Left from any row to the tab last focused there.
 			// It is drawn over the pages for the focused tab's name. A zIndex would also move it after them in Android's view
 			// order, and the first key press (nothing focused yet) would then go to the page instead of the rail.
-			tabBar={tv ? (props) => <TVFocusGuideView autoFocus style={Platform.OS === 'android' ? { elevation: 1 } : { zIndex: 1 }}><BottomTabBar {...props} /></TVFocusGuideView> : undefined}
+			tabBar={tv ? (props) => <TVFocusGuideView autoFocus style={Platform.OS === 'android' ? { elevation: 1 } : { zIndex: 1 }}><BottomTabBar {...props} /></TVFocusGuideView> : scrollsRail(wide, tv, Platform.OS) ? (props) => <ScrollingRail {...props} /> : undefined}
 			screenOptions={({ route }) => ({
 				headerShown: false,
 				// Tablets and TVs get a rail on the left: a remote reaches it with one press left from anywhere, not past the whole list.
@@ -121,7 +138,7 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 				tabBarIcon: ({ focused, color, size }) => <Icon name={TAB_ICONS[route.name][focused ? 0 : 1]} size={size} color={color} />,
 				tabBarActiveTintColor: theme.accent,
 				tabBarInactiveTintColor: theme.muted,
-				tabBarStyle: [{ backgroundColor: theme.surface, borderTopColor: theme.border, borderRightColor: theme.border }, tv && { flex: 1, paddingStart: 2, paddingEnd: 2 }],
+				tabBarStyle: [{ backgroundColor: theme.surface, borderTopColor: theme.border, borderRightColor: theme.border }, tv && { flex: 1, paddingStart: 2, paddingEnd: 2 }, scrollsRail(wide, tv, Platform.OS) && { flexGrow: 1, borderLeftWidth: 0, borderRightWidth: 0 }],
 				// TVs get a slim icon rail; the focused tab's name shows beside it, over the page, so the page never shifts.
 				...(tv && {
 					tabBarShowLabel: false,

@@ -92,3 +92,22 @@ export function pageSideInsets(insets: SideInsets, os: string, tv: boolean, rail
 	if (!keepsSideInsets(os, tv) || nativeSideInsets(os, tv)) return { start: 0, end: 0 };
 	return logicalSides(rail === 'left' ? 0 : insets.left, rail === 'right' ? 0 : insets.right, rtl);
 }
+
+/**
+ * The rail scrolls on Android phones and tablets: a short wide window, such as a landscape phone at 360 dp or a 640×280
+ * split or freeform window, has less height than its five items, and the last ones fell off its end. Not on a TV, whose
+ * slim icon rail always fits and whose remote moves focus along it, nor on iPad, whose windows stay taller than its four
+ * items and where a scroll view would move the tabs after the page in VoiceOver's order.
+ */
+export function scrollsRail(wide: boolean, tv: boolean, os: string): boolean {
+	return wide && !tv && os === 'android';
+}
+
+/**
+ * The insets the rail itself pads by inside its scroll (scrollsRail): the status and navigation bars stay outside what
+ * scrolls. react-navigation pads a left rail's start by the left inset, but a right-to-left layout draws that rail on
+ * the right, where the right inset is.
+ */
+export function railInsets<T extends { top: number; bottom: number } & SideInsets>(insets: T, rtl: boolean): T {
+	return { ...insets, top: 0, bottom: 0, left: rtl ? insets.right : insets.left, right: rtl ? insets.left : insets.right };
+}

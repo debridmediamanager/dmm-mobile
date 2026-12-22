@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freezesTab, isPhonePlayer, isWide, keepsSideInsets, nativeSideInsets, pageSideInsets, railSide, screenCornerAdaptation, sheetSideInsets, SYSTEM_TAB_OPTIONS, usesSystemTabs, WIDE } from './layout';
+import { freezesTab, isPhonePlayer, isWide, keepsSideInsets, nativeSideInsets, pageSideInsets, railInsets, railSide, screenCornerAdaptation, scrollsRail, sheetSideInsets, SYSTEM_TAB_OPTIONS, usesSystemTabs, WIDE } from './layout';
 
 describe('tablet layout breakpoint', () => {
 	it('keeps every phone in portrait on the phone layout', () => {
@@ -125,5 +125,35 @@ describe('side insets', () => {
 	it('stay off on a TV and the web whatever the rail', () => {
 		expect(pageSideInsets({ left: 80, right: 80 }, 'ios', true, 'left', false)).toEqual({ start: 0, end: 0 });
 		expect(pageSideInsets({ left: 10, right: 10 }, 'web', false, undefined, false)).toEqual({ start: 0, end: 0 });
+	});
+});
+
+describe('the rail', () => {
+	// At 640×280 dp (a freeform window on the Android 16 emulator) the rail ended at Accounts and Settings was gone, and a
+	// 360-dp phone in landscape cut Settings in half: the five items need about 380 dp.
+	it('scrolls in a wide window, where it can be taller than the window', () => {
+		expect(scrollsRail(true, false, 'android')).toBe(true);
+	});
+
+	// In the iPad simulator a scroll view moved the rail's four tabs after the page in VoiceOver's order.
+	it('stays still on iPad', () => {
+		expect(scrollsRail(true, false, 'ios')).toBe(false);
+	});
+
+	it('is not there to scroll on the bottom tabs, and a TV keeps its slim rail that a remote moves along', () => {
+		expect(scrollsRail(false, false, 'android')).toBe(false);
+		expect(scrollsRail(true, true, 'android')).toBe(false);
+	});
+});
+
+describe('the rail inside its scroll', () => {
+	// The status and navigation bars stay outside the scroll, so the items never pass under them.
+	it('pads by the side insets only', () => {
+		expect(railInsets({ top: 63, bottom: 126, left: 136, right: 0 }, false)).toEqual({ top: 0, bottom: 0, left: 136, right: 0 });
+	});
+
+	// react-navigation pads a left rail's start by insets.left, and a right-to-left layout draws that rail on the right.
+	it('clears the right edge where a right-to-left layout draws it', () => {
+		expect(railInsets({ top: 63, bottom: 0, left: 0, right: 126 }, true)).toEqual({ top: 0, bottom: 0, left: 126, right: 0 });
 	});
 });
