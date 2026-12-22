@@ -485,8 +485,11 @@ ask the update server, and every change reaches them as a new build through App 
 
 On a TV, and on an Android tablet or iPad whose window is at least 600 points (dp)
 wide, the tabs become a rail on the left and sheets float in the middle; narrower
-windows keep the tabs along the bottom. On a TV the rail is a slim column of icons,
-and the focused one shows its name beside it. An iPhone uses iOS's own
+windows keep the tabs along the bottom. On Android, in a window too short for all of it, such as
+a phone held sideways or a split screen, the rail scrolls. On a TV the rail is a slim
+column of icons, and the focused one shows its name beside it. Pages keep clear of a
+phone's camera cutout and of Android's 3-button navigation bar, which moves to a side
+when the phone is turned. An iPhone uses iOS's own
 tab bar, in Liquid Glass where iOS draws it, and iOS places it: under the pages,
 and on an iPhone Duo's outer screen and its unfolded screen held sideways, as icons
 in the strip down one edge that holds the camera and status bar. Holding it there
