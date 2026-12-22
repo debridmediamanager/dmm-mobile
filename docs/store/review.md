@@ -28,7 +28,7 @@ Check the reply before resubmitting. Never paste production credentials into rev
 Build 8 was rejected on 2026-12-21, again under 5.6 with no screen named. Build 9 removes the over-the-air
 updater from Apple builds and gives App Review a dedicated live account instead of the demo alone (Guideline
 2.1(a)). That account is a Real-Debrid account used only by App Review (Apple's own IPs), never by us or a
-service, and its library holds only openly licensed films. Its API key goes into App Review Information, never
+service, and its library holds only the four Blender films, each with only its video file selected (Real-Debrid serves a torrent with every file selected as one RAR, which the app cannot play; found and fixed 2026-12-22). Its API key goes into App Review Information, never
 into this file. Ask for an App Review call before submitting and fold in what Apple says.
 
 ```text
@@ -36,7 +36,7 @@ Thank you for reviewing DMM Mobile again. We have not been able to identify whic
 
 What changed in build 9
 1. No over-the-air updates. Version 1.2.0 (build 4) checked our update server at launch. Builds 5 to 8 never called it on iPhone, iPad and Apple TV but still linked Expo's update module and named the server in Expo.plist. Build 9 does not link that module at all and the Apple binary names no update server, so every change to the App Store app reaches users only as an App Store build.
-2. A live account for review. Sign in with the Real-Debrid API key in App Review Information. On iPhone and iPad, Accounts lists each service with a field for its API key: paste it into the Real-Debrid field. On Apple TV, open Accounts, choose "Enter an API key instead", then enter it in the Real-Debrid field. Its library holds openly licensed films only. Everything you see with it is what every user sees: the app has no feature that depends on who is signed in, no remote switch, and no hidden menu or gesture.
+2. A live account for review. Its Real-Debrid API key is in App Review Information. On iPhone and iPad, the first screen is Sign in: paste the key into the Real-Debrid "API token" field and select Save key. On Apple TV, select "Enter an API key instead" on Sign in, enter the key in the Real-Debrid field, select done on the keyboard, then Connect Real-Debrid. Its library holds four openly licensed Blender Foundation films and nothing else. Everything you see with it is what every user sees: the app has no feature that depends on who is signed in, no remote switch, and no hidden menu or gesture.
 3. The demo library stays for a quick look without an account.
 4. On Apple TV the remote now reaches the bottom of Settings: Privacy policy and Help and support each have Show code, a QR code to open the page on a phone. Earlier builds showed those addresses below the last control the remote could focus, so they could not be scrolled to.
 
@@ -46,11 +46,11 @@ DMM Mobile shows the films and shows already stored in the user's own debrid clo
 The Android app has additional features (over-the-air fixes and a title catalogue that opens the Debrid Media Manager website). They are not in the Apple builds at all, as code or as switches, and the App Store description lists only what the Apple builds do.
 
 With the review account
-1. Accounts: enter the API key. Home and Library fill with the account's films.
-2. Open a film and play it. Choose a subtitle, play for 30 seconds, return to Home to see Continue Watching.
-3. Library: + adds the magnet below to the account; Torrents shows its progress. Importing a .torrent file is on iPhone and iPad only.
+1. Sign in with the API key as above. Home and Library show the four films.
+2. Open Tears of Steel and play it for 30 seconds, then return to Home to see Continue Watching.
+3. Library: + adds the magnet below to the account, a second copy of Big Buck Bunny; Torrents shows it. Importing a .torrent file is on iPhone and iPad only.
 magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny
-4. Select an item and delete it.
+4. In Torrents, select that new copy and delete it, so the account keeps its four films for the next review.
 
 With the demo (no account)
 Select "Try the demo library" on Sign in. It plays open movies from the Blender Foundation; adds and deletes change only the sample library until the app closes.
