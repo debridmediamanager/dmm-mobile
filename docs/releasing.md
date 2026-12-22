@@ -149,12 +149,12 @@ app goes through a store release.
 | What | Where |
 |---|---|
 | Signing key (RSA, keyid `main`) | Bitwarden "DMM Mobile OTA signing key" (base64 of the PEM) and the Actions secret `OTA_SIGNING_KEY`. Never commit it. |
-| Certificate | `certs/certificate.pem`, built into every binary. A new certificate only reaches users through a store release, so a lost key means a store release before the next OTA update. |
+| Certificate | `certs/certificate.pem`, built into every Android binary (Apple builds since 1.3.0 build 9 carry neither it nor the server URL). A new certificate only reaches users through a store release, so a lost key means a store release before the next OTA update. |
 | Update server | Cloudflare Worker `dmm-mobile-ota` (`ota/worker.ts`) at `https://ota.debridmediamanager.com` (also `https://dmm-mobile-ota.bensarmiento.workers.dev`, which only the 0.1.0 test build uses), reading the KV namespace `dmm-mobile-ota`. |
 | Publish token | Bitwarden "Cloudflare dmm-mobile OTA publish token" (Workers KV write only) and the Actions secret `CLOUDFLARE_OTA_TOKEN`. |
 
-Every app has the server URL built in, so the Worker keeps its name and both
-addresses. **Keep Bot Fight Mode off on the debridmediamanager.com zone**
+Every Android app and every Apple build up to 1.3.0 build 8 has the server URL built in, so the Worker keeps its
+name and both addresses. **Keep Bot Fight Mode off on the debridmediamanager.com zone**
 (Security → Bots): it answers the app's update requests with a challenge page,
 which phones cannot pass, and the free plan cannot exempt one host. It was
 switched off for this on 2026-11-09. Deploy a change to the Worker with the account's Cloudflare credentials:

@@ -238,8 +238,12 @@ Build 8 was rejected on both platforms on 2026-12-21 with the same 5.6 text, and
 never answered. Its binaries still linked expo-updates with `EXUpdatesEnabled` true and the update URL in
 `Expo.plist`, a dormant feature under guideline 2.5.19, and review had only the demo. Build 9 removes the
 updater from Apple builds (`docs/releasing.md`) and the draft notes in `review.md` give review a dedicated
-live account. Ask for an App Review call before submitting it. After exporting, also check the signed `.app`:
-`Expo.plist` must have no `EXUpdates` keys and `Frameworks/` and the bundle no `EXUpdates`.
+live account. Ask for an App Review call before submitting it. After exporting, also check each signed `.ipa` with
+`qa/check-apple-app.sh build/ios/DMMMobile.ipa` (and the tvOS one): no update server address anywhere in the app,
+no `EXUpdates*` keys in `Expo.plist`, no `updates` in `EXConstants.bundle/app.config`, no `EXUpdates.bundle`.
+`EXUpdatesInterface` symbols stay in the binary: every Expo app links that protocol-only pod and it holds no updater.
+Build with the archive steps above. `npx expo run:ios --unstable-rebundle` writes the embedded config without
+`ios/.xcode.env` and so puts the update URL back; never ship from it.
 
 ### If review cites guideline 5.2.3
 

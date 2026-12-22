@@ -35,8 +35,8 @@ into this file. Ask for an App Review call before submitting and fold in what Ap
 Thank you for reviewing DMM Mobile again. We have not been able to identify which feature looked hidden, so this build removes everything a review cannot exercise and gives you a live account.
 
 What changed in build 9
-1. No over-the-air updates. Earlier Apple builds still linked Expo's update module and named an update server in Expo.plist, although the app never called it on Apple platforms. Build 9 does not link that module at all and the Apple binary names no update server. Every change on iPhone, iPad and Apple TV reaches users only as an App Store build.
-2. A live account for review. Sign in with the Real-Debrid API key in App Review Information (Accounts, Real-Debrid, Enter an API key instead). Its library holds openly licensed films only. Everything you see with it is what every user sees: the app has no feature that depends on who is signed in, no remote switch, and no hidden menu or gesture.
+1. No over-the-air updates. Version 1.2.0 (build 4) checked our update server at launch. Builds 5 to 8 never called it on iPhone, iPad and Apple TV but still linked Expo's update module and named the server in Expo.plist. Build 9 does not link that module at all and the Apple binary names no update server, so every change to the App Store app reaches users only as an App Store build.
+2. A live account for review. Sign in with the Real-Debrid API key in App Review Information. On iPhone and iPad, Accounts lists each service with a field for its API key: paste it into the Real-Debrid field. On Apple TV, open Accounts, choose "Enter an API key instead", then enter it in the Real-Debrid field. Its library holds openly licensed films only. Everything you see with it is what every user sees: the app has no feature that depends on who is signed in, no remote switch, and no hidden menu or gesture.
 3. The demo library stays for a quick look without an account.
 
 What the app does on iPhone, iPad and Apple TV
@@ -47,7 +47,7 @@ The Android app has additional features (over-the-air fixes and a title catalogu
 With the review account
 1. Accounts: enter the API key. Home and Library fill with the account's films.
 2. Open a film and play it. Choose a subtitle, play for 30 seconds, return to Home to see Continue Watching.
-3. Library: + adds the magnet below to the account; Torrents shows its progress.
+3. Library: + adds the magnet below to the account; Torrents shows its progress. Importing a .torrent file is on iPhone and iPad only.
 magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny
 4. Select an item and delete it.
 

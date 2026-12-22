@@ -4,7 +4,8 @@
 // - expo-updates' config plugin writes EXUpdates* keys into Expo.plist, which this removes again;
 // - expo-constants embeds the whole public app config as EXConstants.bundle/app.config, `updates` included. Its Xcode
 //   script phase sources ios/.xcode.env, so prebuild exports DMM_APPLE_BUILD=1 there and this plugin drops `updates`
-//   from the config whenever that variable is set. Android builds never set it and keep both.
+//   from the config whenever that variable is set. Android builds never set it and keep both. `expo run:ios
+//   --unstable-rebundle` runs that script without .xcode.env and keeps `updates`: never ship from it.
 const fs = require('node:fs');
 const path = require('node:path');
 const { withDangerousMod, withExpoPlist } = require('expo/config-plugins');

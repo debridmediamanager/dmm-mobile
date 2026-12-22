@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import app from '../app.json';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));
@@ -160,8 +161,9 @@ describe("Simkl's answers", () => {
 			vi.stubGlobal('fetch', fetchMock);
 			expect(await simklHttp('POST', '/scrobble/start', 'AT', {})).toMatchObject({ status: 429, retryAfter: 20 });
 			const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-			expect(url).toMatch(/^https:\/\/api\.simkl\.com\/scrobble\/start\?client_id=[0-9a-f]{64}&app-name=dmm-mobile&app-version=\d/);
-			expect(init.headers).toMatchObject({ authorization: 'Bearer AT', 'user-agent': expect.stringMatching(/^dmm-mobile\//) });
+			expect(url).toMatch(/^https:\/\/api\.simkl\.com\/scrobble\/start\?client_id=[0-9a-f]{64}&app-name=dmm-mobile&app-version=/);
+			expect(new URL(url).searchParams.get('app-version')).toBe(app.expo.version);
+			expect(init.headers).toMatchObject({ authorization: 'Bearer AT', 'user-agent': `dmm-mobile/${app.expo.version}` });
 		});
 	});
 });

@@ -83,3 +83,31 @@ describe('bundled sources', () => {
 		expect(hits).toEqual([]);
 	});
 });
+
+describe("Expo's own config, as expo-constants embeds it", () => {
+	// getAppConfig.js calls getConfig(projectRoot, { isPublicConfig: true }); this runs the real plugin chain from app.json.
+	const { getConfig } = require('expo/config') as typeof import('expo/config');
+	const root = new URL('..', import.meta.url).pathname;
+	const publicConfig = (apple: boolean) => {
+		const saved = process.env.DMM_APPLE_BUILD;
+		if (apple) process.env.DMM_APPLE_BUILD = '1';
+		else delete process.env.DMM_APPLE_BUILD;
+		try {
+			return getConfig(root, { isPublicConfig: true, skipSDKVersionRequirement: true }).exp as unknown as Record<string, unknown>;
+		} finally {
+			if (saved === undefined) delete process.env.DMM_APPLE_BUILD;
+			else process.env.DMM_APPLE_BUILD = saved;
+		}
+	};
+
+	it('has no updates and no update URL in an Apple Xcode build', () => {
+		const exp = publicConfig(true);
+		expect(exp.updates).toBeUndefined();
+		expect(JSON.stringify(exp)).not.toContain('ota.debridmediamanager.com');
+		expect(exp.version).toBe(JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')).expo.version);
+	});
+
+	it('keeps updates for Android', () => {
+		expect(publicConfig(false).updates).toMatchObject({ url: 'https://ota.debridmediamanager.com/manifest', checkAutomatically: 'NEVER' });
+	});
+});
