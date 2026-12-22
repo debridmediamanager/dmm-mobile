@@ -21,7 +21,7 @@ vi.mock('./ui', () => ({
 	useLayout: () => ({}),
 	DropdownChip: () => null,
 	QrCode: ({ value }: { value: string }) => `[qr ${value}]`,
-	FilterButton: ({ label }: { label: string }) => `[focusable ${label}]`,
+	FilterButton: ({ label, accessibilityLabel }: { label: string; accessibilityLabel?: string }) => `[focusable ${accessibilityLabel ?? label}]`,
 	Pressable: ({ accessibilityLabel }: { accessibilityLabel: string }) => `[focusable ${accessibilityLabel}]`,
 }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios', isTV: true }, ScrollView: ({ children }: { children: ReactNode }) => children, Text: 'span', View: 'div' }));
@@ -41,5 +41,6 @@ describe('Settings on a TV', () => {
 		expect(focusables.some(({ at }) => at > privacy && at < support)).toBe(true);
 		expect(focusables.some(({ at }) => at > support)).toBe(true);
 		expect(html).toContain('debridmediamanager.com/privacy');
+		expect(focusables.map(({ label }) => label)).toEqual(expect.arrayContaining(['Show Privacy policy QR code', 'Show Help and support QR code']));
 	});
 });

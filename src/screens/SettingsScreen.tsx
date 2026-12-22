@@ -7,6 +7,7 @@ import { playersForPlatform } from '../player';
 import { loadSettings, onSettingsChange, saveSetting, type AppSettings, type SettingName } from '../settings';
 import { useAppTheme } from '../theme';
 import { UpdateRows } from './UpdateRows';
+import { pageCodeButton, scrollOncePerOpening } from '../pageCode';
 import { ActionSheet, DropdownChip, FilterButton, Pressable, QrCode, Screen, styles, type SheetAction, useLayout } from '../ui';
 import { OFFICIAL_DMM_ORIGIN } from '../tvLink';
 import { pollSimklLink, startSimklLink, type TrackerLink } from '../simkl';
@@ -200,6 +201,7 @@ export function SettingsScreen() {
 	);
 
 	const scroller = useRef<ScrollViewInstance>(null);
+	const codeScroll = useRef(scrollOncePerOpening(() => scroller.current?.scrollToEnd({ animated: true })));
 	const reveal = useCallback((y: number) => scroller.current?.scrollTo({ y: Math.max(0, y - 12) }), []);
 
 	return (
@@ -260,23 +262,26 @@ export function SettingsScreen() {
 				<UpdateRows row={row} />
 				{/* A TV has no browser: it shows where the pages are and a code to open them on a phone. The button is also what the
 				    remote focuses, so the TV scrolls down this far (nothing below "Add to" could take focus before, 2026-12-22). */}
-				{[['Privacy policy', '/privacy'], ['Help and support', '/support']].map(([title, path]) => (
-					<Fragment key={path}>
-						{row(
-							title,
-							Platform.isTV ? `${OFFICIAL_DMM_ORIGIN.replace('https://', '')}${path}` : 'Opens on debridmediamanager.com.',
-							Platform.isTV ? (
-								<FilterButton label={pageCode === path ? 'Hide code' : 'Show code'} active={pageCode === path} onPress={() => setPageCode((shown) => (shown === path ? null : path))} />
-							) : (
-								<Pressable accessibilityRole="link" accessibilityLabel={title} onPress={() => void Linking.openURL(`${OFFICIAL_DMM_ORIGIN}${path}`)} style={[styles.outlineButton, { borderColor: theme.accent }]}>
-									<Text style={[styles.outlineButtonText, { color: theme.accent }]}>Open</Text>
-								</Pressable>
-							)
-						)}
-						{/* Both rows are last on the page, so scrolling to the end shows the whole code with its button still focused; it opened cut off at the screen's edge (simulator, 2026-12-22). */}
-						{Platform.isTV && pageCode === path ? <View onLayout={() => scroller.current?.scrollToEnd({ animated: true })} style={{ alignItems: 'center', paddingVertical: 12 }}><QrCode value={`${OFFICIAL_DMM_ORIGIN}${path}`} size={180} /></View> : null}
-					</Fragment>
-				))}
+				{[['Privacy policy', '/privacy'], ['Help and support', '/support']].map(([title, path]) => {
+					const code = pageCodeButton(pageCode, path, title);
+					return (
+						<Fragment key={path}>
+							{row(
+								title,
+								Platform.isTV ? `${OFFICIAL_DMM_ORIGIN.replace('https://', '')}${path}` : 'Opens on debridmediamanager.com.',
+								Platform.isTV ? (
+									<FilterButton label={code.label} accessibilityLabel={code.accessibilityLabel} active={code.active} onPress={() => { if (code.next) codeScroll.current.opened(); setPageCode(code.next); }} />
+								) : (
+									<Pressable accessibilityRole="link" accessibilityLabel={title} onPress={() => void Linking.openURL(`${OFFICIAL_DMM_ORIGIN}${path}`)} style={[styles.outlineButton, { borderColor: theme.accent }]}>
+										<Text style={[styles.outlineButtonText, { color: theme.accent }]}>Open</Text>
+									</Pressable>
+								)
+							)}
+							{/* Both rows are last on the page, so scrolling to the end shows the whole code with its button still focused; it opened cut off at the screen's edge (simulator, 2026-12-22). Once per opening (src/pageCode.ts). */}
+							{Platform.isTV && pageCode === path ? <View onLayout={() => codeScroll.current.laidOut()} style={{ alignItems: 'center', paddingVertical: 12 }}><QrCode value={`${OFFICIAL_DMM_ORIGIN}${path}`} size={180} /></View> : null}
+						</Fragment>
+					);
+				})}
 			</ScrollView>
 			{picking ? <ActionSheet title={picking === 'player' ? 'Open videos with' : 'Add to'} actions={options[picking]} onClose={() => setPicking(null)} /> : null}
 		</Screen>

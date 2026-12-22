@@ -247,10 +247,13 @@ export function FilterButton({
 	active,
 	onPress,
 	icon,
+	accessibilityLabel,
 }: {
 	label: string;
 	active: boolean;
 	onPress: () => void;
+	/** When the label alone does not say what the button acts on. */
+	accessibilityLabel?: string;
 	/** Drawn after the label, e.g. a close mark on a filter that can be cleared. */
 	icon?: IconName;
 }) {
@@ -258,6 +261,7 @@ export function FilterButton({
 	return (
 		<Pressable
 			accessibilityRole="button"
+			accessibilityLabel={accessibilityLabel}
 			accessibilityState={{ selected: active }}
 			style={[styles.filterButton, { flexDirection: 'row', alignItems: 'center', gap: 4, borderColor: active ? theme.accent : theme.border, backgroundColor: active ? theme.accent : theme.surface }]}
 			onPress={onPress}
