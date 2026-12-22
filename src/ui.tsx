@@ -1,6 +1,6 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Linking, Modal, Platform, Pressable as RNPressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type PressableProps, type StyleProp, type TextInputInstance, type TextInputProps, type TextStyle } from 'react-native';
+import { ActivityIndicator, I18nManager, Keyboard, Linking, Modal, Platform, Pressable as RNPressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type PressableProps, type StyleProp, type TextInputInstance, type TextInputProps, type TextStyle } from 'react-native';
 import qrcode from 'qrcode-generator';
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -11,7 +11,7 @@ import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvL
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
 import { useAppTheme } from './theme';
-import { isWide, keepsSideInsets, screenCornerAdaptation, sheetSideInsets } from './layout';
+import { isWide, nativeSideInsets, pageSideInsets, screenCornerAdaptation, sheetSideInsets, type RailSide } from './layout';
 
 /** Apple TV lays out 1920×1080 points where Android TV has 960×540 dp; drawing at half size and scaling by two gives both one layout. */
 export const TV_SCALE = Platform.OS === 'ios' && Platform.isTV ? 2 : 1;
@@ -126,9 +126,9 @@ export function useSheetStyles() {
 	const { wide, tv } = useLayout();
 	const insets = useSafeAreaInsets();
 	const { bottom } = insets;
-	const { left, right } = sheetSideInsets(insets, Platform.OS, tv);
+	const { start, end } = sheetSideInsets(insets, Platform.OS, tv, I18nManager.isRTL);
 	// A bottom sheet clears the gesture bar; a floating one sits inside the backdrop's padding. Both keep the side insets.
-	return { backdrop: [styles.modalBackdrop, { paddingLeft: left, paddingRight: right }, wide && { justifyContent: 'center' as const, padding: 24, paddingLeft: 24 + left, paddingRight: 24 + right }], sheet: [styles.modalSheet, wide ? styles.modalSheetWide : { paddingBottom: 18 + bottom }] };
+	return { backdrop: [styles.modalBackdrop, { paddingStart: start, paddingEnd: end }, wide && { justifyContent: 'center' as const, padding: 24, paddingStart: 24 + start, paddingEnd: 24 + end }], sheet: [styles.modalSheet, wide ? styles.modalSheetWide : { paddingBottom: 18 + bottom }] };
 }
 
 /** The app's one icon set; its font is embedded at build time (expo-font in app.json), so icons draw on first frame. */
@@ -202,24 +202,32 @@ export function IconButton({ icon, label, onPress, color, filled = false, disabl
 	);
 }
 
-/** A page's side edges: kept clear on iPhone and iPad only (layout.ts). */
-const SIDES = keepsSideInsets(Platform.OS, Platform.isTV) ? 'additive' : 'off';
+/** The side of the window the tabs' rail is on, for the pages beside it (pageSideInsets in layout.ts). */
+export const RailSideContext = createContext<RailSide>(undefined);
 
 export function Screen({ children, edges = ['top', 'bottom'] }: { children: ReactNode; edges?: Edge[] }) {
 	const theme = useAppTheme();
+	const { start, end } = pageSideInsets(useSafeAreaInsets(), Platform.OS, Platform.isTV, useContext(RailSideContext), I18nManager.isRTL);
 	// Apple TV's overscan insets would double under its 2× scale; half of them as padding keeps Apple's margin.
 	if (TV_SCALE > 1) return <View style={[styles.screen, { backgroundColor: theme.background, paddingTop: 30, paddingBottom: 30, paddingRight: 40 }]}>{children}</View>;
-	// The sides on iOS too: a landscape iPhone's camera, and a folded iPhone Duo's status bar strip on pages without the tabs.
+	// The sides too: a landscape iPhone's camera, a folded iPhone Duo's status bar strip on pages without the tabs, and an
+	// Android phone's cutout and 3-button bar in landscape. iOS's safe area view keeps them itself. On Android an outer view
+	// pads them from its start and end, leaving the rail's side to the rail: the safe area view takes the window's insets
+	// wherever it sits and puts its left edge at the start in a right-to-left layout. The safe area view stays the page's
+	// direct parent, since a KeyboardAvoidingView measures the keyboard from its offset in there.
 	// An iPhone Duo on its side has no inset at the top: on iOS the top follows the display's round corners instead.
-	return (
+	const sides = nativeSideInsets(Platform.OS, Platform.isTV) ? 'additive' : 'off';
+	const page = (
 		<SafeAreaView
-			edges={{ top: edges.includes('top') ? 'additive' : 'off', bottom: edges.includes('bottom') ? 'additive' : 'off', left: SIDES, right: SIDES }}
+			edges={{ top: edges.includes('top') ? 'additive' : 'off', bottom: edges.includes('bottom') ? 'additive' : 'off', left: sides, right: sides }}
 			cornerAdaptation={screenCornerAdaptation(Platform.OS)}
 			style={[styles.screen, { backgroundColor: theme.background }]}
 		>
 			{children}
 		</SafeAreaView>
 	);
+	if (Platform.OS === 'ios') return page;
+	return <View style={[styles.screen, { backgroundColor: theme.background, paddingStart: start, paddingEnd: end }]}>{page}</View>;
 }
 
 export function EmptyState({ title, detail }: { title: string; detail?: string }) {

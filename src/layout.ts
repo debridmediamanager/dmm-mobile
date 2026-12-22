@@ -43,16 +43,52 @@ export function screenCornerAdaptation(os: string): 'vertical' | undefined {
 }
 
 /**
- * Whether pages and sheets keep the side insets clear: a landscape iPhone's camera and a folded iPhone Duo's status bar
- * strip. Only on iPhone and iPad. Android's safe area views take the whole window's insets wherever they sit, so a page
- * beside the rail, which already clears the cutout, would get the same gap a second time. Not on a TV either, whose
- * overscan insets the Apple TV scale would draw twice over.
+ * Whether pages and sheets keep the side insets clear: a landscape iPhone's camera, a folded iPhone Duo's status bar
+ * strip, and an Android phone's cutout and its 3-button navigation bar, which sits on a side in landscape. Not on a TV,
+ * whose overscan insets the Apple TV scale would draw twice over, nor on the web, which has no bars.
  */
 export function keepsSideInsets(os: string, tv: boolean): boolean {
+	return (os === 'ios' || os === 'android') && !tv;
+}
+
+/** Which side of the window the rail is on: the left, or the right in a right-to-left layout. None on the bottom tabs. */
+export type RailSide = 'left' | 'right' | undefined;
+
+export function railSide(wide: boolean, rtl: boolean): RailSide {
+	return wide ? (rtl ? 'right' : 'left') : undefined;
+}
+
+type SideInsets = { left: number; right: number };
+
+/**
+ * Physical insets as the start and end padding a layout draws from: a right-to-left layout puts its start on the right,
+ * so the bar on the right stays on the right. Safe area views turn their left edge into the start in a right-to-left
+ * layout but keep the left inset's value, which put the navigation bar's inset on the far side; Android pages and all
+ * sheets pad by these instead.
+ */
+function logicalSides(left: number, right: number, rtl: boolean): { start: number; end: number } {
+	return rtl ? { start: right, end: left } : { start: left, end: right };
+}
+
+/** The side insets a sheet's backdrop keeps clear (keepsSideInsets): a sheet is a window of its own, so the window's. */
+export function sheetSideInsets(insets: SideInsets, os: string, tv: boolean, rtl: boolean): { start: number; end: number } {
+	return keepsSideInsets(os, tv) ? logicalSides(insets.left, insets.right, rtl) : { start: 0, end: 0 };
+}
+
+/**
+ * Whether a page's safe area view keeps the side insets itself, as on main: on iPhone and iPad, where pages beside the
+ * rail (iPad) have no side insets and iOS's own tab bar keeps a page provider of its own (iPhone, an iPhone Duo's strip).
+ * Android pads them from the window's insets instead (pageSideInsets).
+ */
+export function nativeSideInsets(os: string, tv: boolean): boolean {
 	return os === 'ios' && !tv;
 }
 
-/** The side insets a sheet's backdrop keeps clear (keepsSideInsets). */
-export function sheetSideInsets(insets: { left: number; right: number }, os: string, tv: boolean): { left: number; right: number } {
-	return keepsSideInsets(os, tv) ? { left: insets.left, right: insets.right } : { left: 0, right: 0 };
+/**
+ * The side insets an Android page keeps clear (keepsSideInsets), except on the rail's side, which the rail already
+ * clears: the insets are the window's wherever the page sits, and a page beside the rail took the cutout a second time.
+ */
+export function pageSideInsets(insets: SideInsets, os: string, tv: boolean, rail: RailSide, rtl: boolean): { start: number; end: number } {
+	if (!keepsSideInsets(os, tv) || nativeSideInsets(os, tv)) return { start: 0, end: 0 };
+	return logicalSides(rail === 'left' ? 0 : insets.left, rail === 'right' ? 0 : insets.right, rtl);
 }

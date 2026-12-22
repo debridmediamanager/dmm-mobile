@@ -19,13 +19,13 @@ import { ListScreen, ListsScreen } from './screens/ListsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { useAppTheme } from './theme';
 import { useEffect, type ReactNode } from 'react';
-import { Linking, Platform, Text, TVFocusGuideView, View } from 'react-native';
-import { Icon, Pressable, TvScale, useLayout, type IconName } from './ui';
+import { I18nManager, Linking, Platform, Text, TVFocusGuideView, View } from 'react-native';
+import { Icon, Pressable, RailSideContext, TvScale, useLayout, type IconName } from './ui';
 import type { LibrarySession } from './session';
 import { PROVIDERS } from './model';
 import { parseIncomingLink } from './share';
 import { fetchFixesOnStart } from './updates';
-import { freezesTab, SYSTEM_TAB_OPTIONS } from './layout';
+import { freezesTab, railSide, SYSTEM_TAB_OPTIONS } from './layout';
 import { SYSTEM_TAB_ICONS, SystemTabs } from './systemTabs';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -83,6 +83,8 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 		);
 	}
 	return (
+		// Pages beside the rail leave its side to it. A context, so a window crossing the breakpoint keeps its pages.
+		<RailSideContext.Provider value={railSide(wide, I18nManager.isRTL)}>
 		<Tabs.Navigator
 			// Apple TV's 80-point side safe area, drawn twice over by TvScale, would make the rail three times its width.
 			safeAreaInsets={tv ? { left: 0 } : undefined}
@@ -138,6 +140,7 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 			<Tabs.Screen name="Accounts" component={AccountsScreen} options={{ tabBarLabel: 'Accounts' }} />
 			<Tabs.Screen name="Settings" component={SettingsScreen} options={{ tabBarLabel: 'Settings' }} />
 		</Tabs.Navigator>
+		</RailSideContext.Provider>
 	);
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freezesTab, isPhonePlayer, isWide, keepsSideInsets, screenCornerAdaptation, sheetSideInsets, SYSTEM_TAB_OPTIONS, usesSystemTabs, WIDE } from './layout';
+import { freezesTab, isPhonePlayer, isWide, keepsSideInsets, nativeSideInsets, pageSideInsets, railSide, screenCornerAdaptation, sheetSideInsets, SYSTEM_TAB_OPTIONS, usesSystemTabs, WIDE } from './layout';
 
 describe('tablet layout breakpoint', () => {
 	it('keeps every phone in portrait on the phone layout', () => {
@@ -63,21 +63,67 @@ describe('room above a page', () => {
 describe('side insets', () => {
 	it("keep a landscape iPhone's camera and a folded iPhone Duo's strip clear", () => {
 		expect(keepsSideInsets('ios', false)).toBe(true);
-		expect(sheetSideInsets({ left: 62, right: 62 }, 'ios', false)).toEqual({ left: 62, right: 62 });
+		expect(sheetSideInsets({ left: 62, right: 62 }, 'ios', false, false)).toEqual({ start: 62, end: 62 });
 	});
 
 	// Apple TV reports 80-point side insets, which its 2x scale would draw twice; its sheets kept 24 points before PR #1.
 	it('stay off on a TV', () => {
 		expect(keepsSideInsets('ios', true)).toBe(false);
-		expect(sheetSideInsets({ left: 80, right: 80 }, 'ios', true)).toEqual({ left: 0, right: 0 });
-		expect(sheetSideInsets({ left: 0, right: 0 }, 'android', true)).toEqual({ left: 0, right: 0 });
+		expect(sheetSideInsets({ left: 80, right: 80 }, 'ios', true, false)).toEqual({ start: 0, end: 0 });
+		expect(sheetSideInsets({ left: 0, right: 0 }, 'android', true, false)).toEqual({ start: 0, end: 0 });
 	});
 
-	// On the Android 16 emulator in landscape, PR #1 moved Home 128 px right of the rail, which had already cleared the
-	// 128 px cutout: Android's safe area views take the window's insets wherever they sit.
-	it('stay off on Android and the web', () => {
-		expect(keepsSideInsets('android', false)).toBe(false);
+	// On the Android 16 emulator in landscape with 3-button navigation, pages kept no side insets: Home's Calendar button
+	// sat under the navigation bar (2269-2369 px against a bar from 2274 px) and Library's Add was unreachable under it.
+	// Turned around (rotation 3) the bar moves left of the rail and the cutout to the right, under the same buttons.
+	it("keep an Android phone's 3-button navigation bar and cutout clear in landscape", () => {
+		expect(keepsSideInsets('android', false)).toBe(true);
+		expect(sheetSideInsets({ left: 0, right: 126 }, 'android', false, false)).toEqual({ start: 0, end: 126 });
+	});
+
+	it('stay off on the web, which has no bars', () => {
 		expect(keepsSideInsets('web', false)).toBe(false);
-		expect(sheetSideInsets({ left: 128, right: 128 }, 'android', false)).toEqual({ left: 0, right: 0 });
+		expect(sheetSideInsets({ left: 10, right: 10 }, 'web', false, false)).toEqual({ start: 0, end: 0 });
+	});
+
+	// Padding runs from the start, which a right-to-left layout puts on the right: the bar on the right stays on the right.
+	it('stay on their own side in a right-to-left layout', () => {
+		expect(sheetSideInsets({ left: 0, right: 126 }, 'android', false, true)).toEqual({ start: 126, end: 0 });
+		expect(sheetSideInsets({ left: 136, right: 0 }, 'android', false, true)).toEqual({ start: 0, end: 136 });
+	});
+
+	// PR #1 first kept the sides on Android everywhere, and Home moved 128 px right of the rail, which had already cleared
+	// the 128 px cutout: safe area insets are the window's wherever the page sits.
+	it('leave the side next to the rail to the rail', () => {
+		expect(pageSideInsets({ left: 136, right: 126 }, 'android', false, 'left', false)).toEqual({ start: 0, end: 126 });
+	});
+
+	// In Arabic on the Android 16 emulator, safe area views and a provider of each page's own both put the navigation bar's
+	// inset beside the rail, and Home's Calendar and Library's Add stayed under the bar on the other side.
+	it('leave the right edge to a right-to-left rail and pad the left from the end', () => {
+		expect(railSide(true, true)).toBe('right');
+		// Turned to the left (rotation 3): bar on the left, cutout on the right behind the rail.
+		expect(pageSideInsets({ left: 126, right: 136 }, 'android', false, 'right', true)).toEqual({ start: 0, end: 126 });
+	});
+
+	// The bottom tabs and the stack's pages span the window.
+	it('keep both sides without a rail', () => {
+		expect(railSide(false, false)).toBeUndefined();
+		expect(railSide(true, false)).toBe('left');
+		expect(pageSideInsets({ left: 136, right: 126 }, 'android', false, undefined, false)).toEqual({ start: 136, end: 126 });
+	});
+
+	// iPhone and iPad keep main's native side edges: an iPhone page sits under a provider of its own (iOS's tab bar), which
+	// window insets would not match, and the iPhone Duo's strip was checked that way.
+	it('are left to the safe area view on iPhone and iPad', () => {
+		expect(nativeSideInsets('ios', false)).toBe(true);
+		expect(nativeSideInsets('ios', true)).toBe(false);
+		expect(nativeSideInsets('android', false)).toBe(false);
+		expect(pageSideInsets({ left: 62, right: 62 }, 'ios', false, undefined, false)).toEqual({ start: 0, end: 0 });
+	});
+
+	it('stay off on a TV and the web whatever the rail', () => {
+		expect(pageSideInsets({ left: 80, right: 80 }, 'ios', true, 'left', false)).toEqual({ start: 0, end: 0 });
+		expect(pageSideInsets({ left: 10, right: 10 }, 'web', false, undefined, false)).toEqual({ start: 0, end: 0 });
 	});
 });
