@@ -273,7 +273,8 @@ export function SettingsScreen() {
 								</Pressable>
 							)
 						)}
-						{Platform.isTV && pageCode === path ? <View style={{ alignItems: 'center', paddingVertical: 12 }}><QrCode value={`${OFFICIAL_DMM_ORIGIN}${path}`} size={180} /></View> : null}
+						{/* Both rows are last on the page, so scrolling to the end shows the whole code with its button still focused; it opened cut off at the screen's edge (simulator, 2026-12-22). */}
+						{Platform.isTV && pageCode === path ? <View onLayout={() => scroller.current?.scrollToEnd({ animated: true })} style={{ alignItems: 'center', paddingVertical: 12 }}><QrCode value={`${OFFICIAL_DMM_ORIGIN}${path}`} size={180} /></View> : null}
 					</Fragment>
 				))}
 			</ScrollView>
