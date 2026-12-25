@@ -44,6 +44,9 @@ export const PLAYERS: Record<'android' | 'ios', PlayerOption[]> = {
 		{ id: 'android/com.mxtech.videoplayer.ad', label: 'MX Player', activity: 'com.mxtech.videoplayer.ad.ActivityScreen' },
 		{ id: 'android/com.mxtech.videoplayer.pro', label: 'MX Player Pro', activity: 'com.mxtech.videoplayer.ActivityScreen' },
 		{ id: 'android/com.brouken.player', label: 'Just Player', activity: 'com.brouken.player.PlayerActivity' },
+		// Two apps, one for phones and one for TVs; both played a Premiumize link this way in emulators (1.39.2, 2026-12-25).
+		{ id: 'android/com.visionmpv.vision_mpv_mobile', label: 'VisionMPV', activity: 'com.visionmpv.vision_mpv_mobile.MainActivity' },
+		{ id: 'android/com.visionmpv.tv', label: 'VisionMPV (Android TV)', activity: 'com.visionmpv.tv.MainActivity' },
 	],
 	ios: [
 		BUILT_IN_OPTION,

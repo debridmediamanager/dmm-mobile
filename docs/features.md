@@ -151,8 +151,8 @@ about 6 s, smooth scrolling, search under a second per keystroke).
 
 Download links are resolved only after a user taps a file. Videos play in the
 app's built-in player (below) unless another is chosen in Settings (VLC, MX
-Player, Just Player or Android's app picker; Infuse, VLC, VidHub, Outplayer,
-SenPlayer or Aether on iOS), the same list DMM web offers; other files go to the
+Player, Just Player, VisionMPV or Android's app picker; Infuse, VLC, VidHub,
+Outplayer, SenPlayer or Aether on iOS), the same list DMM web offers; other files go to the
 operating system. Hash lists open on DMM web's `/hashlist` page, carried
 in the link itself.
 

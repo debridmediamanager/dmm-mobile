@@ -37,6 +37,16 @@ describe('external players', () => {
 		expect(Linking.openURL).toHaveBeenCalledWith(TB);
 	});
 
+	it.each([
+		['com.visionmpv.vision_mpv_mobile', 'VisionMPV'],
+		['com.visionmpv.tv', 'VisionMPV (Android TV)'],
+	])('opens VisionMPV by its own activity (%s)', async (packageName, label) => {
+		native.saved = `android/${packageName}`;
+		expect(playersForPlatform()).toContainEqual(expect.objectContaining({ id: native.saved, label }));
+		await openFileLink(TB, 'Sintel.mkv');
+		expect(IntentLauncher.startActivityAsync).toHaveBeenCalledWith('android.intent.action.VIEW', { data: TB, type: 'video/*', packageName, className: `${packageName}.MainActivity` });
+	});
+
 	it('asks Android for any video app when the chooser is set', async () => {
 		native.saved = 'android/chooser';
 		await openFileLink(TB, 'a.mp4');
