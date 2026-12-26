@@ -85,11 +85,11 @@ describe('adding from the listed releases', () => {
 	const adds = async (plan: ReturnType<typeof listedSeason>, outcome: (each: string) => AddOutcome = () => 'added') => {
 		const tried: string[] = [];
 		const run = await runSeasonPlan(plan!, async (each) => (tried.push(each[0]), outcome(each[0])), () => undefined, going, nowait);
-		return [tried.join(''), run.added];
+		return [tried.join(''), run.added, ...run.missing];
 	};
 	it('takes the first whole season that is really cached, and no dub', async () => {
 		expect(await adds(listedSeason(rows, 'rd', true, 1, 10, new Set()))).toEqual(['a', 1]);
-		expect(await adds(listedSeason(rows, 'rd', true, 1, 10, new Set()), (each) => (each === 'a' ? 'uncached' : 'added'))).toEqual(['ac', 1]);
+		expect(await adds(listedSeason(rows, 'rd', true, 1, 10, new Set()), (each) => (each === 'a' ? 'uncached' : 'added'))).toEqual(['ac', 1, 1]);
 	});
 	const files = (...episodes: string[]) => episodes.map((each, fileId) => ({ fileId, filename: `Some.Show.S01${each}.mkv`, filesize: 1 }));
 	const numbered = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, n) => `E${String(from + n).padStart(2, '0')}`);
@@ -110,13 +110,13 @@ describe('adding from the listed releases', () => {
 		const whole = row('8', 'Some.Show.S01.1080p', 10, { files: files(...numbered(1, 10)) });
 		const plan = (rows: SearchResult[], has: string[] = []) => listedSeason(rows, 'rd', true, 1, 10, new Set(has.map(hash)));
 		expect(await adds(plan([short, whole]))).toEqual(['8', 1]);
-		expect(await adds(plan([short, whole]), (each) => (each === '8' ? 'uncached' : 'added'))).toEqual(['87', 1]);
+		expect(await adds(plan([short, whole]), (each) => (each === '8' ? 'uncached' : 'added'))).toEqual(['87', 1, 1]);
 		expect(await adds(plan([short, whole], ['7']))).toEqual(['8', 1]);
 		expect(plan([short, whole], ['8'])).toBeNull();
 		// The one held already is no answer to the other being gone.
-		expect(await adds(plan([short, whole], ['7']), () => 'uncached')).toEqual(['8', 0]);
-		// Alone it is still worth having, once.
-		expect(await adds(plan([short]))).toEqual(['7', 1]);
+		expect(await adds(plan([short, whole], ['7']), () => 'uncached')).toEqual(['8', 0, 1]);
+		// Alone it is still worth having, once, but the season is not complete with it.
+		expect(await adds(plan([short]))).toEqual(['7', 1, 1]);
 		expect(plan([short], ['7'])).toBeNull();
 	});
 	it('takes one release for each episode of this season, in order', async () => {
