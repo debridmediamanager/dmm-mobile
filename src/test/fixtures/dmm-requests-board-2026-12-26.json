@@ -1,0 +1,63 @@
+{
+	"requests": [
+		{
+			"tries": 0,
+			"tbUnservable": false,
+			"sendingByMe": false,
+			"id": "00000000-0000-4000-8000-000000000000",
+			"hash": "1111111111111111111111111111111111111111",
+			"imdbId": "tt0000001",
+			"title": "Example.Show.S01E01.2160p.WEB.H265-GROUP",
+			"mediaType": "show",
+			"status": "open",
+			"createdAt": "2026-12-21T18:24:35.975Z",
+			"mine": false,
+			"jobId": null,
+			"tbCached": null,
+			"error": null,
+			"wantedBy": 2,
+			"thanked": false,
+			"canThank": false
+		},
+		{
+			"tries": 0,
+			"tbUnservable": false,
+			"sendingByMe": false,
+			"id": "00000000-0000-4000-8000-000000000001",
+			"hash": "2222222222222222222222222222222222222222",
+			"imdbId": "tt0000002",
+			"title": "Example Film 1958 2160p BluRay",
+			"mediaType": "movie",
+			"status": "open",
+			"createdAt": "2026-11-25T01:17:30.829Z",
+			"mine": false,
+			"jobId": null,
+			"tbCached": null,
+			"error": null,
+			"wantedBy": 2,
+			"thanked": false,
+			"canThank": false
+		},
+		{
+			"tries": 0,
+			"tbUnservable": false,
+			"sendingByMe": false,
+			"id": "00000000-0000-4000-8000-000000000002",
+			"hash": "3333333333333333333333333333333333333333",
+			"imdbId": "tt0000003",
+			"title": "Example.Film.2.1080p",
+			"mediaType": "movie",
+			"status": "open",
+			"createdAt": "2026-11-21T04:21:47.539Z",
+			"mine": false,
+			"jobId": null,
+			"tbCached": null,
+			"error": null,
+			"wantedBy": 2,
+			"thanked": false,
+			"canThank": false
+		}
+	],
+	"authenticated": false,
+	"hasMore": true
+}
