@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { useApp } from '../AppContext';
 import { CAST_SERVICES } from '../cast';
 import type { RootStackParamList } from '../navigation';
-import { DISCORD_URL, REDDIT_URL, speedTests } from '../toolLinks';
+import { API_DOCS_URL, BROWSER_EXTENSIONS, COPYRIGHT_URL, DISCORD_URL, REDDIT_URL, speedTests } from '../toolLinks';
 import { ActionSheet } from '../ui';
 import { Heading, ToolPage, ToolRow, useOpenLink } from './toolParts';
 
@@ -29,6 +29,8 @@ export function ToolsScreen({ navigation }: NativeStackScreenProps<RootStackPara
 			<SpeedTest />
 			<Heading>Community</Heading>
 			<Community />
+			<Heading>More from DMM</Heading>
+			<More onCopyright={() => navigation.navigate('Copyright')} />
 		</ToolPage>
 	);
 }
@@ -52,6 +54,20 @@ function Community() {
 		<>
 			<ToolRow icon="chat-outline" title="Discord" detail="Help and news" onPress={() => open('DMM on Discord', DISCORD_URL)} />
 			<ToolRow icon="reddit" title="Reddit" detail="r/debridmediamanager" onPress={() => open('r/debridmediamanager', REDDIT_URL)} />
+		</>
+	);
+}
+
+function More({ onCopyright }: { onCopyright: () => void }) {
+	const open = useOpenLink();
+	const [picking, setPicking] = useState(false);
+	return (
+		<>
+			<ToolRow icon="puzzle-outline" title="Browser extension" detail="DMM on the pages you browse, on a computer" onPress={() => setPicking(true)} />
+			<ToolRow icon="api" title="API docs" detail="For your own tools" onPress={() => open('DMM API docs', API_DOCS_URL)} />
+			{/* A long form: a TV shows the page's code for a phone. */}
+			<ToolRow icon="copyright" title="Report copyright infringement" onPress={() => (Platform.isTV ? open('Report copyright infringement', COPYRIGHT_URL) : onCopyright())} />
+			{picking ? <ActionSheet title="Browser extension" actions={BROWSER_EXTENSIONS.map(([label, url]) => ({ label, onPress: () => open(`DMM for ${label}`, url) }))} onClose={() => setPicking(false)} /> : null}
 		</>
 	);
 }

@@ -215,6 +215,7 @@ export function AppNavigation() {
 						{discovery ? <Stack.Screen name="ConnectApps" component={discovery.ConnectScreen} options={{ title: 'Connect other apps', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="LinkDevice" component={discovery.LinkDeviceScreen} options={({ route }) => ({ title: route.params.kind === 'tv' ? 'Link a TV' : 'Link Kodi', headerShown: !Platform.isTV })} /> : null}
 						{discovery ? <Stack.Screen name="CleanNzb" component={discovery.CleanNzbScreen} options={{ title: 'Clean an NZB', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Copyright" component={discovery.CopyrightScreen} options={{ title: 'Copyright notice', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="ChooseSetup" component={discovery.ChooseSetupScreen} options={{ title: 'Choose your setup', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="ComposeSetup" component={discovery.ComposeScreen} options={{ title: 'zurg with rex or Plex', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="ServiceStatus" component={discovery.StatusScreen} options={({ route }) => ({ title: route.params.service === 'rd' ? 'Real-Debrid status' : 'TorBox status', headerShown: !Platform.isTV })} /> : null}

@@ -62,6 +62,8 @@ export type RootStackParamList = {
 	/** Approves the code a TV or Kodi shows. */
 	LinkDevice: { kind: PairKind };
 	CleanNzb: undefined;
+	/** Asks DMM to take down listings of one's own work. */
+	Copyright: undefined;
 	ChooseSetup: undefined;
 	ComposeSetup: undefined;
 	ServiceStatus: { service: StatusService };
