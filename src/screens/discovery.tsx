@@ -15,7 +15,7 @@ import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
 import { RequestButton, RequestsScreen } from './RequestsScreen';
 import { SearchScreen } from './SearchScreen';
-import { SendToRd, TransfersScreen } from './TransfersScreen';
+import { SEND_LABEL, SendToRd, TransfersScreen } from './TransfersScreen';
 import { WantedButton, WantedHistoryScreen, WantedListsScreen, WantedScreen } from './WantedScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
@@ -29,6 +29,7 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	TransfersScreen,
 	SendToRd,
 	canSendToRd,
+	SEND_LABEL,
 	RequestsScreen,
 	RequestButton,
 	WantedScreen,

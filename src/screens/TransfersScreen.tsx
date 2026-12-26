@@ -222,6 +222,9 @@ function NzbSheet({ nzb, onClose }: { nzb: { name: string; nzbText: string }; on
 	);
 }
 
+/** Held here, not in the shared screens showing it, so that the Apple bundle does not carry it. */
+export const SEND_LABEL = 'Send to Real-Debrid';
+
 /**
  * DMM web's "Send to Real-Debrid" for one release TorBox holds: pick its title, then it is started, or the transfer
  * already running is joined. Any screen can open it (`discovery.SendToRd`) where `discovery.canSendToRd` says so.
@@ -246,7 +249,7 @@ export function SendToRd({ item, onClose }: { item: Pick<LibraryItem, 'title' | 
 	};
 	const known = item.id ? titles.identification(item as LibraryItem)?.title : undefined;
 	return (
-		<Sheet title={state === 'started' ? 'Transfer started' : state === 'done' ? 'In your Real-Debrid library' : 'Send to Real-Debrid'} detail={item.title} onClose={onClose}>
+		<Sheet title={state === 'started' ? 'Transfer started' : state === 'done' ? 'In your Real-Debrid library' : SEND_LABEL} detail={item.title} onClose={onClose}>
 			{state === 'pick' ? <TitlePicker initial={known ?? nameOf(item.filename || item.title)} onPick={(pick) => void start(pick)} /> : null}
 			{state === 'sending' ? <ActivityIndicator color={theme.accent} /> : null}
 			{error ? <Text style={[styles.inlineError, { color: theme.danger }]}>{error}</Text> : null}

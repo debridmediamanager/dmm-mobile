@@ -213,7 +213,7 @@ export function DetailScreen({ route, navigation }: Props) {
 					{Platform.isTV ? null : actionButton('share-variant', 'Magnet', 'Share item magnet', shareMagnet)}
 					{Platform.isTV ? null : actionButton('format-list-bulleted', 'Hash list', 'Share hash list link', shareHashlist)}
 					{item.files.length > 0 && !Platform.isTV ? actionButton('link-variant', action.startsWith('links:') ? `Links ${action.slice(6)}…` : 'Links', 'Share all file links', () => void shareAllLinks(), Boolean(action)) : null}
-					{discovery?.canSendToRd(item, PROVIDERS.filter((provider) => snapshot.connected[provider])) ? actionButton('send-outline', 'To Real-Debrid', 'Send to Real-Debrid', () => setSending(true)) : null}
+					{discovery?.canSendToRd(item, PROVIDERS.filter((provider) => snapshot.connected[provider])) ? actionButton('send-outline', discovery.SEND_LABEL, discovery.SEND_LABEL, () => setSending(true)) : null}
 					{item.reinsertable ? actionButton('restore', action === 'reinsert' ? 'Reinserting…' : 'Reinsert', 'Reinsert item', confirmReinsert, Boolean(action)) : null}
 					{actionButton('delete-outline', action === 'delete' ? 'Deleting…' : 'Delete', 'Delete item', confirmDelete, action === 'delete', theme.danger)}
 				</View>

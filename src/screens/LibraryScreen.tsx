@@ -278,7 +278,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 			{ label: 'Share magnet', onPress: () => shareMagnet(item) },
 			{ label: 'Share hash list link', onPress: () => shareHashlist([item]) },
 		]),
-		...(discovery?.canSendToRd(item, connectedProviders) ? [{ label: 'Send to Real-Debrid', onPress: () => setSending(item) }] : []),
+		...(discovery?.canSendToRd(item, connectedProviders) ? [{ label: discovery.SEND_LABEL, onPress: () => setSending(item) }] : []),
 		...(item.reinsertable ? [{ label: 'Reinsert', onPress: () => confirmNativeAction('Reinsert?', item.title, () => void reinsert(item).catch((error) => Alert.alert('Reinsert failed', error instanceof Error ? error.message : String(error))), 'Reinsert') }] : []),
 		{ label: 'Delete', destructive: true, onPress: () => confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?`, () => void remove(item.provider, item.id).catch((error) => Alert.alert('Delete failed', error instanceof Error ? error.message : String(error))), 'Delete') },
 	];
