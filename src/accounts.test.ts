@@ -190,6 +190,74 @@ describe('saved accounts', () => {
 	});
 });
 
+describe('disconnecting during an account switch', () => {
+	const parkedBob = async (provider = api()) => {
+		const { sync } = dmm();
+		const kept = storage();
+		const session = new LibrarySession(kept, provider, sync);
+		await session.connect('ad', 'ann-9');
+		await session.connect('tb', 'bob-1');
+		await session.addAccount('tb', 'ann-1');
+		await settle();
+		return { session, sync, kept };
+	};
+	const signedOut = async (session: LibrarySession, kept: CredentialStorage) => {
+		await settle();
+		expect(session.snapshot().connected.tb).toBe(false);
+		expect(await kept.get('tb')).toBeNull();
+		// Bob can still be picked again; Ann was disconnected.
+		expect(session.savedAccounts('tb').map((account) => account.id)).toEqual(['bob']);
+	};
+
+	it('calls it off while the saved state is read', async () => {
+		const { session, sync, kept } = await parkedBob();
+		let release = () => undefined as void;
+		vi.mocked(sync.restore).mockImplementationOnce(async () => (await new Promise<void>((resolve) => (release = resolve)), null));
+		const switching = session.switchAccount('tb', 'bob');
+		const outcome = expect(switching).rejects.toThrow('cancelled');
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('tb');
+		release();
+		await outcome;
+		await signedOut(session, kept);
+	});
+
+	it('calls it off while the other login is checked', async () => {
+		const provider = api();
+		const { session, kept } = await parkedBob(provider);
+		let release = () => undefined as void;
+		vi.mocked(provider.validateCredential).mockImplementationOnce(async () => (await new Promise<void>((resolve) => (release = resolve)), { id: 'bob' }));
+		const outcome = expect(session.switchAccount('tb', 'bob')).rejects.toThrow('cancelled');
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('tb');
+		release();
+		await outcome;
+		await signedOut(session, kept);
+	});
+
+	it('calls it off while the other login is renewed', async () => {
+		const provider = api();
+		const { session, kept } = await parkedBob(provider);
+		let release = () => undefined as void;
+		vi.mocked(provider.renewCredential).mockImplementationOnce(async (_provider, credential) => (await new Promise<void>((resolve) => (release = resolve)), { ...credential, expiresAt: Date.now() + 3600_000 }));
+		const outcome = expect(session.addAccount('tb', { token: 'cat-1', refresh: 'cat', expiresAt: 1 })).rejects.toThrow('cancelled');
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('tb');
+		release();
+		await outcome;
+		await signedOut(session, kept);
+	});
+
+	it('lets the first of two switches win and loses neither account', async () => {
+		const { session } = await parkedBob();
+		const [first, second] = await Promise.allSettled([session.switchAccount('tb', 'bob'), session.addAccount('tb', 'cat-1')]);
+		expect([first.status, second.status].sort()).toEqual(['fulfilled', 'rejected']);
+		const signedIn = session.snapshot().labels.tb!.split('@')[0];
+		const parked = session.savedAccounts('tb').map((account) => account.id);
+		expect([signedIn, ...parked].filter((id) => id !== 'cat').sort()).toEqual(['ann', 'bob']);
+	});
+});
+
 describe('saving across logins', () => {
 	it('does not overwrite what a new login could not read yet', async () => {
 		// A provider's outage reads as a refused login at DMM: the row behind it is unread, not empty.

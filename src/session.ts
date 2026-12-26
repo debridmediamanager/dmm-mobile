@@ -570,28 +570,33 @@ export class LibrarySession {
 	}
 
 	private async replaceLogin(provider: ProviderId, input: string | StoredCredential): Promise<void> {
-		let parked: string | undefined;
+		// Not bumped yet: a renewal under way still belongs to this login. Disconnecting, or another switch, calls this one off.
+		const [generation, operation] = [this.generations[provider], this.connectionOperations[provider]];
+		const stillWanted = () => {
+			if (!this.isCurrentConnection(provider, generation, operation)) throw new Error('Connection was cancelled.');
+		};
+		let current: { id: string; label: string } | undefined;
 		if (this.accounts && this.tokens[provider] && !this.isDemo(provider)) {
 			// A renewal under way may hand out a new refresh token, and the old one would be parked dead.
 			await this.renewIfDue(provider)?.catch(() => undefined);
-			const current = this.credentials[provider]!;
+			stillWanted();
+			const signedIn = this.credentials[provider]!;
 			// Installs from before accounts were told apart kept no id.
-			const { id, label } = current.id ? current : await this.api.validateCredential(provider, current.token).catch(() => ({ id: undefined, label: undefined }));
+			const { id, label } = signedIn.id ? signedIn : await this.api.validateCredential(provider, signedIn.token).catch(() => ({ id: undefined, label: undefined }));
 			// Parked without knowing whose it is, it could overwrite another account; DMM web refuses too.
 			if (!id) throw new Error('Could not tell which account is signed in now. Disconnect it first.');
 			// What is saved behind the current account goes along to the next one's row.
 			const state = await this.readSaved(identitiesFor(this.credentials, this.sponsor?.apiKey)).then((read) => read.state, () => null);
+			stillWanted();
 			if (state) this.carried = unionStates(this.carried, state);
-			await this.accounts.park(provider, { id, label: (label ?? id).split('@')[0], keys: stateFromApp({ [provider]: this.credentials[provider] }, {}), savedAt: Date.now() });
-			parked = id;
+			current = { id, label: (label ?? id).split('@')[0] };
 		}
-		try {
-			await this.saveLogin(provider, typeof input === 'string' ? input : await this.renewed(provider, input));
-		} catch (error) {
-			// Still signed in to the old one, which no list holds.
-			if (parked) await this.accounts?.remove(provider, parked);
-			throw error;
-		}
+		const login = typeof input === 'string' ? input : await this.renewed(provider, input);
+		stillWanted();
+		const keys = stateFromApp({ [provider]: this.credentials[provider] }, {});
+		await this.saveLogin(provider, login);
+		// Only now: a switch that failed or was called off leaves nobody parked.
+		if (current) await this.accounts?.park(provider, { ...current, keys, savedAt: Date.now() });
 		const id = this.credentials[provider]?.id;
 		if (id) await this.accounts?.remove(provider, id);
 		// Rows carry no account: the old one's must not show beside the new name.
