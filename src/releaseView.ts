@@ -100,5 +100,9 @@ export function fileToPlay(item: LibraryItem, files: LibraryFile[], target: Rele
 export function heldByHash(items: readonly LibraryItem[]): Map<string, LibraryItem[]> {
 	const held = new Map<string, LibraryItem[]>();
 	for (const item of items) if (item.hash) held.set(item.hash.toLowerCase(), [...(held.get(item.hash.toLowerCase()) ?? []), item]);
+	// TorBox can file an added magnet under a copy it already held (DMM web's tbHeldElsewhere.ts): one row alone listing a hash no TorBox row owns.
+	const listing = new Map<string, LibraryItem[]>();
+	for (const item of items) for (const hash of new Set(item.altHashes)) listing.set(hash, [...(listing.get(hash) ?? []), item]);
+	for (const [hash, rows] of listing) if (rows.length === 1 && !held.get(hash)?.some((item) => item.provider === 'tb')) held.set(hash, [...(held.get(hash) ?? []), rows[0]]);
 	return held;
 }

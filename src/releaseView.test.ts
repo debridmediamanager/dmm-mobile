@@ -3,7 +3,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android', isTV: false } }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined }));
 import type { LibraryFile, LibraryItem } from './model';
 import type { ReleaseTarget } from './releaseSearch';
-import { fileToPlay, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter } from './releaseView';
+import { fileToPlay, heldByHash, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter } from './releaseView';
 import type { SearchResult } from './web/services/mediasearch';
 import { createTvEpisodeReader } from './web/utils/tvEpisodes';
 
@@ -15,6 +15,15 @@ const file = (id: string, name: string, size = 1e9): LibraryFile => ({ id, name,
 const item = { id: 'rd:1', provider: 'rd', filename: 'Show.S02', title: 'Show.S02', hash: 'a'.repeat(40), size: 3e9 } as LibraryItem;
 
 describe('release page', () => {
+	it('shows a release TorBox files under another hash as held, unless that is ambiguous', () => {
+		const [added, listed] = ['8'.repeat(40), '5'.repeat(40)];
+		const tb = (id: string, hash: string, altHashes: string[] = []) => ({ ...item, id, provider: 'tb', hash, altHashes }) as LibraryItem;
+		const ids = (...rows: LibraryItem[]) => heldByHash(rows).get(added)?.map(({ id }) => id);
+		expect(ids(tb('tb:1', listed, [added]))).toEqual(['tb:1']);
+		expect(ids(tb('tb:1', listed, [added]), tb('tb:2', added))).toEqual(['tb:2']);
+		expect(ids(tb('tb:1', listed, [added]), tb('tb:3', 'c'.repeat(40), [added]))).toBeUndefined();
+		expect(ids({ ...item, hash: added }, tb('tb:1', listed, [added]))).toEqual(['rd:1', 'tb:1']);
+	});
 	it('plays from the first connected service that has it cached', () => {
 		const both = row({ rdAvailable: true, tbAvailable: true });
 		expect(playsOn(both, { ...none, tb: true, rd: true })).toBe('rd');

@@ -441,6 +441,7 @@ const normalizeTorBox = (
 		title: filename,
 		filename,
 		hash: typeof row.hash === 'string' ? row.hash.toLowerCase() : '',
+		...(asArray(row.alternative_hashes).length ? { altHashes: asArray(row.alternative_hashes).map((hash) => String(hash).toLowerCase()) } : {}),
 		size: safeNumber(row.size ?? row.original_size),
 		progress: status === 'finished' ? 100 : normalizePercent(row.progress),
 		status,

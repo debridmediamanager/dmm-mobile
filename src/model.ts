@@ -84,6 +84,8 @@ export interface LibraryItem {
 	title: string;
 	filename: string;
 	hash: string;
+	/** TorBox: other hashes it files this torrent under. */
+	altHashes?: string[];
 	size: number;
 	progress: number;
 	status: LibraryStatus;

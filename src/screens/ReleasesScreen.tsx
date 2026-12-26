@@ -493,7 +493,9 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		for (const provider of providers) {
 			const { label } = PROVIDER_META[provider];
 			const copy = copyOn(row, provider);
-			if (copy) {
+			// Filed under another hash, it is another row of the library: not for this one to take out.
+			if (copy && copy.hash.toLowerCase() !== row.hash.toLowerCase()) actions.push({ label: `In ${label} under another hash`, onPress: () => Alert.alert(`In ${label}`, `It is in your library as “${copy.title}”. Remove it there.`) });
+			else if (copy) {
 				actions.push({
 					label: `Remove from ${label}`,
 					destructive: true,
