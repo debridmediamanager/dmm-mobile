@@ -30,7 +30,7 @@ function server(answer: (call: Call) => [status: number, body: unknown]) {
 	return { calls, fetcher };
 }
 const memory = (text: string | null = null) => ({ text, read: async () => text, write: async function (next: string) { this.text = next; } });
-const keys = { rd: 'rd-key', account: '7', tb: 'tb-key', sponsor: null };
+const keys = { rd: 'rd-key', account: '7', tb: 'tb-key', sponsor: null, still: () => true };
 const owner = `${DMM_ORIGIN} 7`;
 const input = { hash: HASH.toUpperCase(), imdbId: 'tt0133093', title: 'The Matrix' };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -197,6 +197,28 @@ describe('sending to Real-Debrid', () => {
 			rd.account = '7';
 			await tracker.deliverOwed('7', add);
 			expect(rd.added).toEqual([`8 ${REWRITTEN}`, `7 ${REWRITTEN}`]);
+		});
+
+		it('sends no key once the server or the login changed', async () => {
+			const stored = JSON.stringify([{ id: 'job-1', hash: HASH, createdAt: 1, adopted: false, owner }]);
+			const start = (change: () => void, still = () => true) => {
+				const { calls, fetcher } = server(({ method }) => {
+					if (method !== 'POST') change();
+					return method === 'POST' ? [200, { id: 'job-2' }] : [404, null];
+				});
+				return { calls, outcome: new TransferTracker(memory(stored), fetcher).send(input, { ...keys, still }, async () => undefined) };
+			};
+			try {
+				const moved = start(() => setDmmOrigin('http://192.168.1.5:3000'));
+				await expect(moved.outcome).rejects.toThrow('changed');
+				expect(moved.calls.map((call) => call.method)).toEqual(['GET']);
+			} finally {
+				setDmmOrigin(OFFICIAL_DMM_ORIGIN);
+			}
+			let signedIn = true;
+			const left = start(() => (signedIn = false), () => signedIn);
+			await expect(left.outcome).rejects.toThrow('changed');
+			expect(left.calls.map((call) => call.method)).toEqual(['GET']);
 		});
 
 		it('leaves the jobs of one DMM server alone on another', async () => {

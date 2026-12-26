@@ -43,7 +43,7 @@ import { SEND_LABEL, useSend } from './TransfersScreen';
 import { UsenetReleases } from './UsenetReleases';
 import { useCachedAdd } from './useCachedAdd';
 import { openStremio, useCast } from './castParts';
-import { reportAdd, sameScope } from '../availabilityReports';
+import { reportAdd } from '../availabilityReports';
 import { clearedToAdd } from '../programGuard';
 import { castName, episodesToCast } from '../cast';
 import { airedEpisodeCount } from '../web/utils/seasonPacks';
@@ -158,7 +158,7 @@ export function ReleasesScreen({ route, navigation }: Props) {
 
 function Results({ target, facts, episode }: { target: ReleaseTarget; facts: ShowFacts; episode?: number }) {
 	const theme = useAppTheme();
-	const { snapshot, searchLogins, sponsor, addMany, remove, browserState, providerToken, sameAccount } = useApp();
+	const { snapshot, searchLogins, sponsor, addMany, remove, browserState, providerToken, loginScope } = useApp();
 	const openCopy = useOpenCopy();
 	const { send } = useSend();
 	const addCached = useCachedAdd(target.imdbId);
@@ -295,7 +295,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	const add = async (row: SearchResult, provider: ProviderId, cachedOnly = false): Promise<boolean> => {
 		const made: { id: string; ready?: boolean }[] = [];
 		const marked = availableOn(row, provider);
-		const still = sameScope(sameAccount(provider));
+		const still = loginScope(provider);
 		const token = await providerToken(provider);
 		if (!(await clearedToAdd(provider, token, row.hash))) return false;
 		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')), onAdded: (id, ready) => made.push({ id, ready }) });
@@ -378,7 +378,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		const own = beginRun(plan.provider);
 		if (!own) return;
 		setRun(`Adding to ${label}…`);
-		const adding = { signal: own.signal, still: sameAccount(plan.provider) };
+		const adding = { signal: own.signal, still: loginScope(plan.provider) };
 		let tried = 0;
 		try {
 			const done = await addRuns.only(plan.provider, () => runSeasonPlan(plan, (hash) => {
@@ -400,7 +400,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		const rows = shown.filter((row) => !availableOn(row, provider) && !copyOn(row, provider) && !(provider === 'rd' && isRdBlockedFilename(row.title))).slice(0, limit > 0 ? limit : undefined);
 		const own = beginRun(provider);
 		if (!own) return;
-		const checking = { signal: own.signal, still: sameAccount(provider) };
+		const checking = { signal: own.signal, still: loginScope(provider) };
 		let found = 0, asked = 0;
 		const checkAll = async () => {
 			for (const row of rows) {

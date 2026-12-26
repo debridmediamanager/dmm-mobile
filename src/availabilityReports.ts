@@ -3,7 +3,7 @@ import { isDemoToken } from './demo';
 import type { ProviderId } from './model';
 import { flattenAdFiles, providerCall } from './providerApi';
 import { appTokenHeaders, searchToken } from './searchToken';
-import { DMM_ORIGIN } from './tvLink';
+import type { Scope } from './session';
 import { dmmFetch } from './webStubs/dmmFetch';
 
 /**
@@ -20,12 +20,6 @@ async function shortly(tell: (signal: AbortSignal) => Promise<void>): Promise<vo
 	await Promise.race([tell(late.signal).catch(() => undefined), over]).finally(() => clearTimeout(timer));
 }
 
-/** Whether the DMM server and the login of an add are still the ones it began with. */
-export const sameScope = (sameAccount: () => boolean): (() => boolean) => {
-	const origin = DMM_ORIGIN;
-	return () => origin === DMM_ORIGIN && sameAccount();
-};
-
 export interface AddedRelease {
 	provider: ProviderId;
 	/** The provider login the add was made with. The demo's goes nowhere. */
@@ -34,13 +28,13 @@ export interface AddedRelease {
 	/** The transfer's library id. */
 	id: string;
 	imdbId: string;
-	/** `sameScope` as of when the add began. The login goes to no other server, and not after its account was left. */
-	still: () => boolean;
+	/** Taken when the add began: the login goes to no other server, and not after its account was left. */
+	still: Scope;
 }
 type Post = typeof dmmFetch;
 const reported = (provider: ProviderId, token: string): boolean => REPORTED.includes(provider) && !isDemoToken(token);
 
-async function send(post: Post, { still, signal }: { still: () => boolean; signal: AbortSignal }, path: string, body: Record<string, unknown>): Promise<void> {
+async function send(post: Post, { still, signal }: { still: Scope; signal: AbortSignal }, path: string, body: Record<string, unknown>): Promise<void> {
 	if (!still()) return;
 	const [dmmProblemKey, solution] = await searchToken.get();
 	const headers = { 'content-type': 'application/json', ...(await appTokenHeaders()) };

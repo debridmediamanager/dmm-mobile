@@ -483,10 +483,33 @@ describe('adds, reinserts and the cached-only paths', () => {
 			return [outcome, calls.filter((call) => call.method === 'DELETE').map((call) => call.url.split('/').pop())];
 		};
 		const files = old.files.map((file) => ({ ...file, selected: 1 }));
+		// Some files have no link of their own: expired, or packed into an archive nobody can check.
+		expect(await reinsertAs({ files, links: old.links.slice(1) })).toEqual(['not_cached', ['NEW']]);
 		expect(await reinsertAs({ files, status: 'downloading', progress: 40 })).toEqual(['not_cached', ['NEW']]);
 		expect(await reinsertAs({ files, links: [] })).toEqual(['not_cached', ['NEW']]);
 		expect(await reinsertAs({ files: files.map((file, index) => ({ ...file, selected: index ? 1 : 0 })) })).toEqual(['not_cached', ['NEW']]);
 		expect(await reinsertAs({ files })).toEqual(['kept', [old.id]]);
+	});
+
+	it('takes a new Real-Debrid torrent out again when its files could not be selected or read, and says when that fails too', async () => {
+		const failing = async (part: string, cleanup = 200) => {
+			const deleted: string[] = [];
+			vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+				if (init.method === 'DELETE') return deleted.push(url.split('/').pop()!), jsonResponse(cleanup === 200 ? {} : { error: 'later' }, cleanup);
+				if (url.endsWith('/addMagnet')) return jsonResponse({ id: 'NEW' });
+				if (url.includes(part)) return jsonResponse({ error: 'internal_error' }, 500);
+				return jsonResponse(url.includes('/torrents/info/') ? { ...rdTv, status: 'downloaded', progress: 100 } : {});
+			}));
+			const error = await reinsertItem('token', _testing.normalizeRd(rdTv), ['1', '2'], undefined, true).then(() => null, (caught) => caught);
+			return { deleted, error };
+		};
+		for (const part of ['/selectFiles/', '/info/NEW']) {
+			const { deleted, error } = await failing(part);
+			expect([deleted, error.status, error.message]).toEqual([['NEW'], 500, 'internal_error']);
+		}
+		const stuck = await failing('/selectFiles/', 503);
+		expect([stuck.deleted, stuck.error.status]).toEqual([['NEW'], 500]);
+		expect(stuck.error.message).toMatch(/internal_error.*unfinished copy/);
 	});
 
 	it('reannounces an active TorBox torrent and restarts a failed AllDebrid magnet', async () => {

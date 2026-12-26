@@ -37,10 +37,21 @@ const onDisk = async <T>(work: () => T | Promise<T>): Promise<T> => {
 };
 
 let works = 0;
-/** A file in a cache folder of its own, so two of one name never meet; gone once `use` is done with it. */
-export async function withCacheFile(name: string, write: (file: File) => Promise<void>, use: (file: File) => Promise<void>): Promise<void> {
+/** A cache folder for one file, so two of one name never meet. */
+async function workFolder(): Promise<Directory> {
 	const work = new Directory(Paths.cache, 'saving', `${Date.now()}-${++works}`);
 	await onDisk(() => work.create({ intermediates: true, idempotent: true }));
+	return work;
+}
+/** A file for another app, which reads it when it likes: it stays until the system clears the cache. */
+export async function handOver(name: string, text: string): Promise<File> {
+	const file = new File(await workFolder(), safeName(name));
+	await onDisk(() => file.write(text));
+	return file;
+}
+/** A file in the cache, gone once `use` is done with it. */
+export async function withCacheFile(name: string, write: (file: File) => Promise<void>, use: (file: File) => Promise<void>): Promise<void> {
+	const work = await workFolder();
 	try {
 		const file = new File(work, safeName(name));
 		await write(file);

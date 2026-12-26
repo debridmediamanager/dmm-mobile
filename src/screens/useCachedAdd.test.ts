@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ cachedAdd: vi.fn(async () => 'added'), addMany: vi.fn(), programIn: vi.fn() }));
 vi.mock('react', () => ({ useCallback: (work: unknown) => work, useRef: (current: unknown) => ({ current }) }));
-vi.mock('../AppContext', () => ({ useApp: () => ({ addMany: mocks.addMany, sameAccount: () => () => true, providerToken: async () => 'k', snapshot: { items: [] } }) }));
-vi.mock('../availabilityReports', () => ({ reportCached: vi.fn(), reportUncached: vi.fn(), sameScope: (still: unknown) => still }));
+vi.mock('../AppContext', () => ({ useApp: () => ({ addMany: mocks.addMany, loginScope: () => () => true, providerToken: async () => 'k', snapshot: { items: [] } }) }));
+vi.mock('../availabilityReports', () => ({ reportCached: vi.fn(), reportUncached: vi.fn() }));
 vi.mock('../cachedAdd', () => ({ cachedAdd: mocks.cachedAdd, outcomeOf: () => 'paused' }));
 vi.mock('../programGuard', () => ({ programIn: mocks.programIn }));
 vi.mock('../model', () => ({ PROVIDER_META: { pm: { label: 'Premiumize' } } }));

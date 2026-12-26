@@ -54,6 +54,17 @@ describe('TorBox\'s plan', () => {
 		await expect(checkTorBox('unknown-key', says(null))).resolves.toBeUndefined();
 		await expect(checkTorBox('pro-key-2', says(2))).resolves.toBeUndefined();
 	});
+	it('is asked again after a while, and always right before a send', async () => {
+		vi.useFakeTimers();
+		const ask = vi.fn<(key: string) => Promise<number | null>>().mockResolvedValueOnce(3).mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+		expect(await torBoxPlan('changing-key', ask)).toBe(3);
+		vi.advanceTimersByTime(10 * 60_000);
+		expect(await torBoxPlan('changing-key', ask)).toBe(2);
+		await expect(checkTorBox('changing-key', ask)).rejects.toThrow('Pro plan only');
+		expect(await torBoxPlan('changing-key', ask)).toBe(1);
+		expect(ask).toHaveBeenCalledTimes(3);
+		vi.useRealTimers();
+	});
 	it('sends and asks nothing for the demo login', async () => {
 		const ask = says(2);
 		await expect(checkTorBox(null, ask)).rejects.toThrow('Connect TorBox');
