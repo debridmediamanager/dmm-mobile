@@ -17,6 +17,7 @@ vi.mock('expo-file-system', () => {
 });
 
 import type { Directory } from 'expo-file-system';
+import { renewCredential } from './auth';
 import { trackUrl } from './music';
 import { oneAccount, saveTracks, trackFileName } from './musicFiles';
 import type { MusicAlbum } from './webStubs/pages/api/music/library';
@@ -53,6 +54,16 @@ it.each([401, 403, 429])('asks for no further track once Real-Debrid answers the
 	const tracks = album.tracks.map((track) => ({ ...track, link: 'https://real-debrid.com/d/ABCDEFGHIJKLM' }));
 	const { saved, failed } = await saveTracks(album, tracks, folder, (track) => trackUrl(track, 't'), () => undefined, new AbortController().signal);
 	expect([saved, failed.length, asked.mock.calls.length]).toEqual([0, 1, 1]);
+});
+it.each([
+	['a refused renewal ends it', async () => new Response('{}', { status: 401 }), 1],
+	['a dropped connection does not', async () => Promise.reject(new TypeError('Network request failed')), album.tracks.length],
+])('a login that is due: %s', async (_name, answer, asked) => {
+	const renewal = vi.fn(answer);
+	vi.stubGlobal('fetch', renewal);
+	const link = async () => (await renewCredential('rd', { token: 'old', refresh: 'code', clientId: 'c', clientSecret: 's', expiresAt: 1 })).token;
+	const { saved, failed } = await saveTracks(album, album.tracks, folder, link, () => undefined, new AbortController().signal);
+	expect([saved, failed.length, renewal.mock.calls.length]).toEqual([0, asked, asked]);
 });
 it('stops when this device cannot store a track', async () => {
 	disk.full = true;

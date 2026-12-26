@@ -1,12 +1,11 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, RefreshControl, SectionList, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import * as IntentLauncher from 'expo-intent-launcher';
-import { File, Paths } from 'expo-file-system';
 import { useApp } from '../AppContext';
 import { byDay, dayLabel, dayStart, timeLabel } from '../calendar';
 import type { RootStackParamList } from '../navigation';
-import { fetchSchedule, fetchWantedShows, googleCalendarUrl, icsOf, isoDate, scheduleFilter, type ScheduledEpisode } from '../schedule';
+import { openIcs } from '../openIcs';
+import { fetchSchedule, fetchWantedShows, googleCalendarUrl, isoDate, scheduleFilter, type ScheduledEpisode } from '../schedule';
 import { useAppTheme } from '../theme';
 import { episodeCode } from '../titles';
 import { EmptyState, ErrorBanner, FilterButton, IconButton, Pressable, Screen, SearchField, styles } from '../ui';
@@ -20,19 +19,6 @@ import { Poster } from './TitlesView';
 const PADDING = 12;
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const idle = () => () => undefined;
-const FLAG_GRANT_READ_URI_PERMISSION = 1;
-
-/** Hands an .ics to the calendar app: Android passes it as content:// with leave to read it. */
-async function openIcs(episodes: readonly ScheduledEpisode[], name: string): Promise<void> {
-	const file = new File(Paths.cache, `${name}.ics`);
-	file.create({ overwrite: true });
-	await file.write(icsOf(episodes, Date.now()));
-	// Android's module has contentUri; its types leave it out.
-	const data = (file as unknown as { contentUri: string }).contentUri;
-	await IntentLauncher.startActivityAsync('android.intent.action.VIEW', { data, type: 'text/calendar', flags: FLAG_GRANT_READ_URI_PERMISSION }).catch(() => {
-		throw new Error('No app here opens calendar files.');
-	});
-}
 
 const failed = (error: unknown) => Alert.alert('Could not add it', error instanceof Error ? error.message : String(error));
 

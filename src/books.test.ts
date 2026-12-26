@@ -237,7 +237,7 @@ describe('AllDebrid collections', () => {
 		return provider({
 			'magnet/status': () => (on('status'), ok({ magnets: rows })),
 			'magnet/upload': () => (on('upload'), (rows = [after]), ok({ magnets: [upload] })),
-			'magnet/files': () => ok(ad.files),
+			'magnet/files': () => (on('files'), ok(ad.files)),
 			'link/unlock': () => ok(ad.unlock),
 			'magnet/delete': () => ((rows = []), ok({ message: 'OK' })),
 		});
@@ -250,7 +250,7 @@ describe('AllDebrid collections', () => {
 		await Promise.all([opened.release(), opened.release()]);
 		expect(calls.filter((call) => call === 'magnet/delete')).toHaveLength(1);
 	});
-	it.each([['status', ['magnet/status']], ['upload', ['magnet/status', 'magnet/upload', 'magnet/status', 'magnet/status', 'magnet/delete']]])('goes no further once stopped during %s, and takes out what it had added', async (during, expected) => {
+	it.each([['status', ['magnet/status']], ['upload', ['magnet/status', 'magnet/upload', 'magnet/status', 'magnet/status', 'magnet/delete']], ['files', ['magnet/status', 'magnet/upload', 'magnet/status', 'magnet/files', 'magnet/status', 'magnet/delete']]])('goes no further once stopped during %s, and takes out what it had added', async (during, expected) => {
 		const stop = new AbortController();
 		const calls = setup([], ad.status, ad.upload, (path) => path === during && stop.abort());
 		await expect(openBook('ad', 't', adBook, vi.fn(), vi.fn(), noWait, stop.signal)).rejects.toThrow('Stopped');
