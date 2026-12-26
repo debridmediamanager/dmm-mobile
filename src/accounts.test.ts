@@ -947,6 +947,26 @@ describe('the credential kept on the device', () => {
 		expect(await kept.get('tb')).toBeNull();
 	});
 
+	it('stays parked when a save comes in the middle of a switch', async () => {
+		const kept = storage();
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(kept, api(), sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const release = slowly(kept, 'bob-1');
+		const switched = session.addAccount('tb', 'bob-1');
+		await soon();
+		session.schedulePush(0);
+		await soon();
+		// Nor is she saved as parked while she is still the one signed in.
+		expect(ids(rows['tb:ann'], 'tb')).toEqual([]);
+		release();
+		await switched;
+		expect(session.savedAccounts('tb').map(({ id }) => id)).toEqual(['ann']);
+		await settle();
+		expect(ids(rows['tb:bob'], 'tb')).toEqual(['ann']);
+	});
+
 	it('parks the account once when a second switch overtakes the one parking it', async () => {
 		const kept = storage();
 		const release = slowly(kept, 'bob-1');

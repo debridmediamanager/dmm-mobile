@@ -194,6 +194,8 @@ export class LibrarySession {
 	private leaving = false;
 	/** Providers removed in the app since it started: their logins leave the saved state. */
 	private readonly removedLogins = new Set<ProviderId>();
+	/** Switches that have parked the account they replace and not taken the next yet: a save now would see one account in both places. */
+	private parking = 0;
 	/** The save under way: the next waits for it, or the older one could land last. */
 	private pushing: Promise<void> = Promise.resolve();
 	private pushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -702,12 +704,15 @@ export class LibrarySession {
 				await this.renewIfDue(provider)?.catch(() => undefined);
 				check();
 				parking = this.connectionOperations[provider];
+				this.parking++;
 				await this.accounts!.park(provider, { ...current, keys: stateFromApp({ [provider]: this.credentials[provider] }, {}), savedAt: Date.now() });
 			});
 		} catch (error) {
 			// A switch that failed or was called off leaves nobody parked, unless a newer one is parking the same account.
 			if (current && parking !== undefined && (parking === this.connectionOperations[provider] || !this.tokens[provider])) await this.accounts?.remove(provider, current.id).catch(() => undefined);
 			throw error;
+		} finally {
+			if (parking !== undefined) this.parking--;
 		}
 		const id = this.credentials[provider]?.id;
 		// Only its place in the list: what could not be written now is with the next change.
@@ -727,10 +732,13 @@ export class LibrarySession {
 		// A Trakt login renewed or signed in elsewhere since is newer than ours: ours may be dead already.
 		if (!(await this.adoptInto([this.trakt, webPrefs, this.easynews, this.accounts], remote, still))) return this.schedulePush();
 		await this.sponsor?.load();
-		for (const provider of Object.keys(this.credentials) as ProviderId[]) await this.accounts?.remove(provider, this.credentials[provider]?.id ?? '');
+		for (const provider of Object.keys(this.credentials) as ProviderId[]) {
+			if (this.parking) return this.schedulePush();
+			await this.accounts?.remove(provider, this.credentials[provider]?.id ?? '');
+		}
 		const settings = await loadSettings();
 		// Signed out, in elsewhere or renewed meanwhile: this save would carry the wrong logins. No wait from here to the request.
-		if (!still() || JSON.stringify(identities) !== JSON.stringify(identitiesFor(this.credentials, this.sponsor?.apiKey))) return this.schedulePush();
+		if (!still() || this.parking || JSON.stringify(identities) !== JSON.stringify(identitiesFor(this.credentials, this.sponsor?.apiKey))) return this.schedulePush();
 		const removedLogins = [...this.removedLogins];
 		const unlinked = ([['en', this.easynews], ['trakt', this.trakt], ['dmm', this.sponsor]] as const).filter(([, account]) => account?.removed);
 		const removed = [...removedLogins, ...unlinked.map(([login]) => login)];
