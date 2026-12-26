@@ -59,7 +59,7 @@ export const saveInto = (folder: Directory, name: string, write: (file: File) =>
 		const [base, extension] = split(safeName(name));
 		for (let copy = 2; ; copy++) {
 			try {
-				return await file.copy(folder);
+				return await file.copy(folder, { overwrite: false });
 			} catch (error) {
 				if (copy > 999 || !/already exists/i.test(error instanceof Error ? error.message : String(error))) throw error;
 				file.rename(`${base} (${copy})${extension}`);
