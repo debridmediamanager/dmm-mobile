@@ -758,6 +758,135 @@ describe('a merge DMM did not take', () => {
 	});
 });
 
+describe('the credential kept on the device', () => {
+	/** Holds one write of a login back until told to let it land. */
+	const slowly = (kept: CredentialStorage, part: string) => {
+		const set = kept.set;
+		let release = () => undefined as void;
+		kept.set = async (provider, token) => {
+			if (token.includes(part)) await new Promise<void>((resolve) => (release = resolve));
+			await set(provider, token);
+		};
+		return () => release();
+	};
+	const cat = JSON.stringify([{ id: 'cat', label: 'cat', keys: { 'tb:apiKey': '"cat-1"' }, savedAt: 1 }]);
+
+	it('is none after signing out, even of a switch another failed sign-in had called off', async () => {
+		const kept = storage();
+		const session = new LibrarySession(kept, api(), dmm({ 'rd:ann': { 'rd:accessToken': '"ann-1"', 'dmm:accounts:tb': cat } }).sync);
+		await session.connect('rd', 'ann-1');
+		await settle();
+		const release = slowly(kept, 'cat-1');
+		const outcome = expect(session.switchAccount('tb', 'cat')).rejects.toThrow('cancelled');
+		await soon();
+		await expect(session.connect('tb', 'bad')).rejects.toThrow('bad token');
+		await session.disconnect('rd');
+		release();
+		await outcome;
+		await settle();
+		expect(await kept.get('tb')).toBeNull();
+	});
+
+	const switching = async (kept: CredentialStorage) => {
+		const session = new LibrarySession(kept, api(), dmm().sync);
+		await session.connect('ad', 'ann-9');
+		await session.connect('tb', 'ann-1');
+		await settle();
+		// The write that parks Ann fails, late.
+		let fail = () => undefined as void;
+		vi.mocked(setItemAsync).mockImplementation(async (key, value) => {
+			if (key === 'dmm.library.accounts' && value.includes('"ann":{')) await new Promise<void>((_, reject) => (fail = () => reject(new Error('store full'))));
+			else await new Promise((resolve) => setTimeout(resolve, 5));
+			store.set(key, value);
+		});
+		const outcome = expect(session.addAccount('tb', 'bob-1')).rejects.toThrow();
+		await soon();
+		return { session, outcome, fail: () => fail() };
+	};
+	afterEach(() => void vi.mocked(setItemAsync).mockImplementation(async (key, value) => void store.set(key, value)));
+
+	it('stays gone when the account was disconnected while a switch from it failed', async () => {
+		const kept = storage();
+		const { session, outcome, fail } = await switching(kept);
+		// Whatever is cleaned up after it takes its time, and Ann is disconnected meanwhile.
+		fail();
+		await vi.advanceTimersByTimeAsync(0);
+		const gone = session.disconnect('tb');
+		await settle();
+		await Promise.all([gone, outcome]);
+		expect(session.snapshot().connected.tb).toBe(false);
+		expect(await kept.get('tb')).toBeNull();
+	});
+
+	it('parks the account once when a second switch overtakes the one parking it', async () => {
+		const kept = storage();
+		const release = slowly(kept, 'bob-1');
+		const session = new LibrarySession(kept, api(), dmm().sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const first = expect(session.addAccount('tb', 'bob-1')).rejects.toThrow('cancelled');
+		await soon();
+		const second = session.addAccount('tb', 'cat-1');
+		await soon();
+		release();
+		await Promise.all([first, second]);
+		expect(session.snapshot().labels.tb).toBe('cat@example.com');
+		expect(session.savedAccounts('tb').map(({ id }) => id)).toEqual(['ann']);
+		expect(await kept.get('tb')).toContain('cat-1');
+	});
+
+	it('is still the old account when a switch failed as the DMM server changed', async () => {
+		const kept = storage();
+		const { session, outcome, fail } = await switching(kept);
+		setDmmOrigin('http://192.168.1.5:3000');
+		fail();
+		await settle();
+		await outcome;
+		expect(session.snapshot().labels.tb).toBe('ann@example.com');
+		expect(await kept.get('tb')).toContain('ann-1');
+		expect(session.savedAccounts('tb')).toEqual([]);
+	});
+
+	it('is the renewed one when a failed sign-in came in between', async () => {
+		const kept = storage();
+		await kept.set('dl', JSON.stringify({ token: 'ann-old', refresh: 'once', id: 'ann', expiresAt: 1 }));
+		const provider = api();
+		const session = new LibrarySession(kept, provider, dmm().sync);
+		await session.loadCredentials();
+		vi.mocked(provider.renewCredential).mockImplementation(async (_provider, credential) => ({ ...credential, token: 'ann-new', refresh: 'twice', expiresAt: Date.now() + 24 * 3600_000 }));
+		const release = holdNext(provider.renewCredential);
+		const token = session.providerToken('dl');
+		await soon();
+		await expect(session.connect('dl', 'bad')).rejects.toThrow('bad token');
+		release();
+		// Debrid-Link's refresh token worked once: the old one is dead by now.
+		expect(await token).toBe('ann-new');
+		expect(await kept.get('dl')).toContain('twice');
+		expect(provider.renewCredential).toHaveBeenCalledTimes(1);
+	});
+
+	it('parks the renewed login when a switch overtakes the renewal', async () => {
+		const provider = api();
+		const session = new LibrarySession(storage(), provider, dmm().sync);
+		await session.connect('dl', { token: 'ann-old', refresh: 'once', expiresAt: Date.now() + 24 * 3600_000 });
+		await settle();
+		const checking = holdNext(provider.validateCredential);
+		const switched = session.addAccount('dl', { token: 'bob-1', refresh: 'bob', expiresAt: Date.now() + 48 * 3600_000 });
+		await soon();
+		vi.mocked(provider.renewCredential).mockImplementation(async (_provider, credential) => ({ ...credential, token: 'ann-new', refresh: 'twice', expiresAt: Date.now() + 24 * 3600_000 }));
+		const release = holdNext(provider.renewCredential);
+		await vi.advanceTimersByTimeAsync(24 * 3600_000);
+		void session.providerToken('dl');
+		await soon();
+		checking();
+		await soon();
+		release();
+		await switched;
+		expect(session.snapshot().labels.dl).toBe('bob@example.com');
+		expect(session.savedAccounts('dl')[0].keys['dl:refreshToken']).toBe('"twice"');
+	});
+});
+
 describe('a switch and the library', () => {
 	it('puts the old account back when it could not be kept', async () => {
 		const kept = storage();

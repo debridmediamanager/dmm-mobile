@@ -270,6 +270,15 @@ export class LibrarySession {
 		return next;
 	}
 
+	/** Every write but a sign-in's own goes through here: what is kept is the login held once its turn has come, so the last write is always right. */
+	private keepLogin(provider: ProviderId): Promise<void> {
+		return this.enqueueStorage(provider, () => this.writeLogin(provider));
+	}
+	private writeLogin(provider: ProviderId): Promise<void> {
+		const credential = this.credentials[provider];
+		return credential ? this.storage.set(provider, serializeCredential(credential)) : this.storage.remove(provider);
+	}
+
 	async loadCredentials(): Promise<void> {
 		// Chosen by now, and the one these logins were saved to.
 		this.server = DMM_ORIGIN;
@@ -314,14 +323,13 @@ export class LibrarySession {
 		const pending = this.renewals.get(provider);
 		if (pending) return pending;
 		const generation = this.generations[provider];
-		const operation = this.connectionOperations[provider];
 		const renewal = (async () => {
 			const renewed = await this.api.renewCredential(provider, credential);
-			if (!this.isCurrentConnection(provider, generation, operation)) return;
-			await this.enqueueStorage(provider, () => this.storage.set(provider, serializeCredential(renewed)));
-			if (!this.isCurrentConnection(provider, generation, operation)) return;
+			// Another sign-in under way is no reason to drop it: it may fail, and a refresh token that works once is used up.
+			if (generation !== this.generations[provider]) return;
 			this.credentials[provider] = renewed;
 			this.tokens[provider] = renewed.token;
+			await this.keepLogin(provider);
 		})().finally(() => this.renewals.delete(provider));
 		this.renewals.set(provider, renewal);
 		return renewal;
@@ -361,23 +369,33 @@ export class LibrarySession {
 		void this.restoreAfterLogin(provider);
 	}
 
-	/** `still`: calls it off for more than a disconnect or a newer sign-in to this provider. */
-	private async saveLogin(provider: ProviderId, input: string | StoredCredential, still: Scope = () => true): Promise<void> {
+	/**
+	 * `still`: calls it off for more than a disconnect or a newer sign-in to this provider. `park` puts the login it
+	 * replaces away first, or this one is not taken.
+	 */
+	private async saveLogin(provider: ProviderId, input: string | StoredCredential, still: Scope = () => true, park?: (check: () => void) => Promise<void>): Promise<void> {
 		const credential = typeof input === 'string' ? { token: input.trim() } : { ...input, token: input.token.trim() };
 		const generation = this.generations[provider];
 		const operation = ++this.connectionOperations[provider];
+		const check = () => {
+			if (!still() || !this.isCurrentConnection(provider, generation, operation)) throw new Error('Connection was cancelled.');
+		};
 		const account = await this.api.validateCredential(provider, credential.token);
-		if (!still() || !this.isCurrentConnection(provider, generation, operation)) throw new Error('Connection was cancelled.');
+		check();
 		if (account.label) credential.label = account.label;
 		if (account.id) credential.id = account.id;
-		await this.enqueueStorage(provider, () => this.storage.set(provider, serializeCredential(credential)));
-		if (!this.isCurrentConnection(provider, generation, operation)) throw new Error('Connection was cancelled.');
-		if (!still()) {
-			const before = this.credentials[provider];
-			await this.enqueueStorage(provider, () => (before ? this.storage.set(provider, serializeCredential(before)) : this.storage.remove(provider)));
-			throw new Error('Connection was cancelled.');
-		}
-		this.activate(provider, credential);
+		await park?.(check);
+		await this.enqueueStorage(provider, async () => {
+			check();
+			try {
+				await this.storage.set(provider, serializeCredential(credential));
+				check();
+			} catch (error) {
+				await this.writeLogin(provider).catch(() => undefined);
+				throw error;
+			}
+			this.activate(provider, credential);
+		});
 	}
 
 	private activate(provider: ProviderId, credential: StoredCredential): void {
@@ -413,7 +431,7 @@ export class LibrarySession {
 		if (!Object.values(this.tokens).some(Boolean)) void this.forgetAll();
 		this.notify();
 		try {
-			await this.enqueueStorage(provider, () => this.storage.remove(provider));
+			await this.keepLogin(provider);
 		} catch (error) {
 			this.failures.set(provider, { provider, message: `Secure credential removal failed: ${messageOf(error)}` });
 			this.notify();
@@ -653,23 +671,19 @@ export class LibrarySession {
 		}
 		const login = typeof input === 'string' ? input : await this.renewed(provider, input);
 		stillWanted();
-		const previous = this.credentials[provider];
-		await this.saveLogin(provider, login, still);
-		// Only now: a switch that failed or was called off leaves nobody parked.
-		if (current && previous) {
-			const switched = this.connectionOperations[provider];
-			try {
-				await this.accounts?.park(provider, { ...current, keys: stateFromApp({ [provider]: previous }, {}), savedAt: Date.now() });
-			} catch (error) {
-				// Kept nowhere, the old account would be lost: it stays the one signed in.
-				if (still() && switched === this.connectionOperations[provider]) {
-					this.activate(provider, previous);
-					await this.accounts?.remove(provider, current.id).catch(() => undefined);
-					await this.enqueueStorage(provider, () => this.storage.set(provider, serializeCredential(previous)));
-					void this.refreshProvider(provider);
-				}
-				throw error;
-			}
+		let parking: number | undefined;
+		try {
+			await this.saveLogin(provider, login, still, async (check) => {
+				if (!current) return;
+				await this.renewIfDue(provider)?.catch(() => undefined);
+				check();
+				parking = this.connectionOperations[provider];
+				await this.accounts!.park(provider, { ...current, keys: stateFromApp({ [provider]: this.credentials[provider] }, {}), savedAt: Date.now() });
+			});
+		} catch (error) {
+			// A switch that failed or was called off leaves nobody parked, unless a newer one is parking the same account.
+			if (current && parking !== undefined && (parking === this.connectionOperations[provider] || !this.tokens[provider])) await this.accounts?.remove(provider, current.id).catch(() => undefined);
+			throw error;
 		}
 		const id = this.credentials[provider]?.id;
 		// Only its place in the list: what could not be written now is with the next change.

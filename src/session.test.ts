@@ -180,7 +180,7 @@ describe('secure session lifecycle', () => {
 		const validate = vi.fn(async () => ({}));
 		const session = new LibrarySession(saved, { ...api(vi.fn()), validateCredential: validate });
 		const oldConnect = session.connect('rd', 'old-token');
-		await Promise.resolve();
+		await vi.waitFor(() => expect(writes).toEqual(['set:old-token']));
 		const disconnect = session.disconnect('rd');
 		const newConnect = session.connect('rd', 'new-token');
 		oldSet.resolve();
@@ -188,7 +188,7 @@ describe('secure session lifecycle', () => {
 		await disconnect;
 		await newConnect;
 		expect(await saved.get('rd')).toBe('new-token');
-		expect(writes).toEqual(['set:old-token', 'remove', 'set:new-token']);
+		expect(writes).toEqual(['set:old-token', 'remove', 'remove', 'set:new-token']);
 	});
 
 	it('surfaces secure-store removal failures after clearing the in-memory session', async () => {
