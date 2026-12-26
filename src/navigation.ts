@@ -1,7 +1,11 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { CastService } from './cast';
 import type { ShelfSource } from './explore';
 import type { LibraryItem } from './model';
+import type { PairKind } from './pairing';
 import type { PickedFile } from './providerApi';
+import type { ConnectApp } from './setup';
+import type { StatusService } from './status';
 import type { Tracker } from './watched';
 
 export type RootStackParamList = {
@@ -24,6 +28,20 @@ export type RootStackParamList = {
 	Anime: undefined;
 	/** DMM web's Settings for search, results and casting, and the DMM API key. */
 	Prefs: undefined;
+	/** What DMM web has around the library: DMM Cast, other apps, linking a TV or Kodi, setup help, status. */
+	Tools: undefined;
+	/** DMM Cast for one account: its Stremio addon. */
+	Cast: { service: CastService };
+	/** The links cast to it. */
+	CastLinks: { service: CastService };
+	/** Addresses and keys for Radarr, Prowlarr, Jellyfin and the like; `app` opens at one. */
+	ConnectApps: { app?: ConnectApp } | undefined;
+	/** Approves the code a TV or Kodi shows. */
+	LinkDevice: { kind: PairKind };
+	CleanNzb: undefined;
+	ChooseSetup: undefined;
+	ComposeSetup: undefined;
+	ServiceStatus: { service: StatusService };
 	/** Your shows' episodes: the last 7 days and the next 30. */
 	Calendar: undefined;
 	/** The built-in player: a resolved link to one file of `item`, whose files are listed. `at` (ms) starts there without asking (another version of what played); `sleep` is a running sleep timer's time. */

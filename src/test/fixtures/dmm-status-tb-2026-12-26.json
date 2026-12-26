@@ -1,0 +1,98 @@
+{
+  "tbApi": {
+    "totalCount": 14082,
+    "successCount": 13516,
+    "failureCount": 79,
+    "successRate": 0.9941890400882677,
+    "isDown": false,
+    "byOperation": {
+      "GET /user/me": {
+        "operation": "GET /user/me",
+        "totalCount": 309,
+        "successCount": 308,
+        "failureCount": 0,
+        "successRate": 1
+      },
+      "GET /torrents/mylist": {
+        "operation": "GET /torrents/mylist",
+        "totalCount": 2960,
+        "successCount": 2599,
+        "failureCount": 0,
+        "successRate": 1
+      },
+      "GET /torrents/checkcached": {
+        "operation": "GET /torrents/checkcached",
+        "totalCount": 4692,
+        "successCount": 4658,
+        "failureCount": 0,
+        "successRate": 1
+      },
+      "GET /torrents/requestdl": {
+        "operation": "GET /torrents/requestdl",
+        "totalCount": 2227,
+        "successCount": 2227,
+        "failureCount": 0,
+        "successRate": 1
+      },
+      "GET /torrents/torrentinfo": {
+        "operation": "GET /torrents/torrentinfo",
+        "totalCount": 0,
+        "successCount": 0,
+        "failureCount": 0,
+        "successRate": 0
+      },
+      "POST /torrents/torrentinfo": {
+        "operation": "POST /torrents/torrentinfo",
+        "totalCount": 0,
+        "successCount": 0,
+        "failureCount": 0,
+        "successRate": 0
+      },
+      "POST /torrents/createtorrent": {
+        "operation": "POST /torrents/createtorrent",
+        "totalCount": 2071,
+        "successCount": 1981,
+        "failureCount": 0,
+        "successRate": 1
+      },
+      "POST /torrents/controltorrent": {
+        "operation": "POST /torrents/controltorrent",
+        "totalCount": 1648,
+        "successCount": 1569,
+        "failureCount": 79,
+        "successRate": 0.9520631067961165
+      },
+      "GET /webdl/mylist": {
+        "operation": "GET /webdl/mylist",
+        "totalCount": 175,
+        "successCount": 174,
+        "failureCount": 0,
+        "successRate": 1
+      },
+      "GET /webdl/requestdl": {
+        "operation": "GET /webdl/requestdl",
+        "totalCount": 0,
+        "successCount": 0,
+        "failureCount": 0,
+        "successRate": 0
+      },
+      "POST /webdl/createwebdownload": {
+        "operation": "POST /webdl/createwebdownload",
+        "totalCount": 0,
+        "successCount": 0,
+        "failureCount": 0,
+        "successRate": 0
+      },
+      "POST /webdl/controlwebdownload": {
+        "operation": "POST /webdl/controlwebdownload",
+        "totalCount": 0,
+        "successCount": 0,
+        "failureCount": 0,
+        "successRate": 0
+      }
+    },
+    "lastHour": "2026-12-26T08:00:00.000Z"
+  },
+  "windowHours": 2,
+  "lastChecked": 1798272000000
+}

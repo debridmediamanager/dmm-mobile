@@ -9,7 +9,7 @@ const MODULES = [
 	'utils/quickSearch', 'utils/bestMatch', 'utils/results', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/releaseTokens', 'utils/resolutionTokens',
 	'utils/tvEpisodes', 'utils/seasonFilter', 'utils/yearFilter', 'utils/mergeSearchResults', 'utils/tbHeldElsewhere', 'utils/seasonPacks', 'utils/trackLanguageOptions',
 	'utils/hashlistGrouping', 'utils/contentRequest', 'utils/wantedProgress', 'utils/nzbSanitize',
-	'utils/nzbName', 'utils/setupQuestionnaire', 'utils/rexCompose', 'utils/rexComposeLink', 'utils/sponsorProviders', 'utils/stremioLinks',
+	'utils/nzbName', 'utils/setupQuestionnaire', 'utils/rexCompose', 'utils/rexComposeLink', 'utils/sponsorProviders', 'utils/stremioLinks', 'services/sabnzbdProxy', 'services/rateLimit/configs',
 ];
 /** Tests worth carrying: those that need only the modules here and their fixtures. */
 const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/rexComposeLink'];
