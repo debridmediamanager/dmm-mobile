@@ -3,8 +3,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android', isTV: false } }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined }));
 import type { LibraryFile, LibraryItem } from './model';
 import type { ReleaseTarget } from './releaseSearch';
-import animeByImdb from './test/fixtures/dmm-anime-by-imdb-frieren-2026-12-26.json';
-import { fileToPlay, isAnimeShow, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter } from './releaseView';
+import { fileToPlay, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter } from './releaseView';
 import type { SearchResult } from './web/services/mediasearch';
 import { createTvEpisodeReader } from './web/utils/tvEpisodes';
 
@@ -21,6 +20,12 @@ describe('release page', () => {
 		expect(playsOn(both, { ...none, tb: true, rd: true })).toBe('rd');
 		expect(playsOn(both, { ...none, tb: true })).toBe('tb');
 		expect(playsOn(both, { ...none, pm: true })).toBeNull();
+	});
+
+	it('does not play an archive that has no video in it, cached or not', () => {
+		const packed = row({ rdAvailable: true, tbAvailable: true, archiveOnly: { rd: true } });
+		expect(playsOn(packed, { ...none, rd: true })).toBeNull();
+		expect(playsOn(packed, { ...none, rd: true, tb: true })).toBe('tb');
 	});
 
 	it('lists cached releases first, and the preferred ones first among them', () => {
@@ -44,12 +49,6 @@ describe('release page', () => {
 		expect(fileToPlay(item, files, season, null)).toBeNull();
 		expect(fileToPlay(item, files, season, 3)).toBeUndefined();
 		expect(fileToPlay(item, files, season, null, 'other/Show.S02E01.mkv')?.id).toBe('1');
-	});
-
-	it('knows an anime show from DMM\'s answer', () => {
-		expect(isAnimeShow(animeByImdb, 'tt22248376')).toBe(true);
-		expect(isAnimeShow(animeByImdb, 'tt0903747')).toBe(false);
-		expect(isAnimeShow(null, 'tt22248376')).toBe(false);
 	});
 
 	it('says how many videos only once a provider has listed them', () => {

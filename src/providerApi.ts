@@ -1,5 +1,5 @@
 import { pmHashes } from './pmHashes';
-import { findProgram } from './web/utils/programFiles';
+import { findProgram, type ListedFile } from './web/utils/programFiles';
 import type {
 	LibraryFile,
 	LibraryItem,
@@ -1256,6 +1256,8 @@ export interface CacheProbe {
 	cached: string[];
 	/** Malware named as the release, going by the files TorBox lists. */
 	fakes: string[];
+	/** The name of a program beside the video, by hash; TorBox alone lists files. */
+	programs?: Record<string, string>;
 }
 
 /** Which of these hashes a provider holds, nothing added; DMM web's batch sizes. */
@@ -1269,8 +1271,10 @@ export async function cachedHashes(provider: ProbeProvider, token: string, hashe
 			const data = assertTorBox(body).data;
 			for (const [hash, row] of Object.entries(data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, { files?: unknown }>) : {})) {
 				const files = asArray<{ name?: unknown; size?: unknown }>(row?.files).map((file) => ({ path: String(file.name ?? ''), bytes: Number(file.size) || 0 }));
-				if (findProgram(files)?.fake) found.fakes.push(hash.toLowerCase());
+				const program = findProgram(files);
+				if (program?.fake) found.fakes.push(hash.toLowerCase());
 				else if (files.length) found.cached.push(hash.toLowerCase());
+				if (program && !program.fake) (found.programs ??= {})[hash.toLowerCase()] = program.name;
 			}
 		} else if (provider === 'pm') {
 			const body = assertPremiumize((await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/cache/check`, token, { 'items[]': batch }, signal)).body);
@@ -1285,6 +1289,20 @@ export async function cachedHashes(provider: ProbeProvider, token: string, hashe
 		}
 	}
 	return found;
+}
+
+/** The files inside a release on Premiumize or Offcloud, nothing added; empty for one they do not hold. */
+export async function listedFiles(provider: 'pm' | 'oc', token: string, hash: string, signal?: AbortSignal): Promise<ListedFile[]> {
+	// Offcloud answers "not cached" to a bare hash, whatever it holds.
+	const magnet = `magnet:?xt=urn:btih:${hash.toLowerCase()}`;
+	if (provider === 'pm') {
+		const body = assertPremiumize((await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/transfer/directdl`, token, { src: magnet }, signal)).body);
+		// A source it could not resolve comes back as a "success" with its own address for a link.
+		return asArray<{ path?: unknown; size?: unknown; link?: unknown }>(body.content).filter(({ link }) => /^https:/.test(String(link))).map((file) => ({ path: String(file.path ?? ''), bytes: Number(file.size) || 0 }));
+	}
+	const { body } = await jsonRequest<unknown>('oc', `${OC_BASE}/cache/info`, token, { urls: [magnet], includeFiles: true }, signal);
+	const [answer] = asArray<{ files?: unknown }>(body);
+	return asArray<{ folder?: unknown; filename?: unknown; size?: unknown }>(answer?.files).map((file) => ({ path: [file.folder ?? []].flat().concat(String(file.filename ?? '')).join('/'), bytes: Number(file.size) || 0 }));
 }
 
 export interface AddOptions {

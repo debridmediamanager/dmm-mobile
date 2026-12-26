@@ -48,6 +48,8 @@ export interface ReleaseDeps {
 	fetcher?: FetchJson;
 	sources?: () => ExternalSource[];
 	check?: typeof checkSearchBatch;
+	/** Which of these someone has moved to Real-Debrid already, by the hash they have there. */
+	transferred?: (hashes: readonly string[]) => Promise<ReadonlyMap<string, string>>;
 	/** A season's addons are asked two episodes at a time, this far apart. */
 	pause?: number;
 }
@@ -87,7 +89,16 @@ export class ReleaseSearch {
 	}
 	/** A service was asked about one release and answered: the row says so, in its new place. */
 	mark(hash: string, provider: ProviderId, cached: boolean): void {
-		this.set({ rows: this.sort(this.state.rows.map((row) => (row.hash === hash ? { ...row, [`${provider}Available`]: cached } : row))) });
+		const checked = (row: SearchResult): SearchResult => ({
+			...row,
+			[`${provider}Available`]: cached,
+			cacheChecks: { ...row.cacheChecks, [provider]: { state: cached ? 'hit' : 'miss', at: Date.now() } },
+		});
+		this.set({ rows: this.sort(this.state.rows.map((row) => (row.hash === hash ? checked(row) : row))) });
+	}
+	/** Something learned of some rows that moves none of them. The others stay as they are, so their rows are not drawn again. */
+	note(about: ReadonlyMap<string, Partial<SearchResult>>): void {
+		if (about.size) this.set({ rows: this.state.rows.map((row) => (about.has(row.hash.toLowerCase()) ? { ...row, ...about.get(row.hash.toLowerCase()) } : row)) });
 	}
 	/** The page is gone: answers still under way change nothing. */
 	stop(): void {
@@ -165,6 +176,7 @@ export class ReleaseSearch {
 		if (!current()) return;
 
 		const checks: Promise<unknown>[] = [];
+		const listed: string[] = [];
 		const take = (answer: SearchResult[], source: string) => {
 			if (!current()) return;
 			const yearFirst = /^\d{4}\b/.test(this.target.title);
@@ -173,6 +185,7 @@ export class ReleaseSearch {
 			// Rows on screen keep their place while the search runs; the whole list is sorted once everything is in.
 			this.set({ rows: added.length ? [...rows, ...this.sort(added)] : rows, sources: markSourceResults(this.state.sources, source, added.length) });
 			if (!added.length) return;
+			listed.push(...added.map((row) => row.hash));
 			checks.push(
 				(this.deps.check ?? checkSearchBatch)(this.target.kind === 'anime' ? '' : this.target.imdbId, added.map((row) => row.hash), (change) => current() && this.update(change), {
 					rdKey: keys.rd ?? null, adKey: keys.ad ?? null, torboxKey: keys.tb ?? null, premiumizeKey: keys.pm ?? null, offcloudKey: keys.oc ?? null, debridLinkKey: keys.dl ?? null,
@@ -205,6 +218,10 @@ export class ReleaseSearch {
 			}
 		};
 		await Promise.all([fromDmm(), ...addons.map(fromAddon)]);
+		// Asked once for all of them, and only where a transfer could have been made or can be used.
+		if (keys.rd && (keys.tb || keys.ad) && listed.length && current() && this.deps.transferred) {
+			checks.push(this.deps.transferred(listed).then((found) => current() && this.note(new Map([...found].map(([hash, there]) => [hash, { tbTransferred: true, tbTransferredHash: there }]))), () => undefined));
+		}
 		await Promise.all(checks);
 		if (!current()) return;
 		this.set({ rows: this.sort([...this.state.rows]), settled: true });

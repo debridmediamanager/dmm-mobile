@@ -478,7 +478,18 @@ files say whether zurg took them, or which release it took instead, and Send to 
 itself to a zurg without a Usenet account. Send to TorBox is offered on TorBox Pro, the plan
 that takes Usenet, or when TorBox does not say which plan it is. A release can be added, added and played, cast to
 Stremio, shared or reported. "Quick actions" acts on the whole list: play or cast
-the best one, add the season as a pack or as single episodes, or check every row.
+the best one, add the best film to a service without playing it, open the title in
+Stremio, add the season as a pack or as single episodes, or check every row.
+"Release info" on a release lists its videos with their sizes, the name it was found
+under and DMM's media info, before anything is added. The release's sheet also says
+how old each service's cache answer is and which service holds only an archive; one a
+transfer already brought to Real-Debrid under another name can be added from there.
+More filters follow the others in the strip: how many videos a release holds, "Quality
+releases" for a film that is out digitally, and the title's words with its year or
+season. "Prefilter movies by year" and "Prefilter shows by season" in Settings fill the
+filter in; "Include tracker stats" shows who shares what no service has. A show's
+specials are a season of their own. A film or show links to its anime entries, and an
+anime entry to its show or film page and to AniDB with its rating (a QR code on a TV).
 "Add missing seasons" fills a show, one run at a time on a service. What an add to
 Real-Debrid, AllDebrid or Debrid-Link shows about its cache is told to DMM, as DMM web
 does, for Real-Debrid with the login it needs to look at the torrent
@@ -486,6 +497,14 @@ does, for Real-Debrid with the login it needs to look at the torrent
 nothing. DMM's search needs `POST /api/challenge` with
 a provider login on the server (DMM branch `feat/app-search-token`); a server
 without it gets a page that says so and opens DMM web.
+
+**Programs in a release.** A release with a program beside its video says "Contains a
+program" on its row. Premiumize's and Offcloud's cache checks name no files, so before an
+add to either the app lists the release's files (nothing is added by that, and after four
+seconds the add goes ahead without it): a program posing as the release is not added, and
+one beside a video is asked about. The library's Add does the same on every platform,
+except that it adds the latter and says so (`src/programGuard.ts`). An add of a whole
+hash list does not look, as on DMM web.
 
 **A title's page** also has its trailer (YouTube; a QR code on a TV), a film's coming
 digital release (`~` marks DMM's estimate), a show's next episode or the last one aired,

@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Platform, ScrollView, Text, View } from 'reac
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { addRuns, RD_SPACING_MS, RUN_BUSY } from '../addRuns';
 import { useApp } from '../AppContext';
+import { clearedToAdd } from '../programGuard';
 import { confirmNativeAction } from '../confirmAction';
 import { formatBytes } from '../core';
 import { describeRows, fetchListNames, fetchListPage, filterRows, groupRows, openHashlist, parseHashlistLink, probes, recordedAsCached, type HashlistFilter, type HashlistRow } from '../hashlists';
@@ -66,7 +67,7 @@ const NOBODY: ReadonlySet<string> = new Set();
 /** DMM web's /hashlist: a shared list's releases, filtered and added one by one or together. */
 export function HashlistScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'Hashlist'>) {
 	const theme = useAppTheme();
-	const { snapshot, addMany, cachedHashes, sponsor, titleIdentity, searchLogins } = useApp();
+	const { snapshot, addMany, cachedHashes, providerToken, sponsor, titleIdentity, searchLogins } = useApp();
 	searchToken.identities = searchLogins.identities;
 	const { fragment, page } = route.params;
 	const key = page ?? fragment ?? '';
@@ -77,6 +78,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 	const [all, setAll] = useState<string[]>([]);
 	const [cachedBy, setCachedBy] = useState<Partial<Record<ProviderId, ReadonlySet<string>>>>({});
 	const [fakes, setFakes] = useState<ReadonlySet<string>>(NOBODY);
+	const [programs, setPrograms] = useState<Readonly<Record<string, string>>>({});
 	const [refused, setRefused] = useState<Partial<Record<ProviderId, string>>>({});
 	const [named, setNamed] = useState<Record<string, Identification>>({});
 	const [query, setQuery] = useState('');
@@ -117,6 +119,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		setRows([]);
 		setCachedBy({});
 		setFakes(NOBODY);
+		setPrograms({});
 		setRefused({});
 		setNamed({});
 		setSelected(NOBODY);
@@ -142,12 +145,13 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 			asked.current.add(once);
 			const check = probes(provider)
 				? cachedHashes(provider, hashes)
-				: (async () => ({ cached: await recordedAsCached(provider as 'rd' | 'ad' | 'dl', hashes, (await sponsor?.token()) ?? null), fakes: [] }))();
+				: (async () => ({ cached: await recordedAsCached(provider as 'rd' | 'ad' | 'dl', hashes, (await sponsor?.token()) ?? null), fakes: [], programs: undefined }))();
 			check.then(
 				(found) => {
 					if (!mounted.current || latestKey.current !== key) return;
 					setCachedBy((current) => ({ ...current, [provider]: new Set(found.cached) }));
 					if (found.fakes.length) setFakes((current) => new Set([...current, ...found.fakes]));
+					if (found.programs) setPrograms((current) => ({ ...current, ...found.programs }));
 				},
 				(caught: unknown) => {
 					asked.current.delete(once);
@@ -206,6 +210,8 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		const label = PROVIDER_META[provider].label;
 		say(`Adding to ${label}…`);
 		try {
+			// One look per press; for a whole list it would cost a request a row (DMM web's reading too).
+			if (!bulk && !(await clearedToAdd(provider, await providerToken(provider), targets[0].hash))) return;
 			const work = () => addMany(
 				provider,
 				targets.map((row) => entry(provider, row, bulk)),
@@ -318,7 +324,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 							<Pressable
 								accessibilityRole="button"
 								accessibilityState={{ selected: isPicked }}
-								accessibilityLabel={`${row.title}, ${formatBytes(row.bytes)}`}
+								accessibilityLabel={`${row.title}, ${formatBytes(row.bytes)}${programs[row.hash] ? `, contains a program: ${programs[row.hash]}` : ''}`}
 								onPress={() => openRow(row)}
 								onLongPress={() => toggle(row.hash)}
 								style={({ pressed, focused }) => [styles.row, { minHeight: 56, gap: 10, paddingHorizontal: PADDING, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: isPicked || pressed || focused ? theme.surface : 'transparent' }]}
@@ -330,6 +336,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 									<View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, marginTop: 2 }}>
 										<Text style={{ color: theme.muted, fontSize: 12 }}>{formatBytes(row.bytes)}</Text>
 										{cachedOn.map((provider) => <Badge key={provider} provider={provider} />)}
+										{programs[row.hash] ? <Text numberOfLines={1} style={{ color: theme.danger, fontSize: 12 }}>Contains a program: {programs[row.hash]}</Text> : null}
 										{has.length ? <Text style={{ color: theme.accent, fontSize: 12 }}>{has.map((provider) => PROVIDER_META[provider].label).join(', ')} ✓</Text> : null}
 									</View>
 								</View>

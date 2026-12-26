@@ -1,4 +1,5 @@
 import tbUsenetCreated from './test/fixtures/tb-usenet-create-2026-11-03.json';
+import programListings from './test/fixtures/dmm-program-listings-torbox-2026-12-25.json';
 import tbUsenetRestricted from './test/fixtures/tb-usenet-create-plan-restricted-2026-11-03.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -676,6 +677,11 @@ describe('what a provider holds', () => {
 		const mock = serve((url) => ({ success: true, data: url.includes(hash(0)) ? { [hash(1).toUpperCase()]: { files: [{ name: 'Film/Film.mkv', size: 9 }] }, [hash(2)]: { files: [{ name: 'The.Film.2025.1080p.WEB.h264-GRP.exe', size: 9 }] }, [hash(3)]: { files: [] } } : null }));
 		expect(await cachedHashes('tb', 't', Array.from({ length: 101 }, (_, n) => hash(n)))).toEqual({ cached: [hash(1)], fakes: [hash(2)] });
 		expect(mock).toHaveBeenCalledTimes(2);
+	});
+	it('names a program beside the video on TorBox, and still calls it cached', async () => {
+		const [id, files] = Object.entries(programListings.real).find(([, all]) => all.some(({ path }) => path.endsWith('.vbs')))!;
+		serve(() => ({ success: true, data: { [id]: { files: files.map(({ path, bytes }) => ({ name: path, size: bytes })) } } }));
+		expect(await cachedHashes('tb', 't', [id])).toEqual({ cached: [id], fakes: [], programs: { [id]: 'Importante Leeme!.vbs' } });
 	});
 	it('reads Premiumize by position and refuses a list of another length', async () => {
 		serve(() => ({ status: 'success', response: [false, true] }));

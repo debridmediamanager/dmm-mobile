@@ -3,6 +3,7 @@ import { useApp } from '../AppContext';
 import { reportCached, reportUncached } from '../availabilityReports';
 import { cachedAdd } from '../cachedAdd';
 import { PROVIDER_META, type ProviderId } from '../model';
+import { programIn } from '../programGuard';
 import type { AddOutcome } from '../seasonAdder';
 
 /** `cachedAdd` with the login and the library of this app. `keep: false` takes the release out either way (DMM web's Check).
@@ -17,6 +18,8 @@ export function useCachedAdd(imdbId: string) {
 		if (before) return before.status === 'finished' ? 'added' : 'uncached';
 		const token = await providerToken(provider);
 		if (!token) throw new Error(`This needs a ${PROVIDER_META[provider].label} login of your own.`);
+		// A program posing as the release is passed over like one that is not there. Beside a video, only a single add asks (`clearedToAdd`).
+		if ((await programIn(provider, token, hash))?.fake) return 'uncached';
 		let kept = false;
 		try {
 			return await cachedAdd({ provider, hash }, token, {
