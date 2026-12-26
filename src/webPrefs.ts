@@ -1,49 +1,7 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { readValue, type BrowserState } from './sync';
-
-/**
- * The rest of DMM web's Settings (`settings:*`), with its defaults. The player and the Add provider belong to
- * the device and live in settings.ts; these follow the person: whatever was saved last, here or on DMM web, wins.
- */
-export const PREFS = {
-	defaultTorrentsFilter: '',
-	bestMatch: '',
-	onlyTrustedTorrents: 'false',
-	hideAnime: 'false',
-	hideRdBlockedTorrents: 'false',
-	tbCacheOnly: 'false',
-	defaultResultsTab: 'torrents',
-	movieYearFilter: 'off',
-	showSeasonFilter: 'false',
-	showAudioFlags: 'true',
-	showSubtitleFlags: 'false',
-	remuxMovieSubtitles: 'false',
-	movieMaxSize: '0',
-	episodeMaxSize: '0',
-	otherStreamsLimit: '5',
-	hideCastOption: 'false',
-	// Per DMM Cast service; '' = never set, which keeps what that profile already has.
-	'hide4k:rd': '',
-	'hide4k:ad': '',
-	'hide4k:tb': '',
-	'hide4k:pm': '',
-	'hide4k:oc': '',
-	'hide4k:dl': '',
-	'hide4k:en': '',
-	availabilityCheckLimit: '0',
-	includeTrackerStats: 'false',
-	enableTorrentio: 'true',
-	enableTorrentioTor: 'false',
-	enablePeerflix: 'true',
-	enablePeerflixTor: 'false',
-	enableMediaFusion: 'false',
-	enableMediaFusionTor: 'false',
-	showMassReportButtons: 'false',
-	showCalendarAddButtonsGoogle: 'false',
-	showCalendarAddButtonsApple: 'false',
-	downloadMagnets: 'false',
-} as const;
+import { PREFS } from './webPrefNames';
 
 export type PrefName = keyof typeof PREFS;
 type Values = Partial<Record<PrefName, string>>;
