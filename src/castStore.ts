@@ -72,13 +72,15 @@ export interface CastApp {
 	login(provider: Exclude<CastService, 'en'>): Promise<CastLogin>;
 	easynewsLogin(): Promise<{ username: string; password: string } | null>;
 	loginScope(...logins: (ProviderId | 'dmm')[]): () => boolean;
+	/** The Easynews login as it is now, which no scope covers. */
+	easynews?: { readonly username: string | null } | null;
 }
 /** The login a service casts with; null when there is none. A sponsor token for the same calls is read after it. */
 export async function castLogin(service: CastService, app: CastApp): Promise<CastLogin | null> {
 	const still = app.loginScope('dmm', ...(service === 'en' ? [] : [service]));
 	if (service !== 'en') return { ...(await app.login(service)), still };
 	const account = await app.easynewsLogin();
-	return account && { ...easynewsLogin(account.username, account.password), still };
+	return account && { ...easynewsLogin(account.username, account.password), still: () => still() && (!app.easynews || app.easynews.username === account.username) };
 }
 
 /** Sends changed casting settings to every addon set up here; one whose account is no longer signed in is left as it is. */

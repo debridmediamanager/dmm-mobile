@@ -158,6 +158,18 @@ describe('casting', () => {
 });
 
 describe('a login left while it casts', () => {
+	it('is told by the login read for the cast, Easynews too', async () => {
+		let same = true;
+		const easynews = { username: 'me' as string | null };
+		// The scope is there before the login: one left while it is read counts.
+		const app = { login: async () => ((same = false), login), easynewsLogin: async () => ({ username: 'me', password: 'p' }), easynews, loginScope: () => { const then = same; return () => then && same; } };
+		expect((await castLogin('rd', app))!.still!()).toBe(false);
+		same = true;
+		const { still } = (await castLogin('en', app))!;
+		expect(still!()).toBe(true);
+		easynews.username = null;
+		expect(still!()).toBe(false);
+	});
 	it('is not sent once AllDebrid has the release', async () => {
 		let same = true;
 		const { calls, fetcher } = server([{}]);
