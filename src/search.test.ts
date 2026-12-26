@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import anime from './test/fixtures/anime-search-baka-to-test-2026-11-09.json';
 import trakt from './test/fixtures/trakt-search-test-2026-11-09.json';
-import { animePagePath, animeSlug, dmmPageUrl, imdbIdIn, searchAnime, searchTitles } from './search';
+import { animePagePath, animeSlug, dmmPageUrl, imdbIdIn, searchAnime, searchTarget, searchTitles } from './search';
 
 const answer = (status: number, body: unknown) => async () => ({ status, json: async () => body });
 
@@ -91,4 +91,16 @@ it('asks DMM about an AniDB page by its AniDB id, not as the Kitsu entry of that
 	expect(animeSlug('20339')).toBe('anidb-20339');
 	expect(animeSlug('mal-1278')).toBe('mal-1278');
 	expect(animeSlug('anidb-20339')).toBe('anidb-20339');
+});
+
+describe('searchTarget', () => {
+	const row = { key: 'k', title: 'T', badge: 'TV', anime: false, path: '/search?query=T' };
+
+	// On a TV every anime result was a QR code although its releases open in the app.
+	it('opens anime in the app on every device, a title without an id on DMM', () => {
+		expect(searchTarget({ ...row, anime: true, path: '/anime/17617' })).toEqual({ screen: 'anime', slug: 'anidb-17617' });
+		expect(searchTarget({ ...row, anime: true, path: '/anime/mal-1278' })).toEqual({ screen: 'anime', slug: 'mal-1278' });
+		expect(searchTarget({ ...row, imdbId: 'tt0111161' })).toEqual({ screen: 'title', imdbId: 'tt0111161' });
+		expect(searchTarget(row)).toEqual({ screen: 'web', path: '/search?query=T' });
+	});
 });

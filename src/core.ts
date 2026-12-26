@@ -1,4 +1,4 @@
-import type { LibraryItem, MediaType, ProviderId, SortMode } from './model';
+import type { LibraryItem, LibraryStatus, MediaType, ProviderId, SortMode } from './model';
 
 /** DMM web's library status filters (`?status=`), plus 'all'. */
 export type LibraryView = 'all' | 'inprogress' | 'slow' | 'failed' | 'uncached' | 'rdblocked' | 'samehash' | 'sametitle' | 'uniquetitle' | 'selected';
@@ -197,6 +197,9 @@ export function filterAndSortLibrary(
 	return filterLibrary(sortLibrary(items, query.sort), query, grouping, now);
 }
 
+/** Sorted by status, what needs a look comes first. */
+const STATUS_ORDER: readonly LibraryStatus[] = ['error', 'waiting', 'downloading', 'finished'];
+
 /**
  * Sorts once per sort change; filtering keeps the order, so a keystroke only filters.
  * Keys are read once per row: comparing parsed dates or localeCompare inside the comparator
@@ -209,6 +212,8 @@ export function sortLibrary(items: readonly LibraryItem[], sort: SortMode): Libr
 				return { item, a: item.title.toLowerCase(), b: 0 };
 			case 'size':
 				return { item, a: -item.size, b: item.title.toLowerCase() };
+			case 'status':
+				return { item, a: STATUS_ORDER.indexOf(item.status), b: item.title.toLowerCase() };
 			case 'progress':
 				return { item, a: item.progress, b: item.title.toLowerCase() };
 			case 'oldest':

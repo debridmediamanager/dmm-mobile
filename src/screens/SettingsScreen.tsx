@@ -7,6 +7,7 @@ import type { RootStackParamList } from '../navigation';
 import { discovery } from './discovery';
 import { alertsAllowed, alertsOn, alertsSupported, setAlerts } from '../alerts';
 import { PROVIDERS, PROVIDER_META, type ProviderId } from '../model';
+import { addChoiceFor, type AddChoice } from '../multiAdd';
 import { playersForPlatform } from '../player';
 import { loadSettings, onSettingsChange, saveSetting, type AppSettings, type SettingName } from '../settings';
 import { useAppTheme } from '../theme';
@@ -18,6 +19,7 @@ import { pollSimklLink, startSimklLink, type TrackerLink } from '../simkl';
 import { pollTraktLink, startTraktLink } from '../trakt';
 import type { TrackerSync } from '../trackerSync';
 
+const addLabel = (choice: AddChoice): string => (choice === 'all' ? 'All of them' : PROVIDER_META[choice].label);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What the row needs of Trakt's and Simkl's logins. */
@@ -188,11 +190,11 @@ export function SettingsScreen() {
 	const connected = PROVIDERS.filter((id) => snapshot.connected[id]);
 	const demoOnly = !trackersAvailable && Boolean(trakt || simkl) && connected.length > 0;
 	// A saved provider that is not connected here (it may be on DMM web) leaves adds on the first connected one.
-	const addProvider = settings.addProvider && connected.includes(settings.addProvider as ProviderId) ? (settings.addProvider as ProviderId) : null;
+	const addProvider = settings.addProvider && (settings.addProvider === 'all' || connected.includes(settings.addProvider as ProviderId)) ? addChoiceFor(settings.addProvider, connected) : null;
 
 	const options: Record<SettingName, SheetAction[]> = {
 		player: players.map((option) => ({ label: option.label, checked: option.id === player.id, onPress: () => save('player', option.id) })),
-		addProvider: connected.map((id) => ({ label: PROVIDER_META[id].label, checked: id === addProvider, onPress: () => save('addProvider', id) })),
+		addProvider: [...connected, ...(connected.length > 1 ? (['all'] as const) : [])].map((id) => ({ label: addLabel(id), checked: id === addProvider, onPress: () => save('addProvider', id) })),
 	};
 
 	const row = (title: string, detail: string, control: React.ReactNode) => (
@@ -214,9 +216,9 @@ export function SettingsScreen() {
 			<ScrollView ref={scroller} contentContainerStyle={[styles.content, wide && styles.contentWide]}>
 				<Text style={[styles.heading, { color: theme.text }]}>Settings</Text>
 				{row('Open videos with', `Built-in plays videos in the app. A player app chosen here is used on DMM web too.${Platform.isTV ? '' : ' Subtitle and other files open in the browser.'}`, <DropdownChip label={player.label} active={player.id !== players[0].id} onPress={() => setPicking('player')} />)}
-				{row('Add to', 'The provider the Add screen and magnet links from other apps start on.', <DropdownChip label={addProvider ? PROVIDER_META[addProvider].label : 'First connected'} active={Boolean(addProvider)} onPress={() => setPicking('addProvider')} />)}
+				{row('Add to', 'The provider the Add screen and magnet links from other apps start on.', <DropdownChip label={addProvider ? addLabel(addProvider) : 'First connected'} active={Boolean(addProvider)} onPress={() => setPicking('addProvider')} />)}
 				{discovery ? row('Search and results', 'Filters, best match, outside sources, casting limits and the DMM API key, shared with DMM web.', <FilterButton label="Open" accessibilityLabel="Open search and results settings" active={false} onPress={() => navigation.navigate('Prefs')} />) : null}
-				{discovery ? row('Tools', 'DMM Cast, other apps, linking a TV or Kodi, setup help and status.', <FilterButton label="Open" accessibilityLabel="Open tools" active={false} onPress={() => navigation.navigate('Tools')} />) : null}
+				{discovery ? row('Tools', 'DMM Cast, other apps, linking a TV or Kodi, setup help, status, speed tests and Reddit.', <FilterButton label="Open" accessibilityLabel="Open tools" active={false} onPress={() => navigation.navigate('Tools')} />) : null}
 				{demoOnly ? row(
 					'Trakt and Simkl',
 					'Add a provider in Accounts to link a tracker here. A linked tracker syncs watch history and adds Lists to Home. Demo playback stays on this device.',

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, FlatList, Linking, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { File } from 'expo-file-system';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -7,13 +7,15 @@ import { useApp } from '../AppContext';
 import { confirmNativeAction } from '../confirmAction';
 import { errorText } from '../dmmCall';
 import type { RootStackParamList } from '../navigation';
+import { documentStore } from '../playback';
+import { dmmPageUrl } from '../search';
 import { useAppTheme } from '../theme';
 import { seasonRange } from '../titles';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, IconButton, Pressable, Screen, SearchField, styles, TextField, type SheetAction } from '../ui';
-import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, onWantedChange, seasonsLabel, shownItems, SORTS, STATUSES, toggled, traktListUrl, wantedApi, wantedChanged, wantLabel, type FollowedList, type WantedApi, type WantedItem, type WantedQuery } from '../wanted';
+import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, needsSimklOnDmm, onWantedChange, seasonsLabel, shownItems, simklListUrl, SORTS, STATUSES, toggled, traktListUrl, unreadWarning, wantedApi, wantedChanged, wantLabel, type FollowedList, type WantedApi, type WantedItem, type WantedQuery } from '../wanted';
 import { shortDate, timeAgo } from '../web/utils/timeAgo';
 import { episodeCode, episodeRanges, KIND_WORDS, progressLabel, REASON_WORDS } from '../web/utils/wantedProgress';
-import { WANTED_GUIDE_URL, wantedUnread } from '../web/utils/wantedUnread';
+import { WANTED_GUIDE_URL, wantedUnread, type WantedUnread } from '../web/utils/wantedUnread';
 import { deflatedZipMember } from '../web/utils/zipEntry';
 import { ActionRow, edges, PADDING, SmallButton, Tag } from './dmmParts';
 import { useRead } from './ExploreScreen';
@@ -361,5 +363,66 @@ export function WantedButton({ imdbId, kind, title, season, seasons = [] }: { im
 			{numbered.length > 1 ? <SmallButton label={chosen.length && !wanted ? `Wanted: ${seasonRange(chosen)}` : 'Seasons'} accessibilityLabel="Choose wanted seasons" active={chosen.length > 0 && !wanted} disabled={busy || !title || !ready} onPress={() => setPicking(true)} /> : null}
 			{picking ? <ActionSheet title="Wanted seasons" actions={numbered.map((number) => ({ label: `Season ${number}`, checked: chosen.includes(number), onPress: () => void press(number) }))} onClose={() => setPicking(false)} /> : null}
 		</>
+	);
+}
+
+/** DMM web's "Follow with Want" on a Simkl list: its titles, new ones too, become wanted. Without an active key it opens Wanted. */
+export function FollowSimklList({ owner, id }: { owner: number; id: number }) {
+	const navigation = useNavigation<Navigation>();
+	const { browserState } = useApp();
+	const { api, active, available } = useWanted();
+	const [busy, setBusy] = useState(false);
+	if (!available) return null;
+	const onDmm = async () => Linking.openURL(await dmmPageUrl('/simkl/mylists', await browserState()));
+	const follow = async () => {
+		setBusy(true);
+		try {
+			Alert.alert('Followed', followSummary(await api.follow(simklListUrl(owner, id))));
+		} catch (caught) {
+			if (!needsSimklOnDmm(caught)) return Alert.alert('Could not follow', errorText(caught));
+			Alert.alert('Follow it on DMM web', "DMM reads a Simkl list with a Simkl sign-in made on its site. Sign in to Simkl at debridmediamanager.com/simkl/mylists and follow the list there.", Platform.isTV ? undefined : [
+				{ text: 'Not now', style: 'cancel' },
+				{ text: 'Open on DMM', onPress: () => void onDmm().catch((error) => Alert.alert('Could not open DMM', errorText(error))) },
+			]);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return <SmallButton icon="bookmark-plus-outline" label={busy ? 'Reading…' : 'Follow with Want'} onPress={() => (!active ? navigation.navigate('Wanted') : busy ? undefined : void follow())} />;
+}
+
+const bannerStore = documentStore('wanted-banner-v1.json');
+/** Home stays open for days: its warning is asked for again when it comes back into view, at most this often. */
+const ASK_EVERY_MS = 3600 * 1000;
+
+/** On Home, for a sponsor whose wanted list no zurg has read for a day. Dismissed for a week. */
+export function WantedUnreadBanner() {
+	const theme = useAppTheme();
+	const navigation = useNavigation<Navigation>();
+	const { api, active } = useWanted();
+	const [unread, setUnread] = useState<WantedUnread | null>(null);
+	const [qr, setQr] = useState(false);
+	const asked = useRef(0);
+	useFocusEffect(useCallback(() => {
+		if (!active || Date.now() - asked.current < ASK_EVERY_MS) return;
+		asked.current = Date.now();
+		void unreadWarning(api, bannerStore).then(setUnread);
+	}, [active, api]));
+	if (!active || !unread) return null;
+	const dismiss = () => {
+		setUnread(null);
+		void bannerStore.write(String(Date.now())).catch(() => undefined);
+	};
+	return (
+		<View accessibilityRole="alert" style={{ marginHorizontal: PADDING, marginVertical: 6, borderWidth: 1, borderColor: theme.danger, borderRadius: 10, padding: 10, gap: 6 }}>
+			<Text style={{ color: theme.text, fontSize: 13.5, fontWeight: '700' }}>Nothing on your wanted list is being fetched</Text>
+			<Text style={{ color: theme.muted, fontSize: 12.5 }}>{unread.never ? 'No zurg has read your wanted list yet. Titles you want are only fetched by a zurg with your DMM API key.' : `Your zurg last read your wanted list ${timeAgo(unread.lastPolledAt)}. Check that it is running and still has your DMM API key.`}</Text>
+			<View style={[styles.row, { flexWrap: 'wrap' }]}>
+				<SmallButton label="Guide" accessibilityLabel="How to set up zurg for this list" onPress={() => (Platform.isTV ? setQr(true) : void Linking.openURL(WANTED_GUIDE_URL))} />
+				<SmallButton label="Wanted" accessibilityLabel="Open your wanted list" onPress={() => navigation.navigate('Wanted')} />
+				<SmallButton label="Dismiss" accessibilityLabel="Dismiss wanted list warning" color={theme.muted} onPress={dismiss} />
+			</View>
+			{qr ? <QrSheet title="Set up zurg for your wanted list" url={WANTED_GUIDE_URL} detail="Scan to open the guide on your phone." onClose={() => setQr(false)} /> : null}
+		</View>
 	);
 }

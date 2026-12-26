@@ -16,17 +16,17 @@ import { Poster } from './TitlesView';
 const PADDING = 12;
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 
-/** What an episode row does: play the library's copy, find it on DMM (aired, not held), or wait. */
+/** What an episode row does: play the library's copy, find its releases (aired, not held), or wait. */
 type RowState = { held: EpisodeCopy } | { aired: true } | { upcoming: true };
 
 /**
  * Your shows' episodes by day: what airs today and in the next 30 days, or what aired in the last 7. An episode the
- * library holds plays; one that aired and is not held opens its season on DMM (a QR code on a TV); one still to come
- * opens the show, as an aired one does where the app does not link to DMM (Apple's platforms, dmmPages.ts).
+ * library holds plays; one that aired and is not held opens its releases; one still to come opens the show, as an
+ * aired one does on Apple's platforms, where the app finds none (dmmPages.ts).
  */
 export function CalendarScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'Calendar'>) {
 	const theme = useAppTheme();
-	const { titles, browserState } = useApp();
+	const { titles } = useApp();
 	const library = useLibraryTitles();
 	const { episodes, refresh } = useCalendar();
 	const { watchVersion } = useWatch();
@@ -35,7 +35,6 @@ export function CalendarScreen({ navigation }: NativeStackScreenProps<RootStackP
 	const [view, setView] = useState<'upcoming' | 'aired'>('upcoming');
 	const [refreshing, setRefreshing] = useState(false);
 	const [opening, setOpening] = useState('');
-	const [qr, setQr] = useState<{ title: string; url: string } | null>(null);
 	const now = Date.now();
 	const today = dayStart(now);
 
@@ -76,16 +75,13 @@ export function CalendarScreen({ navigation }: NativeStackScreenProps<RootStackP
 	};
 	const press = (ep: CalendarEpisode, state: RowState, key: string) => {
 		if (opening) return;
-		let action: Promise<unknown>;
-		if ('held' in state) {
-			action = openCopy(state.held.item, (files) => files.find((file) => file.id === state.held.file.id));
-		} else if ('aired' in state && discovery) {
-			action = discovery.openSeason(ep, browserState, setQr);
-		} else {
-			return navigation.navigate('Title', { imdbId: ep.imdbId, kind: 'tv', title: ep.show });
+		if (!('held' in state)) {
+			if ('aired' in state && discovery) navigation.navigate('Releases', discovery.episodeReleases(ep));
+			else navigation.navigate('Title', { imdbId: ep.imdbId, kind: 'tv', title: ep.show });
+			return;
 		}
 		setOpening(key);
-		void action
+		void openCopy(state.held.item, (files) => files.find((file) => file.id === state.held.file.id))
 			.catch((caught) => Alert.alert('Could not open it', caught instanceof Error ? caught.message : String(caught)))
 			.finally(() => setOpening(''));
 	};
@@ -120,7 +116,7 @@ export function CalendarScreen({ navigation }: NativeStackScreenProps<RootStackP
 					const code = episodeCode(ep.season, ep.episode);
 					const time = timeLabel(ep);
 					const what = 'held' in state ? (seen ? 'Watched' : 'In your library') : 'aired' in state ? (discovery?.missingEpisode ?? 'Not in your library') : '';
-					const icon = 'held' in state ? 'play-circle' : 'aired' in state && discovery ? (discovery.link === 'qr' ? 'qrcode' : 'open-in-new') : 'chevron-right';
+					const icon = 'held' in state ? 'play-circle' : 'aired' in state && discovery ? 'magnify' : 'chevron-right';
 					return (
 						<Pressable
 							accessibilityRole="button"
@@ -143,7 +139,6 @@ export function CalendarScreen({ navigation }: NativeStackScreenProps<RootStackP
 					);
 				}}
 			/>
-			{qr && discovery ? <discovery.QrSheet {...qr} onClose={() => setQr(null)} /> : null}
 		</Screen>
 	);
 }

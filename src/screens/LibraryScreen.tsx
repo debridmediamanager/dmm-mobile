@@ -19,7 +19,6 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useFocusEffect, type RouteProp } from '@react-navigation/native';
 import { useApp } from '../AppContext';
 import {
-	addProviderFor,
 	deleteNote,
 	duplicatesToDelete,
 	EMPTY_QUERY,
@@ -39,6 +38,7 @@ import {
 	type LibraryView,
 } from '../core';
 import type { LibraryItem, MediaType, ProviderId, SortMode } from '../model';
+import { addChoiceFor, addTargets, addToServices, type AddChoice } from '../multiAdd';
 import { PROVIDERS, PROVIDER_META } from '../model';
 import { discovery } from './discovery';
 import type { BulkResult } from '../session';
@@ -74,7 +74,7 @@ const medias: Array<{ value: MediaType | 'all'; label: string }> = [
 	{ value: 'tv', label: 'TV' },
 	{ value: 'other', label: 'Other' },
 ];
-const sortModes: SortMode[] = ['newest', 'oldest', 'title', 'size', 'progress'];
+const sortModes: SortMode[] = ['newest', 'oldest', 'title', 'size', 'progress', 'status'];
 
 const TYPE_NAMES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', other: 'Other' };
 const typeFailed = (error: unknown) => Alert.alert('Could not save the type', error instanceof Error ? error.message : String(error));
@@ -394,32 +394,34 @@ async function readableCopy(file: PickedFile): Promise<PickedFile> {
 	return { uri: copy.uri, name: file.name };
 }
 
-/** The provider the last add went to, DMM web's `settings:addMagnetProvider`. */
-function useAddProvider(connectedProviders: ProviderId[]): [ProviderId | null, (provider: ProviderId) => void] {
+/** Where the last add went, DMM web's `settings:addMagnetProvider`. */
+function useAddProvider(connectedProviders: ProviderId[]): [AddChoice | null, (choice: AddChoice) => void] {
 	// Derived on every render: a magnet or .torrent that cold-starts the app opens this before the logins load.
 	const [wanted, setWanted] = useState<string | undefined>();
 	useEffect(() => {
 		void loadSettings().then(({ addProvider }) => setWanted((current) => current ?? addProvider));
 	}, []);
-	const choose = (next: ProviderId) => {
+	const choose = (next: AddChoice) => {
 		setWanted(next);
 		void saveSetting('addProvider', next).catch(() => undefined);
 	};
-	return [addProviderFor(wanted, connectedProviders), choose];
+	return [addChoiceFor(wanted, connectedProviders), choose];
 }
 
 function AddModal({ initialText, initialFile, connectedProviders, onClose }: { initialText: string; initialFile?: PickedFile; connectedProviders: ProviderId[]; onClose: () => void }) {
 	const theme = useAppTheme();
 	const sheetStyles = useSheetStyles();
 	const { addMany, addFile } = useApp();
-	const [provider, setProvider] = useAddProvider(connectedProviders);
+	const [choice, setChoice] = useAddProvider(connectedProviders);
+	const targets = addTargets(choice, connectedProviders);
+	const added = useRef(new Set<string>());
 	const [text, setText] = useState(initialText);
 	const [error, setError] = useState('');
 	const [busy, setBusy] = useState('');
 
 	const submit = async () => {
 		setError('');
-		if (!provider) {
+		if (!targets.length) {
 			setError('Connect a provider in Accounts first.');
 			return;
 		}
@@ -428,13 +430,13 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 			setError(invalid.length ? `Not a magnet, info hash or link: ${invalid.slice(0, 3).join(', ')}` : 'Paste a magnet, an info hash or a web link.');
 			return;
 		}
-		if (provider !== 'tb' && entries.some((entry) => entry.kind === 'url')) {
+		if (!targets.includes('tb') && entries.some((entry) => entry.kind === 'url')) {
 			setError('Only TorBox downloads web links. Choose TorBox or remove the links.');
 			return;
 		}
-		setBusy(`Adding 0/${entries.length}…`);
+		setBusy('Adding…');
 		try {
-			const result = await addMany(provider, entries, {}, (finished, total) => setBusy(`Adding ${finished}/${total}…`));
+			const result = await addToServices(targets, entries, (provider, todo, onProgress) => addMany(provider, todo, {}, onProgress), added.current, (finished, total) => setBusy(`Adding ${finished}/${total}…`));
 			if (result.failed.length === 0 && invalid.length === 0) onClose();
 			else setError(`${summarize('Added', result)}${invalid.length ? `\nSkipped ${invalid.length} unreadable: ${invalid.slice(0, 3).join(', ')}` : ''}`);
 		} finally {
@@ -444,24 +446,26 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 
 	const pickTorrent = async () => {
 		setError('');
-		if (!provider) return;
+		if (!targets.length) return;
 		const picked = await (await pickerModule()).getDocumentAsync({ type: ['application/x-bittorrent', 'application/octet-stream', '*/*'], multiple: true, copyToCacheDirectory: true });
 		if (!picked.canceled) await upload(picked.assets);
 	};
 
 	const upload = async (files: readonly PickedFile[]) => {
 		setError('');
-		if (!provider) {
+		if (!targets.length) {
 			setError('Connect a provider in Accounts first.');
 			return;
 		}
 		const failures: string[] = [];
-		for (const [index, asset] of files.entries()) {
-			setBusy(`Uploading ${index + 1}/${files.length}…`);
+		const jobs = files.flatMap((asset) => targets.map((provider) => ({ asset, provider, key: `${provider}|${asset.uri}` }))).filter(({ key }) => !added.current.has(key));
+		for (const [index, { asset, provider, key }] of jobs.entries()) {
+			setBusy(`Uploading ${index + 1}/${jobs.length}…`);
 			try {
 				await addFile(provider, await readableCopy(asset));
+				added.current.add(key);
 			} catch (caught) {
-				failures.push(`${asset.name}: ${caught instanceof Error ? caught.message : 'upload failed'}`);
+				failures.push(`${targets.length > 1 ? `${PROVIDER_META[provider].label}, ` : ''}${asset.name}: ${caught instanceof Error ? caught.message : 'upload failed'}`);
 			}
 		}
 		setBusy('');
@@ -475,7 +479,7 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 			<KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={sheetStyles.backdrop}>
 				<ScrollView keyboardShouldPersistTaps="handled" style={[sheetStyles.sheet, { backgroundColor: theme.surface, maxHeight: '90%', width: '100%' }]} contentContainerStyle={{ gap: 12 }}>
 					<View style={styles.rowBetween}><Text style={[styles.modalTitle, { color: theme.text }]}>Add to library</Text><Pressable accessibilityRole="button" accessibilityLabel="Close add" onPress={onClose} hitSlop={10}><Icon name="close" size={24} color={theme.muted} /></Pressable></View>
-					<View style={styles.modalButtonRow}>{connectedProviders.map((id) => <FilterButton key={id} label={PROVIDER_META[id].label} active={provider === id} onPress={() => setProvider(id)} />)}</View>
+					<View style={styles.modalButtonRow}>{connectedProviders.map((id) => <FilterButton key={id} label={PROVIDER_META[id].label} active={choice === id} onPress={() => setChoice(id)} />)}{connectedProviders.length > 1 ? <FilterButton label="All of them" active={choice === 'all'} onPress={() => setChoice('all')} /> : null}</View>
 					{initialFile ? (
 						<View style={[styles.row, styles.input, { backgroundColor: theme.input, borderColor: theme.border }]}>
 							<Icon name="file-download-outline" size={22} color={theme.accent} />
@@ -483,13 +487,13 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 						</View>
 					) : <>
 					<TextField accessibilityLabel="Magnets, hashes or links" value={text} onChangeText={setText} placeholder={'Magnets or info hashes, one per line\n(TorBox also takes web links)'} placeholderTextColor={theme.muted} autoCapitalize="none" autoCorrect={false} multiline style={[styles.input, { backgroundColor: theme.input, borderColor: theme.border, color: theme.text, minHeight: 110, textAlignVertical: 'top' }]} />
-					{provider === 'dl' ? <Text style={[styles.subheading, { color: theme.muted }]}>Debrid-Link adds a bare hash only when it is cached; paste a magnet to download it.</Text> : null}
+					{targets.includes('dl') ? <Text style={[styles.subheading, { color: theme.muted }]}>Debrid-Link adds a bare hash only when it is cached; paste a magnet to download it.</Text> : null}
 					</>}
 					{error ? <Text style={[styles.inlineError, { color: theme.danger }]}>{error}</Text> : null}
-					{initialFile ? <Pressable accessibilityRole="button" accessibilityLabel="Add torrent file" onPress={() => void upload([initialFile])} disabled={Boolean(busy) || !provider} style={[styles.primaryButton, { backgroundColor: theme.accent, opacity: busy || !provider ? 0.55 : 1 }]}><Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>{busy || 'Add torrent file'}</Text></Pressable> : (
+					{initialFile ? <Pressable accessibilityRole="button" accessibilityLabel="Add torrent file" onPress={() => void upload([initialFile])} disabled={Boolean(busy) || !targets.length} style={[styles.primaryButton, { backgroundColor: theme.accent, opacity: busy || !targets.length ? 0.55 : 1 }]}><Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>{busy || 'Add torrent file'}</Text></Pressable> : (
 					<Pressable accessibilityRole="button" accessibilityLabel="Submit magnets" onPress={() => void submit()} disabled={Boolean(busy) || !text.trim()} style={[styles.primaryButton, { backgroundColor: theme.accent, opacity: busy || !text.trim() ? 0.55 : 1 }]}>{busy ? <Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>{busy}</Text> : <Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>Add</Text>}</Pressable>
 					)}
-					{Platform.isTV ? null : <Pressable accessibilityRole="button" accessibilityLabel="Upload torrent files" onPress={() => void pickTorrent()} disabled={Boolean(busy) || !provider} style={[styles.outlineButton, { borderColor: theme.accent, alignItems: 'center', minHeight: 44, opacity: busy ? 0.55 : 1 }]}><Text style={[styles.outlineButtonText, { color: theme.accent }]}>Upload .torrent files</Text></Pressable>}
+					{Platform.isTV ? null : <Pressable accessibilityRole="button" accessibilityLabel="Upload torrent files" onPress={() => void pickTorrent()} disabled={Boolean(busy) || !targets.length} style={[styles.outlineButton, { borderColor: theme.accent, alignItems: 'center', minHeight: 44, opacity: busy ? 0.55 : 1 }]}><Text style={[styles.outlineButtonText, { color: theme.accent }]}>Upload .torrent files</Text></Pressable>}
 				</ScrollView>
 			</KeyboardAvoidingView>
 			</TvScale>

@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
+vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
 
-import { fetchDetails, fetchRecentAnime, fetchShelves, GENRES, parseBrowseKey, TOPICS } from './explore';
+import { comingUp, episodeReleases, fetchDetails, fetchRecentAnime, fetchShelves, GENRES, parseBrowseKey, TOPICS, trailerUrl } from './explore';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./test/fixtures/${name}-2026-12-26.json`, import.meta.url), 'utf8'));
 const serve = (body: unknown, status = 200) => {
@@ -68,6 +69,8 @@ describe('title details', () => {
 		expect(film.facts).toEqual(['14 min', 'TMDB 7.3']);
 		const show = await fetchDetails('tt14218830', 'tv', serve(fixture('dmm-show-details-abbott')).fetcher);
 		expect(show.people.filter((person) => person.name === 'Quinta Brunson')).toMatchObject([{ role: 'Creator · Janine Teagues' }]);
+		expect(film.aired).toBe('');
+		expect(show.aired).toBe('First aired Dec 7, 2021 · Last aired Dec 9, 2026');
 		expect(show.facts).toEqual(['6 seasons', '101 episodes', 'Returning Series', 'TMDB 7.6']);
 	});
 });
@@ -79,4 +82,38 @@ it('reads recent anime with the page id DMM gives each entry', async () => {
 it("holds DMM web's genres and topics", () => {
 	expect(GENRES).toHaveLength(27);
 	expect(new Set(TOPICS).size).toBe(TOPICS.length);
+});
+
+// The calendar sent an aired episode to DMM web in the browser, or a TV to a QR code.
+it("opens a calendar episode's releases on its season and episode", () => {
+	const ep = { imdbId: 'tt14218830', show: 'Abbott Elementary', season: 6, episode: 5, title: '', airsAt: 0 };
+	expect(episodeReleases(ep)).toEqual({ kind: 'tv', imdbId: 'tt14218830', title: 'Abbott Elementary', season: 6, episode: 5 });
+});
+
+describe('a trailer and what comes next', () => {
+	const recorded = (name: string) => JSON.parse(readFileSync(`src/test/fixtures/dmm-info-show-${name}-2026-11-12.json`, 'utf8'));
+	const at = Date.parse('2026-11-12T12:00:00Z');
+
+	it('links the YouTube trailer DMM names, and none for anything else', () => {
+		expect(trailerUrl(recorded('sightings'))).toBe('https://www.youtube.com/watch?v=hzcJoZ2hNEA');
+		expect(trailerUrl({ trailer: 'https://youtu.be/l4lP8roLz3I?t=3' })).toBe('https://www.youtube.com/watch?v=l4lP8roLz3I');
+		for (const trailer of ['', undefined, null, 'https://vimeo.com/1']) expect(trailerUrl({ trailer })).toBeNull();
+	});
+
+	it("names a show's next episode, then the last once that has aired", () => {
+		expect(comingUp(recorded('tulsa-king'), 'tv', at)?.label).toMatch(/^Next: S04E05 · \w+, Nov 13, /);
+		expect(comingUp(recorded('tulsa-king'), 'tv', at + 7 * 86_400_000)?.label).toBe('Airing (last S04E05)');
+		expect(comingUp({ status: 'Returning Series', last_episode_to_air: { first_aired: '2026-11-06', season_number: 4, episode_number: 4 } }, 'tv', at)).toEqual({ label: 'Airing (last S04E04)', detail: 'Last aired Fri, Nov 6' });
+		expect(comingUp(recorded('sightings'), 'tv', at)).toBeNull();
+	});
+
+	// Cases from dmm src/utils/movieReleaseDates.test.ts; DMM answers a film's year as text or a number.
+	it("gives a film's digital release only while it is to come", () => {
+		const film = { year: 2026, expectedDigitalReleaseDate: '2027-01-29', expectedDigitalReleaseSource: 'estimated', digitalReleaseAvailable: false };
+		expect(comingUp(film, 'movie', at)?.label).toBe('Digital ~Jan 29, 2027');
+		expect(comingUp({ ...film, expectedDigitalReleaseSource: 'tmdb' }, 'movie', at)?.label).toBe('Digital Jan 29, 2027');
+		expect(comingUp({ ...film, digitalReleaseAvailable: true }, 'movie', at)).toBeNull();
+		expect(comingUp({ ...film, year: 1972 }, 'movie', at)).toBeNull();
+		expect(comingUp({}, 'movie', at)).toBeNull();
+	});
 });

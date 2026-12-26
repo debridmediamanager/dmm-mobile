@@ -2,8 +2,8 @@ import type { BrowserState } from './sync';
 import { DMM_ORIGIN } from './tvLink';
 
 /**
- * The Search tab: DMM web's quick search (its header dropdown). Films and shows open in the app; anime entries
- * open DMM's own pages in the browser, signed in as the app is.
+ * The Search tab: DMM web's quick search (its header dropdown). Films, shows and anime open in the app; a title
+ * without an IMDb id opens DMM's search in the browser, signed in as the app is, or as a QR code on a TV.
  */
 export interface SearchRow {
 	key: string;
@@ -15,7 +15,7 @@ export interface SearchRow {
 	poster?: string;
 	/** The DMM page, e.g. /movie/tt0111161. */
 	path: string;
-	/** A film or show with an IMDb id opens its page in the app; an anime entry has only its DMM page. */
+	/** A film or show with an IMDb id opens its page in the app; an anime entry opens its releases. */
 	imdbId?: string;
 }
 
@@ -74,6 +74,15 @@ export function animePagePath(id: string): string | null {
 	if (anidb) return `/anime/${anidb}`;
 	const mal = /^anime:mal-(\d+)$/.exec(id)?.[1];
 	return mal ? `/anime/mal-${mal}` : null;
+}
+
+type Opens = { screen: 'title'; imdbId: string } | { screen: 'anime'; slug: string } | { screen: 'web'; path: string };
+
+/** What a result opens. A TV has no browser, so whatever has a page in the app opens there first. */
+export function searchTarget(row: SearchRow): Opens {
+	if (row.imdbId) return { screen: 'title', imdbId: row.imdbId };
+	if (row.anime) return { screen: 'anime', slug: animeSlug(row.path.replace('/anime/', '')) };
+	return { screen: 'web', path: row.path };
 }
 
 /** The id DMM files an anime page under: /anime/17617 is anidb-17617 (a bare number its info route reads as Kitsu's), /anime/mal-1278 is itself. */

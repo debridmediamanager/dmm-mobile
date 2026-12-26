@@ -34,6 +34,10 @@ Every credential is checked with a read-only account request before it is
 saved, and free or lapsed accounts are refused the way DMM web refuses them
 (TorBox free plan, non-premium Premiumize, Offcloud and Debrid-Link).
 
+**Plan and usage** under a connected provider reads its account when tapped: the plan,
+when premium ends, points, and Premiumize's fair use or put.io's storage. Home says once a
+day that Real-Debrid's premium ends within a week, as DMM web does.
+
 Credentials are kept only in the platform secure store. Disconnecting a
 provider deletes its secure-store item and invalidates outstanding requests
 before clearing that provider's library rows.
@@ -132,7 +136,8 @@ about 6 s, smooth scrolling, search under a second per keystroke).
   id, a provider prefix such as `rd:`, an info hash or a provider status.
 - **Filters**: provider, movies / TV / other, and the web's views (in
   progress, slow, failed, uncached, names Real-Debrid blocks, same hash, same
-  title, selected). Sort by newest, oldest, title, size or progress.
+  title, selected). Sort by newest, oldest, title, size, progress or status
+  (failed first, then waiting, downloading and finished).
 - **Rows** show the provider, size, type, date, progress and speed, and how many
   copies share the hash or title; a row's ⋯ menu opens just that group, and has
   the row's own actions.
@@ -143,10 +148,12 @@ about 6 s, smooth scrolling, search under a second per keystroke).
   every file selected in any of them; when it cannot have them at once, all stay.
 - **Add** magnets, info hashes (Debrid-Link only when cached), `.torrent` files
   and, on TorBox, web links. `magnet:` links and `.torrent` files opened from
-  other apps (Open with, a browser download) land in Add, on the provider used last.
+  other apps (Open with, a browser download) land in Add, on the provider used last. With several
+  providers connected, **All of them** adds to each; after a failure Add tries again only what failed.
 - **Backup and restore** use DMM web's `.dmm.json`, so either side restores the
   other's; TorBox and AllDebrid can restore only what is cached.
-- **Item detail**: files, open a file in another app, share its links, reinsert
+- **Item detail**: files, with each one's picture, sound and subtitles where DMM knows them
+  (tap for every track), open a file in another app, share its links, reinsert
   (Real-Debrid; active TorBox torrents; failed AllDebrid magnets), and choose
   Real-Debrid files, including on a finished torrent.
 
@@ -393,8 +400,8 @@ ones Trakt's own calendar lists (what you watched, your watchlist and collection
 
 - **In the library** (any copy whose file names hold that season and episode, a two-episode file too): it plays,
   with the watched tick as everywhere else.
-- **Aired, not in the library**: **Open on DMM** opens the season's DMM page in the browser signed in as the app (as
-  Search does); a TV shows a QR code of the plain page instead.
+- **Aired, not in the library**: on Android its releases open in the app, on that episode
+  ([below](#dmm-webs-features-on-android)); on Apple's platforms the show's page opens.
 - **Still to come**: its date and time; a tap opens the show.
 
 Where the dates come from, and how often (measured 2026-11-12):
@@ -445,12 +452,13 @@ posted its notification with the app in the background, and the alarms came back
 ## Search
 
 Android only: iPhone, iPad and Apple TV have no Search tab and no link to DMM's title pages at all (no
-**Open on DMM** on a title's page or in the Calendar, and no Movies and Shows pages on Home), after App Review's second 5.6 rejection (2026-12-07;
+**Open on DMM** on a title's page, no releases from the Calendar, and no Movies and Shows pages on Home), after App Review's second 5.6 rejection (2026-12-07;
 `src/dmmPages.ts`). There a title the library lacks only shows what it is.
 
 DMM web's quick search on its own tab: the six best movie and show matches,
-then up to three anime. A row opens that title's page on DMM in the phone's
-browser, already signed in with the app's logins: the app hands them to DMM
+then up to three anime. A film or show opens its page in the app and an anime
+its releases, on a TV too. A title without an IMDb id opens DMM's search in the phone's
+browser (a QR code on a TV), already signed in with the app's logins: the app hands them to DMM
 behind a one-time code that lives two minutes, carried in the link's `#`
 fragment, which never reaches a server. A browser that is already signed in to
 DMM keeps its own login. Pasting an IMDb id opens that title directly.
@@ -471,6 +479,10 @@ the best one, add the season as a pack or as single episodes, or check every row
 a provider login on the server (DMM branch `feat/app-search-token`); a server
 without it gets a page that says so and opens DMM web.
 
+**A title's page** also has its trailer (YouTube; a QR code on a TV), a film's coming
+digital release (`~` marks DMM's estimate), a show's next episode or the last one aired,
+and a show's first and last air dates. The dates are read again after six hours.
+
 **Browse** has Recently updated, genres and topics, people, anime, Transfers,
 Requests and Wanted, next to Movies and Shows.
 
@@ -486,9 +498,13 @@ with the screen off or another app open, with the system's media controls
 before that module uses the films' player, which stops in the background. Phones and tablets can save tracks, albums,
 link lists and STRM files to a folder.
 
+**Wanted.** Home warns a sponsor whose wanted list no zurg has read for a day, as DMM web
+does; dismissing it lasts a week.
+
 **Calendar and lists.** Calendar's "All shows" lists every show's episodes, with
 search, a Wanted filter for sponsors and an .ics export. Lists adds the Trakt
-collection and Simkl custom lists. A title page adds to or removes from Trakt's
+collection and Simkl custom lists. A Simkl list can be followed into Wanted; DMM reads it
+with the Simkl sign-in of its site, so a list not followed there yet is sent to DMM web. A title page adds to or removes from Trakt's
 and Simkl's lists.
 
 **Accounts.** put.io joins the six library providers on every platform. Each
@@ -499,8 +515,9 @@ everything but the library.
 **Tools.** Settings › Tools holds DMM Cast for seven services (Stremio addon,
 limits, cast links), addresses and keys for Radarr, Sonarr, Prowlarr, Jellyfin,
 Emby and AI apps, linking a TV or Kodi by code, an NZB cleaner that works on the
-device, setup help with a Docker Compose generator, and Real-Debrid and TorBox
-status. The NZB cleaner and the generator are not on a TV.
+device, setup help with a Docker Compose generator, Real-Debrid and TorBox
+status, the providers' speed tests and Reddit. The NZB cleaner, the generator and the
+speed tests are not on a TV.
 
 **Code shared with DMM web.** `tools/vendor-web.mjs` copies DMM web's own parsers,
 filters and rules into `src/web`, so both name, sort and filter alike. Never edit
@@ -521,8 +538,8 @@ Settings (video player, the provider adds start on) use DMM web's
 `settings:player` and `settings:addMagnetProvider`; the built-in player and
 "Browser or default app" stay on the device, as DMM web has neither.
 
-Not in the app, because they need DMM's servers: casting from DMM web, sending
-to Real-Debrid through DMM's uploader and the media info panel.
+Not in the app, because they need DMM's servers: casting from DMM web, and
+sending to Real-Debrid through DMM's uploader.
 
 ## Fixes over the air
 

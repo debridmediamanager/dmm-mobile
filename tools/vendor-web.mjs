@@ -10,7 +10,7 @@ const MODULES = [
 	'utils/tvEpisodes', 'utils/seasonFilter', 'utils/yearFilter', 'utils/mergeSearchResults', 'utils/tbHeldElsewhere', 'utils/seasonPacks', 'utils/trackLanguageOptions',
 	'utils/hashlistGrouping', 'utils/contentRequest', 'utils/wantedProgress', 'utils/nzbSanitize', 'services/putio', 'utils/putioRow',
 	'utils/searchAvailability', 'utils/subtitleLanguageCache', 'utils/trackerStats', 'utils/seasonPaging', 'utils/searchNotice', 'utils/rdFilenameFilter', 'utils/originalAudio', 'utils/availabilityTokens', 'utils/episodeUtils', 'utils/reporterId', 'utils/nzbName', 'hooks/useExternalSources',
-	'utils/transferPhase', 'utils/transfers', 'utils/wantedUnread', 'utils/timeAgo', 'utils/zipEntry',
+	'utils/transferPhase', 'utils/transfers', 'utils/wantedUnread', 'utils/timeAgo', 'utils/zipEntry', 'utils/movieReleaseDates', 'utils/infoMeta',
 	'utils/setupQuestionnaire', 'utils/rexCompose', 'utils/rexComposeLink', 'utils/sponsorProviders', 'utils/stremioLinks', 'services/sabnzbdProxy', 'services/rateLimit/configs',
 	'utils/hashlistSource', 'utils/mediaType', 'utils/score', 'utils/uniqueByHash',
 	'services/books/archive', 'services/books/locate', 'services/books/rar', 'services/books/bookSpan', 'services/books/audiobookMagnet', 'services/books/doi',
