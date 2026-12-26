@@ -1,9 +1,12 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useState } from 'react';
 import { Platform } from 'react-native';
 import { useApp } from '../AppContext';
 import { CAST_SERVICES } from '../cast';
 import type { RootStackParamList } from '../navigation';
-import { Heading, ToolPage, ToolRow } from './toolParts';
+import { REDDIT_URL, speedTests } from '../toolLinks';
+import { ActionSheet } from '../ui';
+import { Heading, ToolPage, ToolRow, useOpenLink } from './toolParts';
 
 /** What DMM web has around the library, in one list. */
 export function ToolsScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'Tools'>) {
@@ -23,6 +26,27 @@ export function ToolsScreen({ navigation }: NativeStackScreenProps<RootStackPara
 			<Heading>Is it down?</Heading>
 			<ToolRow icon="pulse" title="Real-Debrid status" onPress={() => navigation.navigate('ServiceStatus', { service: 'rd' })} />
 			<ToolRow icon="pulse" title="TorBox status" onPress={() => navigation.navigate('ServiceStatus', { service: 'tb' })} />
+			<SpeedTest />
+			<Heading>Community</Heading>
+			<Reddit />
 		</ToolPage>
 	);
+}
+
+function SpeedTest() {
+	const open = useOpenLink();
+	const [picking, setPicking] = useState(false);
+	const tests = speedTests(Platform.isTV);
+	if (!tests.length) return null;
+	return (
+		<>
+			<ToolRow icon="speedometer" title="Speed test" detail="Lag or buffering? Try smaller files, or check your connection" onPress={() => setPicking(true)} />
+			{picking ? <ActionSheet title="Check your connection speed" actions={tests.map(([label, url]) => ({ label, onPress: () => open(`${label} speed test`, url) }))} onClose={() => setPicking(false)} /> : null}
+		</>
+	);
+}
+
+function Reddit() {
+	const open = useOpenLink();
+	return <ToolRow icon="reddit" title="Reddit" detail="r/debridmediamanager" onPress={() => open('r/debridmediamanager', REDDIT_URL)} />;
 }
