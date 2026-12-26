@@ -218,8 +218,8 @@ export class ReleaseSearch {
 			}
 		};
 		await Promise.all([fromDmm(), ...addons.map(fromAddon)]);
-		// Asked once for all of them, and only where a transfer could have been made or can be used.
-		if (keys.rd && (keys.tb || keys.ad) && listed.length && current() && this.deps.transferred) {
+		// Asked once for all of them, where they can be used: the transfers are anyone's.
+		if (keys.rd && listed.length && current() && this.deps.transferred) {
 			checks.push(this.deps.transferred(listed).then((found) => current() && this.note(new Map([...found].map(([hash, there]) => [hash, { tbTransferred: true, tbTransferredHash: there }]))), () => undefined));
 		}
 		await Promise.all(checks);

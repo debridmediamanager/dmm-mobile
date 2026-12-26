@@ -254,17 +254,17 @@ it('calls the platform fetch on its own, which a browser refuses as anyone\'s me
 });
 
 describe('what is learned of a row', () => {
-	it('asks once for the copies transfers left on Real-Debrid, and only for an account that can use them', async () => {
+	it('asks once for the copies transfers left on Real-Debrid, also with Real-Debrid alone, and not without it', async () => {
 		const other = 'b'.repeat(40);
 		const routes: Parameters<typeof server>[0] = [['/api/torrents/movie', () => answer(200, { results: [row(HASH, 'Big Buck Bunny 1080p'), row(other, 'Big Buck Bunny 720p')] })]];
 		const asked: string[][] = [];
 		const transferred = async (hashes: readonly string[]) => (asked.push([...hashes]), new Map([[HASH, 'c'.repeat(40)]]));
-		const found = search(movie, server(routes).fetcher, { keys: async () => ({ rd: 'k', tb: 'k' }), transferred });
+		const found = search(movie, server(routes).fetcher, { keys: async () => ({ rd: 'k' }), transferred });
 		await found.start();
 		expect(asked).toEqual([[HASH, other]]);
 		expect(found.state.rows.find((r) => r.hash === HASH)).toMatchObject({ tbTransferred: true, tbTransferredHash: 'c'.repeat(40) });
 		expect(found.state.rows.find((r) => r.hash === other)?.tbTransferred).toBeUndefined();
-		await search(movie, server(routes).fetcher, { transferred }).start();
+		await search(movie, server(routes).fetcher, { keys: async () => ({ tb: 'k', ad: 'k' }), transferred }).start();
 		expect(asked).toHaveLength(1);
 		const failing = search(movie, server(routes).fetcher, { keys: async () => ({ rd: 'k', tb: 'k' }), transferred: async () => { throw new Error('down'); } });
 		await failing.start();
