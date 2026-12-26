@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Image, Linking, Platform, SectionList, Text, 
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
-import { animeSlug, dmmPageUrl, imdbIdIn, kindOfImdbId, searchAnime, searchTitles, type SearchRow } from '../search';
+import { dmmPageUrl, imdbIdIn, kindOfImdbId, searchAnime, searchTarget, searchTitles, type SearchRow } from '../search';
 import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
 import { DMM_ORIGIN } from '../tvLink';
@@ -21,7 +21,7 @@ interface Results {
 	error?: string;
 }
 
-/** DMM's quick search; a film or show opens its page here, an anime entry its DMM page. */
+/** DMM's quick search; a film or show opens its page here, an anime entry its releases. */
 export function SearchScreen() {
 	const theme = useAppTheme();
 	const { browserState } = useApp();
@@ -51,16 +51,17 @@ export function SearchScreen() {
 	}, [hideAnime, typed]);
 
 	const open = async (row: SearchRow) => {
-		if (row.imdbId) {
-			if (row.badge !== 'IMDb') return navigation.navigate('Title', { imdbId: row.imdbId, kind: row.badge === 'Show' ? 'tv' : 'movie', title: row.title, year: row.year });
+		const target = searchTarget(row);
+		if (target.screen === 'title') {
+			if (row.badge !== 'IMDb') return navigation.navigate('Title', { imdbId: target.imdbId, kind: row.badge === 'Show' ? 'tv' : 'movie', title: row.title, year: row.year });
 			setOpening(row.key);
-			const kind = await kindOfImdbId(row.imdbId).catch(() => 'movie' as const);
+			const kind = await kindOfImdbId(target.imdbId).catch(() => 'movie' as const);
 			setOpening(null);
-			return navigation.navigate('Title', { imdbId: row.imdbId, kind });
+			return navigation.navigate('Title', { imdbId: target.imdbId, kind });
 		}
+		if (target.screen === 'anime') return navigation.navigate('Releases', { kind: 'anime', slug: target.slug, title: row.title });
 		// A TV has no browser: the plain page as a QR code, never with a sign-in code.
 		if (Platform.isTV) return setQr({ title: row.title, url: `${DMM_ORIGIN}${row.path}` });
-		if (row.anime) return navigation.navigate('Releases', { kind: 'anime', slug: animeSlug(row.path.replace('/anime/', '')), title: row.title });
 		setOpening(row.key);
 		try {
 			await Linking.openURL(await dmmPageUrl(row.path, await browserState()));
