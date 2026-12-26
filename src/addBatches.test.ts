@@ -3,6 +3,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' }, Alert: { alert: vi
 vi.mock('expo-secure-store', () => ({}));
 import { cachedAdd } from './cachedAdd';
 import type { ProviderId } from './model';
+import { addRuns } from './addRuns';
 import { addMagnet, addTorrentFile, deleteLibraryItem } from './providerApi';
 import { LibrarySession } from './session';
 import type { CredentialStorage } from './storage';
@@ -158,5 +159,72 @@ describe('AllDebrid adds that take a miss out again', () => {
 		await expect(addMagnet('ad', 'a', hash('1'), undefined, { cachedOnly: true })).rejects.toThrow('whole library');
 		expect(accounts.a).toHaveLength(1);
 		expect(calls.map(({ path }) => path)).toEqual(['status', 'status']);
+	});
+});
+
+describe('adds of one service', () => {
+	const signedIn = async (accounts: Record<string, Magnet[]>) => {
+		const calls = allDebrid(accounts);
+		const session = new LibrarySession(memory([['ad', 'a']]), undefined, null);
+		await session.loadCredentials();
+		return { calls, session, uploads: () => calls.filter(({ path }) => path.startsWith('upload')).length };
+	};
+	const file = { uri: 'file:///1.torrent', name: hash('1') };
+	/** Something else is adding until it is let go. */
+	const busy = () => {
+		let finish!: () => void;
+		void addRuns.single('ad', () => new Promise<void>((resolve) => (finish = resolve)));
+		return new Promise<() => void>((resolve) => setTimeout(() => resolve(finish), 1));
+	};
+
+	it.each([
+		['a magnet', (session: LibrarySession) => session.add('ad', hash('1'))],
+		['a file', (session: LibrarySession) => session.addFile('ad', file)],
+		['a hash list', (session: LibrarySession) => session.addMany('ad', [{ kind: 'hash', hash: hash('1') }], { cachedOnly: true })],
+	])('wait for the one under way: %s', async (_what, add) => {
+		const { session, uploads } = await signedIn({ a: [] });
+		const finish = await busy();
+		const adding = add(session);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(uploads()).toBe(0);
+		finish();
+		await adding;
+		expect(uploads()).toBe(1);
+	});
+
+	it.each([
+		['a magnet', (session: LibrarySession) => session.add('ad', hash('1'))],
+		['a file', (session: LibrarySession) => session.addFile('ad', file)],
+	])('are for the account they were pressed under: %s', async (_what, add) => {
+		const accounts = { a: [] as Magnet[], b: [] as Magnet[] };
+		const { session } = await signedIn(accounts);
+		const finish = await busy();
+		const adding = add(session).catch((error: Error) => error.message);
+		await session.disconnect('ad');
+		await session.connect('ad', 'b');
+		finish();
+		expect(await adding).toContain('changed');
+		expect(accounts).toEqual({ a: [], b: [] });
+	});
+
+	it('are for the account they were pressed under, when a look for a program came first', async () => {
+		const accounts = { a: [] as Magnet[], b: [] as Magnet[] };
+		const { session } = await signedIn(accounts);
+		const still = session.scope('ad');
+		await session.disconnect('ad');
+		await session.connect('ad', 'b');
+		expect((await session.addMany('ad', [{ kind: 'hash', hash: hash('1') }], { still })).failed[0].message).toContain('changed');
+		await expect(session.addFile('ad', file, still)).rejects.toThrow('changed');
+		expect(accounts).toEqual({ a: [], b: [] });
+	});
+
+	it('let a pressed one go before the rest of a list', async () => {
+		const accounts = { a: [] as Magnet[] };
+		const { session } = await signedIn(accounts);
+		const list = session.addMany('ad', ['1', '2', '3', '4', '5', '6'].map((digit) => ({ kind: 'hash', hash: hash(digit) })));
+		await session.add('ad', hash('9'));
+		expect(accounts.a.length).toBeLessThanOrEqual(3);
+		await list;
+		expect(accounts.a).toHaveLength(7);
 	});
 });

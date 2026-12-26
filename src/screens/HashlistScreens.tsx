@@ -67,7 +67,7 @@ const NOBODY: ReadonlySet<string> = new Set();
 /** DMM web's /hashlist: a shared list's releases, filtered and added one by one or together. */
 export function HashlistScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'Hashlist'>) {
 	const theme = useAppTheme();
-	const { snapshot, addMany, cachedHashes, providerToken, sponsor, titleIdentity, searchLogins } = useApp();
+	const { snapshot, addMany, cachedHashes, loginScope, providerToken, sponsor, titleIdentity, searchLogins } = useApp();
 	searchToken.identities = searchLogins.identities;
 	const { fragment, page } = route.params;
 	const key = page ?? fragment ?? '';
@@ -208,6 +208,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		// A single add says nothing over a run's progress.
 		const say = (text: string) => mounted.current && stop.current === run && setProgress(text);
 		const label = PROVIDER_META[provider].label;
+		const still = loginScope(provider);
 		say(`Adding to ${label}…`);
 		try {
 			// One look per press; for a whole list it would cost a request a row (DMM web's reading too).
@@ -215,7 +216,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 			const work = () => addMany(
 				provider,
 				targets.map((row) => entry(provider, row, bulk)),
-				{ cachedOnly: true, paced: bulk && (provider === 'rd' || provider === 'dl'), signal: run?.signal },
+				{ cachedOnly: true, paced: bulk && (provider === 'rd' || provider === 'dl'), signal: run?.signal, still },
 				(finished, total) => say(`${finished} of ${total} to ${label}`)
 			);
 			const result = await (run ? addRuns.only(provider, work) : work());

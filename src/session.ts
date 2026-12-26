@@ -71,6 +71,8 @@ export interface AddManyOptions extends AddOptions {
 	/** One add of a run: spaced from the last one the service was given. */
 	paced?: boolean;
 	signal?: AbortSignal;
+	/** The logins it is meant for, where something was waited for since it was pressed. */
+	still?: Scope;
 }
 /** Why the entries left when a paced add was stopped are not added. */
 export const STOPPED = 'Stopped';
@@ -130,6 +132,8 @@ const messageOf = (error: unknown): string =>
 type Login = ProviderId | 'dmm';
 /** Whether work begun under some logins may still go on; more of them can be asked about than it was begun for. */
 export type Scope = (...more: Login[]) => boolean;
+
+const leftBehind = (provider: ProviderId, what: string) => `Your ${PROVIDER_META[provider].label} account or the DMM server changed, so ${what} was not added.`;
 
 export class LibrarySession {
 	private readonly storage: CredentialStorage;
@@ -815,9 +819,8 @@ export class LibrarySession {
 
 	/** `account`: the only one it is meant for. */
 	async add(provider: ProviderId, magnet: string, account?: string): Promise<void> {
-		const token = await this.tokenFor(provider);
 		if (account !== undefined && this.credentials[provider]?.id !== account) throw new Error('This was meant for another account. Switch to it first.');
-		await this.inLine(provider, () => this.api.addMagnet(provider, token, magnet));
+		await this.inLine(provider, (token) => this.api.addMagnet(provider, token, magnet));
 		await this.refreshAfterAdd(provider);
 	}
 
@@ -827,18 +830,21 @@ export class LibrarySession {
 		setTimeout(() => void this.refreshProvider(provider), LATE_LISTING_MS);
 	}
 
-	/** One after another on the two that pause or lock an account for adds that come too fast. */
-	private inLine<T>(provider: ProviderId, add: () => Promise<T>): Promise<T> {
-		return provider === 'rd' || provider === 'dl' ? addRuns.single(provider, add) : add();
+	/** An add somebody pressed, after the one under way on the service, and for the account signed in when it was pressed. */
+	private inLine<T>(provider: ProviderId, add: (token: string) => Promise<T>, still: Scope = this.scope(provider)): Promise<T> {
+		return addRuns.single(provider, async () => {
+			const token = still(provider) ? await this.tokenFor(provider) : '';
+			if (!still(provider)) throw new Error(leftBehind(provider, 'this'));
+			return add(token);
+		});
 	}
 
 	/**
 	 * Magnets, bare hashes and (TorBox) web links, all to the account signed in at the start; the list refreshes once
-	 * afterwards. Real-Debrid and Debrid-Link take them one after another with every other add of the app, `paced` as a
+	 * afterwards. They go one after another in line with every other add of the app on the service, `paced` as a
 	 * run's; `signal` stops the rest. What cannot be added is in the result, never thrown.
 	 */
-	async addMany(provider: ProviderId, entries: readonly AddEntry[], { paced = false, signal = new AbortController().signal, ...options }: AddManyOptions = {}, onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
-		const still = this.scope(provider);
+	async addMany(provider: ProviderId, entries: readonly AddEntry[], { paced = false, signal = new AbortController().signal, still = this.scope(provider), ...options }: AddManyOptions = {}, onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
 		let refused: unknown = null;
 		let quietUntil = 0;
 		let limits = 0;
@@ -854,8 +860,8 @@ export class LibrarySession {
 		const addOne = async (entry: AddEntry, onAdded: AddOptions['onAdded']): Promise<void> => {
 			if (refused) throw refused;
 			if (signal.aborted) throw new Error(STOPPED);
-			const token = still() ? await this.tokenFor(provider) : '';
-			if (!still()) throw (refused = new Error(`Your ${PROVIDER_META[provider].label} account or the DMM server changed, so the rest was not added.`));
+			const token = still(provider) ? await this.tokenFor(provider) : '';
+			if (!still(provider)) throw (refused = new Error(leftBehind(provider, 'the rest')));
 			if (entry.kind === 'url') {
 				if (provider !== 'tb') throw new Error('Only TorBox downloads web links.');
 				return this.api.addWebDownload(token, entry.url);
@@ -864,6 +870,7 @@ export class LibrarySession {
 		};
 		const work = async (entry: AddEntry): Promise<void> => {
 			for (;;) {
+				if (refused) throw refused;
 				await pause(quietUntil - Date.now(), signal);
 				let made = false;
 				const add = () => addOne(entry, (id, ready) => {
@@ -871,7 +878,7 @@ export class LibrarySession {
 					options.onAdded?.(id, ready);
 				}).then(() => true);
 				try {
-					if (!(await (paced ? addRuns.paced(provider, signal, add) : this.inLine(provider, add)))) throw new Error(STOPPED);
+					if (!(await (paced ? addRuns.paced(provider, signal, add) : addRuns.single(provider, add)))) throw new Error(STOPPED);
 					limits = 0;
 					return;
 				} catch (error) {
@@ -892,16 +899,16 @@ export class LibrarySession {
 				work,
 				(entry) => (entry.kind === 'url' ? entry.url : entry.hash),
 				onProgress,
-				// RD answers parallel adds with a pause, DMM web paces Debrid-Link too, and one put.io refusal stands every call down for a minute.
-				paced || provider === 'rd' || provider === 'dl' || provider === 'pt' ? 1 : 4
+				// One in line at a time: an add somebody presses meanwhile goes next.
+				1
 			);
 		} finally {
 			await this.refreshAfterAdd(provider);
 		}
 	}
 
-	async addFile(provider: ProviderId, file: PickedFile): Promise<void> {
-		await this.api.addTorrentFile(provider, await this.tokenFor(provider), file);
+	async addFile(provider: ProviderId, file: PickedFile, still?: Scope): Promise<void> {
+		await this.inLine(provider, (token) => this.api.addTorrentFile(provider, token, file), still);
 		await this.refreshAfterAdd(provider);
 	}
 

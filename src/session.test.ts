@@ -448,10 +448,10 @@ describe('adding many', () => {
 			const limit = new ProviderApiError('tb', 'Slow down', 'http_429', 429);
 			const many = Array.from({ length: 10 }, (_, n) => ({ kind: 'hash' as const, hash: String(n).padStart(40, '0') }));
 			let asked = 0;
-			const passing = (await setup('tb', async () => { if (++asked <= 4) throw limit; })).addMany('tb', many);
+			const passing = (await setup('tb', async () => { if (++asked <= 3) throw limit; })).addMany('tb', many);
 			await vi.advanceTimersByTimeAsync(29_000);
-			expect(asked).toBe(4);
-			await vi.advanceTimersByTimeAsync(10_000);
+			expect(asked).toBe(1);
+			await vi.advanceTimersByTimeAsync(80_000);
 			expect(await passing).toMatchObject({ done: 10, failed: [] });
 			const refusing = vi.fn(async () => Promise.reject(limit));
 			const stuck = (await setup('tb', refusing)).addMany('tb', many);
@@ -479,8 +479,7 @@ describe('adding many', () => {
 		const add = vi.fn(async () => Promise.reject(refusal));
 		const many = Array.from({ length: 30 }, (_, n) => ({ kind: 'hash' as const, hash: String(n).padStart(40, '0') }));
 		const result = await (await setup(refusal.provider, add)).addMany(refusal.provider, many);
-		// The four that were on their way.
-		expect(add.mock.calls.length).toBeLessThanOrEqual(4);
+		expect(add).toHaveBeenCalledTimes(1);
 		expect(result.failed).toHaveLength(30);
 	});
 });

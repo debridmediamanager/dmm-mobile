@@ -412,7 +412,7 @@ function useAddProvider(connectedProviders: ProviderId[]): [AddChoice | null, (c
 function AddModal({ initialText, initialFile, connectedProviders, onClose }: { initialText: string; initialFile?: PickedFile; connectedProviders: ProviderId[]; onClose: () => void }) {
 	const theme = useAppTheme();
 	const sheetStyles = useSheetStyles();
-	const { addMany, addFile, providerToken } = useApp();
+	const { addMany, addFile, loginScope, providerToken } = useApp();
 	const [choice, setChoice] = useAddProvider(connectedProviders);
 	const targets = addTargets(choice, connectedProviders);
 	const added = useRef(new Set<string>());
@@ -436,10 +436,11 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 			return;
 		}
 		setBusy('Adding…');
+		const still = loginScope();
 		try {
 			const warnings: string[] = [];
 			const result = await addToServices(targets, entries, async (provider, todo, onProgress) => {
-				const done = await addGuarded(provider, await providerToken(provider), todo, (clear) => addMany(provider, clear, {}, onProgress));
+				const done = await addGuarded(provider, await providerToken(provider), todo, (clear) => addMany(provider, clear, { still }, onProgress));
 				warnings.push(...done.warnings);
 				return done;
 			}, added.current, (finished, total) => setBusy(`Adding ${finished}/${total}…`));
@@ -465,11 +466,12 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 			return;
 		}
 		const failures: string[] = [];
+		const still = loginScope();
 		const jobs = files.flatMap((asset) => targets.map((provider) => ({ asset, provider, key: `${provider}|${asset.uri}` }))).filter(({ key }) => !added.current.has(key));
 		for (const [index, { asset, provider, key }] of jobs.entries()) {
 			setBusy(`Uploading ${index + 1}/${jobs.length}…`);
 			try {
-				await addFile(provider, await readableCopy(asset));
+				await addFile(provider, await readableCopy(asset), still);
 				added.current.add(key);
 			} catch (caught) {
 				failures.push(`${targets.length > 1 ? `${PROVIDER_META[provider].label}, ` : ''}${asset.name}: ${caught instanceof Error ? caught.message : 'upload failed'}`);
