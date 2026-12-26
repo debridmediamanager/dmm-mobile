@@ -1,6 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, Platform, ScrollView, Switch, Text, View, type ScrollViewInstance } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
+import type { RootStackParamList } from '../navigation';
+import { discovery } from './discovery';
 import { alertsAllowed, alertsOn, alertsSupported, setAlerts } from '../alerts';
 import { PROVIDERS, PROVIDER_META, type ProviderId } from '../model';
 import { playersForPlatform } from '../player';
@@ -141,6 +145,7 @@ function TrackerRow<Login>({ tracker, account, start, poll, signedOut, footer, r
 export function SettingsScreen() {
 	const theme = useAppTheme();
 	const { wide } = useLayout();
+	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 	const { snapshot, trakt, simkl, trackersAvailable } = useApp();
 	const [settings, setSettings] = useState<AppSettings>({});
 	const [picking, setPicking] = useState<SettingName | null>(null);
@@ -210,6 +215,7 @@ export function SettingsScreen() {
 				<Text style={[styles.heading, { color: theme.text }]}>Settings</Text>
 				{row('Open videos with', `Built-in plays videos in the app. A player app chosen here is used on DMM web too.${Platform.isTV ? '' : ' Subtitle and other files open in the browser.'}`, <DropdownChip label={player.label} active={player.id !== players[0].id} onPress={() => setPicking('player')} />)}
 				{row('Add to', 'The provider the Add screen and magnet links from other apps start on.', <DropdownChip label={addProvider ? PROVIDER_META[addProvider].label : 'First connected'} active={Boolean(addProvider)} onPress={() => setPicking('addProvider')} />)}
+				{discovery ? row('Search and results', 'Filters, best match, outside sources, casting limits and the DMM API key, shared with DMM web.', <FilterButton label="Open" accessibilityLabel="Open search and results settings" active={false} onPress={() => navigation.navigate('Prefs')} />) : null}
 				{demoOnly ? row(
 					'Trakt and Simkl',
 					'Add a provider in Accounts to link a tracker here. A linked tracker syncs watch history and adds Lists to Home. Demo playback stays on this device.',

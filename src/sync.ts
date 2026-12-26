@@ -20,7 +20,7 @@ export type SyncIdentity =
 type Credentials = Partial<Record<ProviderId, StoredCredential>>;
 
 /** The keys each provider's login, and Trakt's, live under on DMM web. */
-const LOGIN_KEYS: Record<ProviderId | 'trakt', string[]> = {
+const LOGIN_KEYS: Record<ProviderId | 'trakt' | 'dmm', string[]> = {
 	rd: ['rd:clientId', 'rd:clientSecret', 'rd:refreshToken', 'rd:accessToken'],
 	ad: ['ad:apiKey'],
 	tb: ['tb:apiKey'],
@@ -28,6 +28,7 @@ const LOGIN_KEYS: Record<ProviderId | 'trakt', string[]> = {
 	oc: ['oc:apiKey'],
 	dl: ['dl:accessToken', 'dl:refreshToken', 'dl:tokenExpiry', 'dl:apiKey'],
 	trakt: ['trakt:accessToken', 'trakt:refreshToken', 'trakt:userSlug'],
+	dmm: ['dmm:apiKey', 'dmm:sponsorToken'],
 };
 
 /** A device sign-in carries an expiry (RD, DL) or OAuth client data; a pasted key has neither. */
@@ -136,7 +137,7 @@ export function settingsFromState(state: BrowserState): AppSettings {
  * What to save: everything DMM web keeps that the app does not use rides along untouched,
  * the logins of providers removed in the app are dropped, and the app's own values win.
  */
-export function mergeState(remote: BrowserState, app: BrowserState, removed: Iterable<ProviderId | 'trakt'>): BrowserState {
+export function mergeState(remote: BrowserState, app: BrowserState, removed: Iterable<ProviderId | 'trakt' | 'dmm'>): BrowserState {
 	const merged = { ...remote };
 	for (const login of removed) for (const key of LOGIN_KEYS[login]) delete merged[key];
 	for (const key of Object.keys(app)) {

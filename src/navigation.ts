@@ -22,6 +22,8 @@ export type RootStackParamList = {
 	Shelves: { source: ShelfSource; title: string };
 	/** Recently updated anime entries. */
 	Anime: undefined;
+	/** DMM web's Settings for search, results and casting, and the DMM API key. */
+	Prefs: undefined;
 	/** Your shows' episodes: the last 7 days and the next 30. */
 	Calendar: undefined;
 	/** The built-in player: a resolved link to one file of `item`, whose files are listed. `at` (ms) starts there without asking (another version of what played); `sleep` is a running sleep timer's time. */

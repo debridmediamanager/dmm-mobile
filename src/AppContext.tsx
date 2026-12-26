@@ -15,6 +15,8 @@ import { SIMKL } from './simklSync';
 import type { TraktAccount } from './trakt';
 import { TrackerSync } from './trackerSync';
 import { watched } from './watched';
+import { webPrefs } from './webPrefs';
+import type { SponsorAccount } from './sponsor';
 
 /** The title index's memory between launches; the OS may clear it, which only costs a slower load. */
 const titleCache = (): File => new File(Paths.cache, 'titles-v1.json');
@@ -58,6 +60,8 @@ interface AppContextValue {
 	trakt: TrackerSync<TraktAccount> | null;
 	/** Simkl, the same way. */
 	simkl: TrackerSync<SimklAccount> | null;
+	/** The sponsorship's DMM API key; null on Apple's platforms and where nothing syncs. */
+	sponsor: SponsorAccount | null;
 	/** Both of them, for what goes to every tracker (scrobbles, resume points). */
 	trackers: TrackerSync[];
 	/** Whether a real provider login is connected: the demo key alone never reaches a tracker. */
@@ -94,7 +98,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 		setStartupError('');
 		try {
 			await loadDmmOrigin();
-			await session.loadCredentials();
+			await Promise.all([session.loadCredentials(), webPrefs.load(), session.sponsor?.load()]);
 			setReady(true);
 			sync();
 			// DMM web's Trakt login, when this device has none (or an older one), is used as it is; reading it starts a sync.
@@ -121,9 +125,11 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 		const unsubscribe = session.subscribe(sync);
 		// A changed setting is saved across devices along with the logins.
 		const unsubscribeSettings = onSettingsChange(() => session.schedulePush());
+		const unsubscribePrefs = webPrefs.subscribe((here) => here && session.schedulePush());
 		void bootstrap();
 		return () => {
 			unsubscribe();
+			unsubscribePrefs();
 			unsubscribeSettings();
 		};
 	}, [bootstrap, session, sync]);
@@ -193,6 +199,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			titles,
 			trakt,
 			simkl,
+			sponsor: session.sponsor,
 			trackers,
 			trackersAvailable: session.titleIdentities().length > 0,
 		}),

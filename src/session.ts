@@ -24,6 +24,8 @@ import { needsRenewal, parseCredential, renewCredential, serializeCredential, ty
 import type { CredentialStorage } from './storage';
 import type { AddEntry } from './share';
 import { browserStateApi, credentialsFromState, identitiesFor, mergeState, settingsFromState, stateFromApp, type BrowserState, type BrowserStateApi, type SyncIdentity } from './sync';
+import { createSponsor } from './sponsor';
+import { webPrefs } from './webPrefs';
 import { loadSettings, saveSetting, type SettingName } from './settings';
 import { isDemoToken, withDemo } from './demo';
 import { SimklAccount } from './simkl';
@@ -127,6 +129,8 @@ export class LibrarySession {
 	readonly trakt: TraktAccount | null;
 	/** The Simkl login, this device's own (src/simkl.ts says why it is not saved across devices). */
 	readonly simkl: SimklAccount | null;
+	/** The sponsorship's DMM API key; none on Apple's platforms (src/sponsor.ios.ts). */
+	readonly sponsor: ReturnType<typeof createSponsor>;
 	/** Providers removed in the app since it started: their logins leave the saved state. */
 	private readonly removedLogins = new Set<ProviderId>();
 	private pushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -139,6 +143,7 @@ export class LibrarySession {
 		// Saved at once after a renewal: Trakt's refresh tokens work once, and another device may be about to renew.
 		this.trakt = sync ? new TraktAccount({ pull: () => this.pull(), changed: () => this.schedulePush(0) }) : null;
 		this.simkl = sync ? new SimklAccount() : null;
+		this.sponsor = sync ? createSponsor(() => this.schedulePush(0)) : null;
 	}
 
 	/** The demo key's library never reaches DMM, Trakt or Simkl. */
@@ -277,6 +282,7 @@ export class LibrarySession {
 		if (!Object.values(this.tokens).some(Boolean)) {
 			void this.trakt?.forget();
 			void this.simkl?.disconnect();
+			void this.sponsor?.forget();
 		}
 		try {
 			await this.enqueueStorage(provider, () => this.storage.remove(provider));
@@ -312,6 +318,8 @@ export class LibrarySession {
 	 */
 	async adoptState(state: BrowserState): Promise<ProviderId[]> {
 		await this.trakt?.adopt(state);
+		await this.sponsor?.adopt(state);
+		await webPrefs.adopt(state);
 		const restored = credentialsFromState(state);
 		for (const other of Object.keys(restored) as ProviderId[]) this.removedLogins.delete(other);
 		await Promise.all(
@@ -366,7 +374,12 @@ export class LibrarySession {
 	/** DMM's saved state behind this device's logins, read fresh; null when nothing syncs or nothing is saved. */
 	private async pull(): Promise<BrowserState | null> {
 		const [identity] = this.titleIdentities();
-		return identity && this.sync ? this.sync.restore(identity) : null;
+		const state = identity && this.sync ? await this.sync.restore(identity) : null;
+		if (state) {
+			await webPrefs.adopt(state);
+			await this.sponsor?.adopt(state);
+		}
+		return state;
 	}
 
 	private async push(): Promise<void> {
@@ -376,12 +389,17 @@ export class LibrarySession {
 		const remote = (await this.sync.restore(identities[0])) ?? {};
 		// A Trakt login renewed or signed in elsewhere since is newer than ours: ours may be dead already.
 		await this.trakt?.adopt(remote);
-		const removed = this.trakt?.removed ? [...this.removedLogins, 'trakt' as const] : this.removedLogins;
-		const state = mergeState(remote, { ...stateFromApp(this.credentials, await loadSettings()), ...this.trakt?.state() }, removed);
+		await webPrefs.adopt(remote);
+		await this.sponsor?.load();
+		const removed = [...this.removedLogins, ...(this.trakt?.removed ? ['trakt' as const] : []), ...(this.sponsor?.removed ? ['dmm' as const] : [])];
+		const prefs = webPrefs.pending();
+		const state = mergeState(remote, { ...stateFromApp(this.credentials, await loadSettings()), ...prefs, ...this.trakt?.state(), ...this.sponsor?.state() }, removed);
 		await this.sync.save(identities, state);
 		// Those logins are gone from DMM now; a later save must not erase them if another device adds them back.
 		this.removedLogins.clear();
 		if (this.trakt) this.trakt.removed = false;
+		if (this.sponsor) this.sponsor.removed = false;
+		await webPrefs.saved(prefs);
 	}
 
 	async refreshProvider(provider: ProviderId): Promise<void> {

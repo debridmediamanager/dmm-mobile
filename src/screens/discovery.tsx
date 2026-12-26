@@ -10,6 +10,7 @@ import { DMM_ORIGIN } from '../tvLink';
 import { Pressable, QrCode, styles } from '../ui';
 import { BrowseScreen } from './BrowseScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
+import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
 import { SearchScreen } from './SearchScreen';
 
@@ -19,6 +20,7 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	ExploreScreen,
 	ShelvesScreen,
 	AnimeScreen,
+	PrefsScreen,
 	TitleExtras,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,

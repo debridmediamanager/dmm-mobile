@@ -12,6 +12,8 @@ const context = vi.hoisted(() => ({ value: {} }));
 vi.mock('./AppContext', () => ({ useApp: () => context.value }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined }));
 vi.mock('./screens/UpdateRows', () => ({ UpdateRows: ({ row }: { row: (title: string, detail: string, control: ReactNode) => ReactNode }) => row('Version 1.3.0', 'Updates come from the App Store.', null) }));
+vi.mock('./screens/discovery', () => ({ discovery: null }));
+vi.mock('@react-navigation/native', () => ({ useNavigation: () => ({}) }));
 vi.mock('./alerts', () => ({ alertsSupported: false }));
 vi.mock('./theme', () => ({ useAppTheme: () => ({}) }));
 vi.mock('./player', () => ({ playersForPlatform: () => [{ id: 'builtin', label: 'Built-in' }] }));
