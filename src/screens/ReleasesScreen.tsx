@@ -6,7 +6,7 @@ import { PROVIDER_META, PROVIDERS, type LibraryItem, type ProviderId } from '../
 import type { RootStackParamList } from '../navigation';
 import { ReleaseSearch, SearchUnavailable, type ReleasePart, type ReleaseTarget } from '../releaseSearch';
 import { animeChips, availableOn, fileToPlay, heldByHash, isAnimeShow, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type PartChip } from '../releaseView';
-import { reportRelease, withLogin, type ReportReason } from '../releaseReports';
+import { reportMany, reportRelease, seeders, withLogin, type ReportReason } from '../releaseReports';
 import { dmmPageUrl } from '../search';
 import { searchToken } from '../searchToken';
 import { useAppTheme } from '../theme';
@@ -37,6 +37,7 @@ import { useAsk } from './RequestsScreen';
 import { SeasonAdderSheet } from './SeasonAdderSheet';
 import { SEND_LABEL, useSend } from './TransfersScreen';
 import { UsenetReleases } from './UsenetReleases';
+import { useCachedAdd } from './useCachedAdd';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -92,7 +93,7 @@ export function ReleasesScreen({ route, navigation }: Props) {
 		<Screen edges={edges}>
 			<TvHeading title={params.title} />
 			{params.kind === 'anime' ? null : (
-				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
+				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
 					<FilterButton label={usenet ? 'Usenet' : 'Torrents'} accessibilityLabel={usenet ? 'Usenet, show torrents' : 'Torrents, show Usenet'} icon="swap-horizontal" active onPress={() => setUsenet(!usenet)} />
 					{seasons.length > 1 ? seasons.map((number) => <FilterButton key={number} label={`Season ${number}`} active={number === season} onPress={() => setSeason(number)} />) : null}
 					{seasons.length ? <FilterButton label="Add missing seasons" icon="plus" active={false} onPress={() => setAdding(true)} /> : null}
@@ -116,6 +117,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	const { snapshot, searchLogins, sponsor, addMany, remove, browserState } = useApp();
 	const openCopy = useOpenCopy();
 	const { send } = useSend();
+	const addCached = useCachedAdd();
 	const ask = useAsk();
 	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
 	const [part, setPart] = useState<ReleasePart>(episode ?? null);
@@ -266,6 +268,20 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			],
 		});
 	};
+	const reportShown = () => {
+		const ask = (type: 'porn' | 'wrong_imdb' | 'wrong_season', reason: string) => Alert.alert(`Report ${shown.length} releases?`, `Every release listed now is reported as ${reason}.`, [
+			{ text: 'Cancel', style: 'cancel' },
+			{ text: 'Report', style: 'destructive', onPress: () => void searchLogins.keys().then((keys) => reportMany(shown.map((row) => row.hash), target.kind === 'anime' ? `anime:${target.slug}` : target.imdbId, type, keys)).then(
+				(count) => Alert.alert(`${count} of ${shown.length} reported`),
+				(error: unknown) => Alert.alert('Could not report them', error instanceof Error ? error.message : String(error))
+			) },
+		]);
+		setSheet({ title: `Report all ${shown.length} listed`, actions: [
+			{ label: 'Pornographic', onPress: () => ask('porn', 'pornographic') },
+			{ label: target.kind === 'movie' ? 'Another film' : 'Another title', onPress: () => ask('wrong_imdb', 'belonging to another title') },
+			...(target.kind === 'season' ? [{ label: 'Another season', onPress: () => ask('wrong_season', 'belonging to another season') }] : []),
+		] });
+	};
 	const open = useRef<(row: SearchResult) => void>(() => undefined);
 	open.current = (row) => {
 		const player = providers.find((provider) => copyOn(row, provider)?.status === 'finished') ?? playsOn(row, connected);
@@ -283,6 +299,20 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				});
 			} else actions.push({ label: `Add to ${label}${availableOn(row, provider) ? ' · cached' : ''}`, onPress: () => void working(row, 'Adding…', `Could not add it to ${label}`, () => add(row, provider)) });
 		}
+		// These three answer from DMM's tables, which can be behind; the others are asked directly.
+		for (const provider of (['rd', 'ad', 'dl'] as const).filter((each) => connected[each] && !copyOn(row, each))) {
+			const { label } = PROVIDER_META[provider];
+			actions.push({ label: `Check ${label}`, onPress: () => void working(row, `Checking ${label}…`, `Could not check ${label}`, async () => {
+				const outcome = await addCached(provider, row.hash, false);
+				if (outcome === 'paused') throw new Error('Real-Debrid is refusing adds right now. Try again in a few minutes.');
+				search.mark(row.hash, provider, outcome === 'added');
+				Alert.alert(outcome === 'added' ? `Cached on ${label}` : `Not cached on ${label}`, row.title);
+			}) });
+		}
+		if (!PROVIDERS.some((provider) => availableOn(row, provider))) actions.push({ label: 'Count seeders', onPress: () => void working(row, 'Asking the trackers…', 'Could not count seeders', async () => {
+			const found = await seeders(row.hash);
+			Alert.alert(`${found.seeders} seeding, ${found.leechers} downloading`, row.title);
+		}) });
 		if (target.imdbId && connected.rd && !copyOn(row, 'rd') && !row.rdAvailable) {
 			const input = { hash: row.hash, imdbId: target.imdbId, title: row.title, sizeBytes: row.fileSize ? Math.round(row.fileSize * 1024 * 1024) : undefined };
 			const returnPath = target.kind === 'season' ? `/show/${target.imdbId}/${target.season}` : target.kind === 'movie' ? `/movie/${target.imdbId}` : undefined;
@@ -365,6 +395,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				{languageChip('audio', 'Audio')}
 				{languageChip('subs', 'Subtitles')}
 				{hasTrackToken(query, 'audio') || hasTrackToken(query, 'subs') ? <FilterButton label="Include unknown" active={unsure} onPress={() => setUnsure(!unsure)} /> : null}
+				{webPrefs.on('showMassReportButtons') && query.trim() && shown.length ? <FilterButton label="Report listed" active={false} onPress={reportShown} /> : null}
 			</ScrollView>
 			<View style={[styles.row, { gap: 8, paddingHorizontal: PADDING }]}>
 				{state.settled ? null : <ActivityIndicator size="small" color={theme.accent} />}

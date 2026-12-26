@@ -1,4 +1,4 @@
-import type { ProviderTokens } from './model';
+import type { ProviderId, ProviderTokens } from './model';
 import { askSource, enabledSources, type ExternalSource, type FetchJson } from './releaseSources';
 import { searchToken, SearchUnavailable } from './searchToken';
 import { DMM_ORIGIN } from './tvLink';
@@ -82,6 +82,10 @@ export class ReleaseSearch {
 	};
 	resort(): void {
 		this.set({ rows: this.sort([...this.state.rows]) });
+	}
+	/** A service was asked about one release and answered: the row says so, in its new place. */
+	mark(hash: string, provider: ProviderId, cached: boolean): void {
+		this.set({ rows: this.sort(this.state.rows.map((row) => (row.hash === hash ? { ...row, [`${provider}Available`]: cached } : row))) });
 	}
 	/** The page is gone: answers still under way change nothing. */
 	stop(): void {

@@ -1,28 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { useApp } from '../AppContext';
-import { errorText } from '../dmmCall';
+import { callDmm, errorText } from '../dmmCall';
 import { PROVIDER_META, PROVIDERS, type ProviderId } from '../model';
-import { ProviderApiError } from '../providerApi';
 import { searchToken } from '../searchToken';
-import { describePlan, planSeasons, runSeasonPlan, type AddOutcome, type AskSeasons, type SeasonPlan, type ShowSeasons } from '../seasonAdder';
+import { describePlan, planSeasons, runSeasonPlan, type AskSeasons, type SeasonPlan, type ShowSeasons } from '../seasonAdder';
 import { useAppTheme } from '../theme';
-import { callDmm } from '../dmmCall';
 import { webPrefs } from '../webPrefs';
 import { Sheet, SmallButton } from './dmmParts';
-
-/** How long an add may take to show as ready before it counts as not cached. */
-const READY_WITHIN_MS = 12_000;
+import { useCachedAdd } from './useCachedAdd';
 
 /** DMM web's "All seasons": says what it would add to one service, then adds it, here and with the screen on. */
 export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose: () => void }) {
 	const theme = useAppTheme();
-	const { add, addMany, remove, searchLogins, snapshot } = useApp();
+	const { searchLogins, snapshot } = useApp();
+	const addCached = useCachedAdd();
 	const [plan, setPlan] = useState<SeasonPlan | null>(null);
 	const [status, setStatus] = useState('');
 	const [phase, setPhase] = useState<'pick' | 'planning' | 'ready' | 'running' | 'done'>('pick');
-	const items = useRef(snapshot.items);
-	items.current = snapshot.items;
 	const stop = useRef(false);
 	useEffect(() => () => {
 		stop.current = true;
@@ -37,7 +32,7 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 	const prepare = async (provider: ProviderId) => {
 		setPhase('planning');
 		try {
-			const made = await planSeasons(show, provider, items.current, await searchLogins.keys(), ask);
+			const made = await planSeasons(show, provider, snapshot.items, await searchLogins.keys(), ask);
 			setPlan(made);
 			setStatus(describePlan(made) || 'DMM knows no seasons of this show.');
 			setPhase('ready');
@@ -46,32 +41,19 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 			setPhase('pick');
 		}
 	};
-	const find = (provider: ProviderId, hash: string) => items.current.find((item) => item.provider === provider && item.hash.toLowerCase() === hash.toLowerCase());
-	/** Adds one release and keeps it only when it is ready at once: nothing is left downloading. */
-	const addCached = (provider: ProviderId) => async (hash: string): Promise<AddOutcome> => {
-		if (find(provider, hash)) return 'added';
-		try {
-			if (provider === 'tb' || provider === 'ad') {
-				const { failed } = await addMany(provider, [{ kind: 'hash', hash }], { cachedOnly: true });
-				if (failed.length) return 'uncached';
-			} else await add(provider, hash);
-		} catch (caught) {
-			return provider === 'rd' && caught instanceof ProviderApiError && caught.status === 451 ? 'paused' : 'uncached';
-		}
-		for (const until = Date.now() + READY_WITHIN_MS; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, 400))) if (find(provider, hash)?.status === 'finished') return 'added';
-		const left = find(provider, hash);
-		if (left) await remove(provider, left.id).catch(() => undefined);
-		return 'uncached';
-	};
 	const start = async (made: SeasonPlan) => {
 		stop.current = false;
 		setPhase('running');
-		const run = await runSeasonPlan(made, addCached(made.provider), (season) => setStatus(`Adding season ${season}…${made.provider === 'rd' ? ' Real-Debrid takes about one add a minute.' : ''}`), () => stop.current);
-		setStatus([
-			`${run.added} ${run.added === 1 ? 'release' : 'releases'} added.`,
-			run.missing.length ? `Not complete: season ${run.missing.join(', ')}.` : 'Every season is there.',
-			run.refused ? 'Real-Debrid stopped taking adds. Try again in a while.' : '',
-		].filter(Boolean).join('\n'));
+		try {
+			const run = await runSeasonPlan(made, (hash) => addCached(made.provider, hash), (season) => setStatus(`Adding season ${season}…${made.provider === 'rd' ? ' Real-Debrid takes about one add a minute.' : ''}`), () => stop.current);
+			setStatus([
+				`${run.added} ${run.added === 1 ? 'release' : 'releases'} added.`,
+				run.missing.length ? `Not complete: season ${run.missing.join(', ')}.` : 'Every season is there.',
+				run.refused ? 'Real-Debrid stopped taking adds. Try again in a while.' : '',
+			].filter(Boolean).join('\n'));
+		} catch (caught) {
+			setStatus(errorText(caught));
+		}
 		setPhase('done');
 	};
 	const close = () => {

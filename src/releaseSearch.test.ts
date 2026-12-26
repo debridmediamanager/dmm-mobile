@@ -189,6 +189,16 @@ describe('search token', () => {
 	});
 });
 
+it('puts a release a service just confirmed among the cached ones', async () => {
+	const { fetcher } = server([['/api/torrents/movie', () => answer(200, { results: [row('a'.repeat(40), 'Big', 9000), row('b'.repeat(40), 'Small', 10)] })]]);
+	const found = search(movie, fetcher);
+	found.sort = (rows) => [...rows].sort((a, b) => Number(b.rdAvailable) - Number(a.rdAvailable) || b.fileSize - a.fileSize);
+	await found.start();
+	expect(found.state.rows.map((r) => r.title)).toEqual(['Big', 'Small']);
+	found.mark('b'.repeat(40), 'rd', true);
+	expect(found.state.rows.map((r) => [r.title, r.rdAvailable])).toEqual([['Small', true], ['Big', false]]);
+});
+
 it('calls the platform fetch on its own, which a browser refuses as anyone\'s method', async () => {
 	const receivers: unknown[] = [];
 	vi.stubGlobal('fetch', function (this: unknown) {
