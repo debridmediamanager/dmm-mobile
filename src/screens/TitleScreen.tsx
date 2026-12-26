@@ -183,8 +183,7 @@ export function TitleScreen({ route, navigation }: Props) {
 					{info?.description ? <Text style={{ color: theme.text, fontSize: 14.5, lineHeight: 21, marginTop: 14 }}>{info.description}</Text> : null}
 					{discovery ? (
 						<View style={[styles.row, { flexWrap: 'wrap', marginTop: 12 }]}>
-							<discovery.WantedButton imdbId={imdbId} kind={kind} title={named?.title ?? info?.title ?? route.params.title ?? ''} />
-							{kind === 'tv' && typeof shownSeason === 'number' && shownSeason > 0 ? <discovery.WantedButton imdbId={imdbId} kind={kind} title={named?.title ?? info?.title ?? route.params.title ?? ''} season={shownSeason} /> : null}
+							<discovery.WantedButton imdbId={imdbId} kind={kind} title={named?.title ?? info?.title ?? route.params.title ?? ''} seasons={Object.keys(info?.season_episode_counts ?? {}).map(Number)} />
 						</View>
 					) : null}
 					{/* Simkl's API rules: where its watch history shows, link to the title on Simkl (a TV has no browser). */}

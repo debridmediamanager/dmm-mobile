@@ -8,6 +8,7 @@ import { confirmNativeAction } from '../confirmAction';
 import { errorText } from '../dmmCall';
 import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
+import { seasonRange } from '../titles';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, IconButton, Pressable, Screen, SearchField, styles, TextField, type SheetAction } from '../ui';
 import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, onWantedChange, seasonsLabel, shownItems, SORTS, STATUSES, toggled, traktListUrl, wantedApi, wantedChanged, wantLabel, type FollowedList, type WantedApi, type WantedItem, type WantedQuery } from '../wanted';
 import { shortDate, timeAgo } from '../web/utils/timeAgo';
@@ -313,15 +314,17 @@ function History({ id }: { id: string }) {
 }
 
 /**
- * DMM web's Want button: a film, a whole show, or with `season` that season beside the others. Without an active key
+ * DMM web's Want button: a film, a whole show, or with `season` that season beside the others. `seasons`, the show's
+ * numbers, adds a button that picks among them. Without an active key
  * the title's one button opens Wanted, which says what it needs; a season's shows nothing.
  */
-export function WantedButton({ imdbId, kind, title, season }: { imdbId: string; kind: 'movie' | 'tv'; title: string; season?: number }) {
+export function WantedButton({ imdbId, kind, title, season, seasons = [] }: { imdbId: string; kind: 'movie' | 'tv'; title: string; season?: number; seasons?: readonly number[] }) {
 	const navigation = useNavigation<Navigation>();
 	const { api, active, available } = useWanted();
 	const [item, setItem] = useState<WantedItem | null>(null);
 	const [ready, setReady] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [picking, setPicking] = useState(false);
 	const type = kind === 'tv' ? 'show' : 'movie';
 	useEffect(() => {
 		if (!active) return;
@@ -337,18 +340,26 @@ export function WantedButton({ imdbId, kind, title, season }: { imdbId: string; 
 	if (!available) return null;
 	if (!active) return season === undefined ? <SmallButton icon="bookmark-plus-outline" label="Want" onPress={() => navigation.navigate('Wanted')} /> : null;
 	const wanted = isWanted(item, type, season);
-	const press = async () => {
+	const press = async (target = season) => {
 		setBusy(true);
 		try {
 			// Pressed before the title's own state was read: what is already wanted is kept, never replaced or taken off.
 			const now = ready ? item : await api.one(imdbId);
-			if (!ready && isWanted(now, type, season)) return wantedChanged(imdbId, now);
-			wantedChanged(imdbId, await api.change({ imdbId, kind: type, title }, toggled(now, type, season)));
+			if (!ready && isWanted(now, type, target)) return wantedChanged(imdbId, now);
+			wantedChanged(imdbId, await api.change({ imdbId, kind: type, title }, toggled(now, type, target)));
 		} catch (caught) {
 			Alert.alert('Could not update your wanted list', errorText(caught));
 		} finally {
 			setBusy(false);
 		}
 	};
-	return <SmallButton icon={wanted ? 'bookmark-check' : 'bookmark-plus-outline'} label={wantLabel(wanted, type, season)} active={wanted} disabled={busy || !title} onPress={() => void press()} />;
+	const numbered = type === 'show' && season === undefined ? seasons.filter((number) => number > 0) : [];
+	const chosen = numbered.filter((number) => isWanted(item, type, number));
+	return (
+		<>
+			<SmallButton icon={wanted ? 'bookmark-check' : 'bookmark-plus-outline'} label={wantLabel(wanted, type, season)} active={wanted} disabled={busy || !title} onPress={() => void press()} />
+			{numbered.length > 1 ? <SmallButton label={chosen.length && !wanted ? `Wanted: ${seasonRange(chosen)}` : 'Seasons'} accessibilityLabel="Choose wanted seasons" active={chosen.length > 0 && !wanted} disabled={busy || !title || !ready} onPress={() => setPicking(true)} /> : null}
+			{picking ? <ActionSheet title="Wanted seasons" actions={numbered.map((number) => ({ label: `Season ${number}`, checked: chosen.includes(number), onPress: () => void press(number) }))} onClose={() => setPicking(false)} /> : null}
+		</>
+	);
 }
