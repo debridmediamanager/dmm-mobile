@@ -135,6 +135,8 @@ export interface BookDownload {
 	sponsorToken: string;
 	/** The provider's current login; asked for per source. */
 	token(provider: ProviderId): Promise<string>;
+	/** Whether the logins are still the ones signed in. */
+	still?: () => boolean;
 	/** Writes the ranges, or a whole response, end to end into a new cache file, and hands it over once it holds this book. */
 	save(name: string, fill: (write: BookWriter) => Promise<void>, check: (size: number, md5: string) => void): Promise<void>;
 	read: RangeReader;
@@ -189,8 +191,9 @@ async function downloadFrom({ copy, provider }: BookSource, deps: BookDownload):
 		if (answer.kind !== 'local' || !book || book.md5 !== copy.md5 || book.size !== copy.size) throw new NoSourceHelps('Search for this book again.');
 		let opened: OpenBook;
 		try {
-			opened = await (deps.open ?? openBook)(provider, token, book, deps.read, () => deps.warn(provider), undefined, deps.signal);
+			opened = await (deps.open ?? openBook)(provider, token, book, deps.read, () => deps.warn(provider), undefined, deps.signal, deps.still);
 		} catch (error) {
+			if (error instanceof LoginChanged) throw new NoSourceHelps(error.message);
 			const refusal = refusedLogin(error);
 			throw refusal ? new AccountRefused(refusal) : error;
 		}

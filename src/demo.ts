@@ -181,7 +181,7 @@ export function withDemo(api: SessionApi): SessionApi {
 			for (const file of item.files) file.selected = fileIds.includes(file.id);
 		},
 		renewCredential: async (provider, credential, ...rest) => (isDemoToken(credential.token) ? credential : api.renewCredential(provider, credential, ...rest)),
-		addTorrentFile: async (provider, token, file, signal) => (isDemoToken(token) ? addQueued(provider, file.name.replace(/\.torrent$/i, '')) : api.addTorrentFile(provider, token, file, signal)),
+		addTorrentFile: async (provider, token, file, ...rest) => (isDemoToken(token) ? addQueued(provider, file.name.replace(/\.torrent$/i, '')) : api.addTorrentFile(provider, token, file, ...rest)),
 		addWebDownload: async (token, link, signal) => (isDemoToken(token) ? addQueued('tb', link.split('/').pop() || link) : api.addWebDownload(token, link, signal)),
 		reinsertItem: async (token, item, ...rest) => (isDemoToken(token) ? undefined : api.reinsertItem(token, item, ...rest)),
 		heldLinks: async (token, item, signal) => (isDemoToken(token) ? find(item.provider, item.id).files.flatMap((file) => (file.link ? [{ name: file.name, url: file.link }] : [])) : api.heldLinks(token, item, signal)),

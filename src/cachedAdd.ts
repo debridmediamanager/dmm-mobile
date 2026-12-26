@@ -1,4 +1,5 @@
 import { inTurn, mayTakeOut, moment, stays } from './addTurns';
+import { sameLogin } from './dmmCall';
 import { PROVIDER_META, type LibraryItem, type ProviderId } from './model';
 import { addMagnet, deleteLibraryItem, getLibraryDetail, listLibrary, premiumizeTransfers, ProviderApiError, refusesFurtherAdds, tooManyRequests, wholeListing } from './providerApi';
 import type { AddOutcome } from './seasonAdder';
@@ -15,6 +16,8 @@ export interface Release {
 	hash: string;
 }
 export interface CachedAddOptions {
+	/** Whether the login is still the one signed in, asked before each step until the release is added. */
+	still?: () => boolean;
 	/** `false` takes it out again either way (DMM web's Check). */
 	keep?: boolean;
 	/** A release that was cached. One that is only checked is taken out again after it. */
@@ -80,13 +83,14 @@ export function cachedAdd({ provider, hash }: Release, token: string, options: C
 	return inTurn(provider, hash, () => tryAdd(provider, token, hash, options, wait));
 }
 
-async function tryAdd(provider: ProviderId, token: string, hash: string, { keep = true, onCached, onMissed }: CachedAddOptions, wait: Wait): Promise<AddOutcome> {
+async function tryAdd(provider: ProviderId, token: string, hash: string, { keep = true, still, onCached, onMissed }: CachedAddOptions, wait: Wait): Promise<AddOutcome> {
 	const made: { id: string | null; ready?: boolean } = { id: null };
 	let before = new Set<string>();
 	const listedAt = moment();
 	let held: LibraryItem | undefined;
 	let kept = false;
 	const attempt = async (): Promise<AddOutcome> => {
+		sameLogin(still);
 		try {
 			// Real-Debrid makes a new torrent of every add. The others answer with the transfer they have, which is the user's.
 			if (provider !== 'rd') {
@@ -101,7 +105,7 @@ async function tryAdd(provider: ProviderId, token: string, hash: string, { keep 
 				}
 				before = new Set(rows.map((item) => item.id));
 			}
-			await addMagnet(provider, token, hash, undefined, { cachedOnly: provider === 'tb', trial: true, onAdded: (id, ready) => Object.assign(made, { id, ready }) });
+			await addMagnet(provider, token, hash, undefined, { cachedOnly: provider === 'tb', trial: true, still, onAdded: (id, ready) => Object.assign(made, { id, ready }) });
 			if (!made.id) throw new ProviderApiError(provider, `${PROVIDER_META[provider].label} named no transfer for the add.`, 'invalid_response');
 			return (made.ready ?? (await becomesReady(provider, token, made.id, wait))) ? 'added' : 'uncached';
 		} catch (error) {

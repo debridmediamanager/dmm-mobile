@@ -1,4 +1,6 @@
+import { addRuns } from './addRuns';
 import { inTurn, mayTakeOut, moment } from './addTurns';
+import { sameLogin } from './dmmCall';
 import { flattenAdFiles, providerCall, ProviderApiError } from './providerApi';
 import type { BookRecord } from './webStubs/services/books/catalog';
 import { BookNotFoundError, samePath, type RangeReader, type Span } from './web/services/books/locate';
@@ -8,6 +10,7 @@ import { magnetForHash } from './validation';
 /**
  * Reads one book out of a collection on Real-Debrid or AllDebrid, as DMM web does (its realDebridBooks.ts and
  * allDebridClient.ts): the collection is added for a moment and taken out again. Only what this added is ever deleted.
+ * It goes in with the service's other adds: first the service's line, then the release's turn, never the other way round.
  */
 export interface OpenBook {
 	span: Span;
@@ -54,11 +57,14 @@ async function rdCollection(token: string, id: string, hash: string, wait: Wait,
 	throw new NotCachedError('Real-Debrid no longer has this collection cached.');
 }
 
-async function openRd(token: string, book: BookRecord, read: RangeReader, warn: () => void, wait: Wait, signal?: AbortSignal): Promise<OpenBook> {
-	unlessStopped(signal);
+async function openRd(token: string, book: BookRecord, read: RangeReader, warn: () => void, wait: Wait, signal?: AbortSignal, still?: () => boolean): Promise<OpenBook> {
 	const hash = book.btih.toLowerCase();
 	// Real-Debrid gives every add an id of its own, whatever the account holds: this one is ours to delete.
-	const { id } = await providerCall.rd<{ id?: unknown }>(token, 'torrents/addMagnet', { magnet: magnetForHash(hash) });
+	const { id } = await addRuns.single('rd', async () => {
+		unlessStopped(signal);
+		sameLogin(still);
+		return providerCall.rd<{ id?: unknown }>(token, 'torrents/addMagnet', { magnet: magnetForHash(hash) });
+	});
 	if (typeof id !== 'string' || !/^[a-z0-9]+$/i.test(id)) throw new Error('Real-Debrid returned no torrent id.');
 	let released: Promise<void> | undefined;
 	const release = () => (released ??= providerCall.rd(token, `torrents/delete/${id}`, undefined, 'DELETE').then(() => undefined, warn));
@@ -102,7 +108,7 @@ async function adRow(token: string, hash: string): Promise<{ row?: AdMagnet; ids
 /** AllDebrid collections in the library only to read a book from. Two books of one collection share it, and the last one read takes it out. */
 const temporary = new Map<string, { id: number; readers: number; takeOut(): Promise<void> }>();
 
-async function openAd(token: string, book: BookRecord, warn: () => void, signal?: AbortSignal): Promise<OpenBook> {
+async function openAd(token: string, book: BookRecord, warn: () => void, signal?: AbortSignal, still?: () => boolean): Promise<OpenBook> {
 	const hash = book.btih.toLowerCase();
 	let added: NonNullable<ReturnType<typeof temporary.get>> | undefined;
 	// In turn with every add of this collection: one made by hand meanwhile makes it the user's.
@@ -113,7 +119,9 @@ async function openAd(token: string, book: BookRecord, warn: () => void, signal?
 			await added.takeOut();
 		});
 	try {
-		const id = await inTurn('ad', hash, async () => {
+		const id = await addRuns.single('ad', () => inTurn('ad', hash, async () => {
+			unlessStopped(signal);
+			sameLogin(still);
 			const listedAt = moment();
 			const { row: existing, ids } = await adRow(token, hash);
 			unlessStopped(signal);
@@ -124,6 +132,7 @@ async function openAd(token: string, book: BookRecord, warn: () => void, signal?
 				if (other?.id === existing.id) (added = other).readers++;
 				return existing.id;
 			}
+			sameLogin(still);
 			const start = Math.floor(Date.now() / 1000);
 			const { magnets } = await providerCall.ad<{ magnets?: { id: number; hash: string; ready?: boolean; error?: unknown }[] }>(token, 'magnet/upload', { 'magnets[]': magnetForHash(hash) });
 			const end = Math.floor(Date.now() / 1000);
@@ -155,7 +164,7 @@ async function openAd(token: string, book: BookRecord, warn: () => void, signal?
 			if (upload.ready !== true) throw new NotCachedError('AllDebrid no longer has this collection cached.');
 			if (!adReady(row)) throw new Error(UNAVAILABLE);
 			return id;
-		});
+		}));
 		const { magnets } = await providerCall.ad<{ magnets?: { id: string | number; files?: unknown[]; error?: unknown }[] }>(token, 'magnet/files', { 'id[]': String(id) });
 		unlessStopped(signal);
 		const listing = magnets?.[0];
@@ -181,5 +190,5 @@ function isHttps(link: string): boolean {
 	}
 }
 
-export const openBook = (provider: 'rd' | 'ad', token: string, book: BookRecord, read: RangeReader, warn: () => void, wait: Wait = sleep, signal?: AbortSignal): Promise<OpenBook> =>
-	provider === 'rd' ? openRd(token, book, read, warn, wait, signal) : openAd(token, book, warn, signal);
+export const openBook = (provider: 'rd' | 'ad', token: string, book: BookRecord, read: RangeReader, warn: () => void, wait: Wait = sleep, signal?: AbortSignal, still?: () => boolean): Promise<OpenBook> =>
+	provider === 'rd' ? openRd(token, book, read, warn, wait, signal, still) : openAd(token, book, warn, signal, still);

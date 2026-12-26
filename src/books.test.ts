@@ -5,6 +5,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('expo-file-system', () => import('./test/fakeFiles'));
 
+import { addRuns } from './addRuns';
 import { gone } from './addTurns';
 import { openBook } from './bookProviders';
 import { AccountRefused, bookOutcome, BookMismatch, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, sourceOrder, type BookDownload, type BookProvider, type BookResult, type Send } from './books';
@@ -295,6 +296,47 @@ describe('AllDebrid collections', () => {
 		await (await openBook('ad', 't', adBook, vi.fn(), warn)).release();
 		expect(warn).toHaveBeenCalled();
 		expect(calls).not.toContain('magnet/delete');
+	});
+	/** An add under way on the service, until it is let go. */
+	const busy = (service: 'rd' | 'ad') => {
+		let finish!: () => void;
+		const adding = addRuns.single(service, () => new Promise<void>((resolve) => (finish = resolve)));
+		return () => (finish(), adding);
+	};
+	const settled = async () => { for (let turn = 0; turn < 50; turn++) await Promise.resolve(); };
+	it.each([['rd', 'torrents/addMagnet'], ['ad', 'magnet/status']] as const)('waits for the add under way on %s, and sends nothing for an account left meanwhile', async (service, first) => {
+		const calls = service === 'ad' ? setup([], ad.status) : provider({ 'torrents/addMagnet': () => new Response('{"error":"bad_token"}', { status: 401 }) });
+		let same = true;
+		const open = () => openBook(service, 't', adBook, vi.fn(), vi.fn(), noWait, undefined, () => same).then((opened) => opened.release(), (error: Error) => error.message);
+		await settled();
+		let finish = busy(service);
+		let opening = open();
+		await settled();
+		expect(calls).toEqual([]);
+		await finish();
+		await opening;
+		expect(calls[0]).toBe(first);
+		calls.length = 0;
+		finish = busy(service);
+		opening = open();
+		await settled();
+		same = false;
+		await finish();
+		expect(await opening).toContain('changed');
+		expect(calls).toEqual([]);
+	});
+	it('uploads nothing when the account is left while its library is listed', async () => {
+		let same = true;
+		const calls = setup([], ad.status, ad.upload, (path) => path === 'status' && (same = false));
+		await expect(openBook('ad', 't', adBook, vi.fn(), vi.fn(), noWait, undefined, () => same)).rejects.toThrow('changed');
+		expect(calls).toEqual(['magnet/status']);
+	});
+	it('comes to an end beside adds of its own collection', async () => {
+		const calls = setup([], ad.status);
+		const pressed = () => addRuns.single('ad', () => addMagnet('ad', 't', `magnet:?xt=urn:btih:${ad.upload.hash}`));
+		await Promise.all([pressed(), openBook('ad', 't', adBook, vi.fn(), vi.fn()).then(async (opened) => (await Promise.all([pressed(), opened.release()]))), pressed()]);
+		expect(calls).not.toContain('magnet/delete');
+		gone(`ad:${ad.upload.id}`);
 	});
 	it('removes an uncached add', async () => {
 		const calls = setup([], ad.status, { ...ad.upload, ready: false });

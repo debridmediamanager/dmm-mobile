@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' }, Alert: { alert: vi.fn() } }));
 vi.mock('expo-secure-store', () => ({}));
+import { inTurn } from './addTurns';
 import { cachedAdd } from './cachedAdd';
+import { castRelease } from './cast';
 import type { ProviderId } from './model';
 import { addRuns } from './addRuns';
 import { addMagnet, addTorrentFile, deleteLibraryItem } from './providerApi';
@@ -227,6 +229,66 @@ describe('adds of one service', () => {
 		finish();
 		expect(await adding).toContain('changed');
 		expect(accounts).toEqual({ a: [], b: [] });
+	});
+
+	it.each([
+		['a magnet', (session: LibrarySession) => session.add('ad', hash('1'))],
+		['a file', (session: LibrarySession) => session.addFile('ad', file)],
+		['a list', async (session: LibrarySession) => {
+			const { failed } = await session.addMany('ad', [{ kind: 'hash', hash: hash('1') }], { cachedOnly: true });
+			if (failed.length) throw new Error(failed[0].message);
+		}],
+		['a check', (session: LibrarySession) => cachedAdd({ provider: 'ad', hash: hash('1') }, 'a', { still: session.scope('ad') }, async () => undefined)],
+	])('are for that account also after waiting for the release itself: %s', async (_what, add) => {
+		const accounts = { a: [] as Magnet[], b: [] as Magnet[] };
+		const { calls, session } = await signedIn(accounts);
+		let finish!: () => void;
+		void inTurn('ad', hash('1'), () => new Promise<void>((resolve) => (finish = resolve)));
+		const adding = Promise.resolve(add(session)).then(() => 'added', (error: Error) => error.message);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		await session.disconnect('ad');
+		await session.connect('ad', 'b');
+		calls.length = 0;
+		finish();
+		expect(await adding).toContain('changed');
+		expect(calls.filter(({ token, path }) => token === 'a' && !path.includes('user'))).toEqual([]);
+		expect(accounts).toEqual({ a: [], b: [] });
+	});
+
+	it('is for the account a check began under, when that is left while the library is listed', async () => {
+		const accounts = { a: [] as Magnet[] };
+		let same = true;
+		allDebrid(accounts, undefined, () => (same = false));
+		await expect(cachedAdd({ provider: 'ad', hash: hash('1') }, 'a', { still: () => same }, async () => undefined)).rejects.toThrow('changed');
+		same = true;
+		await expect(addMagnet('ad', 'a', hash('1'), undefined, { cachedOnly: true, still: () => same })).rejects.toThrow('changed');
+		expect(accounts.a).toEqual([]);
+	});
+
+	const cast = () => castRelease('ad', { imdbId: 'tt1', kind: 'movie', hash: hash('3') }, { token: 'a' }, undefined, undefined, async () => Promise.reject(new Error('waiting'))).catch((error: Error) => error.message);
+	it('include a cast, which waits for the one under way', async () => {
+		const { uploads } = await signedIn({ a: [] });
+		const finish = await busy();
+		const casting = cast();
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(uploads()).toBe(0);
+		finish();
+		expect(await casting).toBe('waiting');
+		expect(uploads()).toBe(1);
+	});
+
+	it('include a cast, which goes between two adds of a run and not behind it', async () => {
+		const { uploads } = await signedIn({ a: [] });
+		const run = new AbortController();
+		const added: number[] = [];
+		const running = addRuns.only('ad', async () => {
+			for (const at of [1, 2, 3]) await addRuns.paced('ad', run.signal, async () => void added.push(at));
+		});
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(await cast()).toBe('waiting');
+		expect([uploads(), added.length < 3]).toEqual([1, true]);
+		run.abort();
+		await running;
 	});
 
 	it('are for the account they were pressed under, when a look for a program came first', async () => {

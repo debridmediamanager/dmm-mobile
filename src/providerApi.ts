@@ -8,6 +8,7 @@ import type {
 	ProviderId,
 } from './model';
 import { PROVIDER_META } from './model';
+import { LoginChanged, sameLogin } from './dmmCall';
 import { ProviderApiError } from './providerError';
 import { addPutio, checkPutio, deletePutio, detailPutio, listPutio, putioFileUrl, readPutioAccount, uploadPutio } from './putio';
 import { displayName, isBtih, normalizePercent, safeDate, safeNumber } from './validation';
@@ -1339,6 +1340,8 @@ export interface AddOptions {
 	cachedOnly?: boolean;
 	/** AllDebrid's library as a batch of adds listed it, and when, so that it is not listed again for each. */
 	listed?: () => Listing;
+	/** Whether the login is still the one signed in, asked once it is this add's turn and again before the upload. */
+	still?: () => boolean;
 	/** `cachedAdd`'s own, which has the release's turn already and may take the transfer out again. */
 	trial?: boolean;
 	/** Told the transfer's library id as soon as the provider names it, and whether it is cached where the answer says so. A later step can still fail. */
@@ -1385,7 +1388,8 @@ const rdAddedId = (body: Record<string, unknown>): string => {
 };
 
 /** An add without a clear answer: the service may have taken it all the same. */
-const mayBeThere = (error: unknown): boolean => !(error instanceof ProviderApiError) || (error.status ?? 0) >= 500 || ['network', 'timeout', 'non_json_response', 'invalid_response'].includes(error.code);
+const mayBeThere = (error: unknown): boolean =>
+	error instanceof ProviderApiError ? (error.status ?? 0) >= 500 || ['network', 'timeout', 'non_json_response', 'invalid_response'].includes(error.code) : !(error instanceof LoginChanged);
 
 /** Adds a magnet, or a bare info hash. Debrid-Link takes a bare hash only when it is cached, which spares its daily quota. */
 export async function addMagnet(
@@ -1416,6 +1420,7 @@ export async function addMagnet(
 			if (made) stays(made);
 		});
 	}
+	sameLogin(options.still);
 	switch (provider) {
 		case 'rd': {
 			const result = await formRequest<Record<string, unknown>>('rd', `${RD_BASE}/torrents/addMagnet`, token, { magnet }, signal);
@@ -1432,6 +1437,7 @@ export async function addMagnet(
 			// There for a moment, maybe (a book being read): from now on it is to stay.
 			if (held?.status === 'finished') return stays(held.id);
 			if (held) throw new ProviderApiError('ad', 'It is in your AllDebrid library, but not ready yet.', 'not_cached');
+			sameLogin(options.still);
 			const result = await formRequest<Record<string, unknown>>('ad', `${AD_BASE}/magnet/upload`, token, { 'magnets[]': magnet }, signal);
 			const body = assertAd(result.body);
 			const data = assertObject(body.data, 'ad');
@@ -1514,7 +1520,7 @@ export interface PickedFile {
 }
 
 /** Uploads a .torrent file as each provider's own endpoint takes it. */
-export async function addTorrentFile(provider: ProviderId, token: string, file: PickedFile, signal?: AbortSignal): Promise<void> {
+export async function addTorrentFile(provider: ProviderId, token: string, file: PickedFile, signal?: AbortSignal, still?: () => boolean): Promise<void> {
 	const nzb = provider === 'tb' && /\.nzb$/i.test(file.name);
 	// expo/fetch takes Blob parts only; a React Native {uri} part fails before any request is sent.
 	// A Blob read from file:// has no type, and TorBox refuses a part without one (BOZO_TORRENT).
@@ -1525,6 +1531,7 @@ export async function addTorrentFile(provider: ProviderId, token: string, file: 
 		return (await request<T>(provider, url, { method: 'POST', headers: authHeaders(token), body: form }, signal)).body;
 	};
 	return inTurn(provider, EVERY, async () => {
+		sameLogin(still);
 		try {
 			for (const id of await upload()) stays(id);
 		} catch (error) {

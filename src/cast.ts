@@ -1,3 +1,4 @@
+import { addRuns } from './addRuns';
 import type { StoredCredential } from './auth';
 import { isVideoName } from './core';
 import { dmmCall, DmmRefused, http, type Http, whileSame } from './dmmCall';
@@ -217,9 +218,10 @@ export function episodesToCast(files: readonly { fileId: number; filename: strin
 	return [...best.values()].map((file) => ({ id: String(file.fileId), name: file.filename }));
 }
 type AllDebrid = { list: () => Promise<LibraryItem[]>; add: (hash: string) => Promise<void>; files: (magnetId: number) => Promise<LibraryFile[]> };
-const allDebrid = (token: string): AllDebrid => ({
+const allDebrid = ({ token, still }: CastLogin): AllDebrid => ({
 	list: () => listLibrary('ad', token),
-	add: (hash) => addMagnet('ad', token, hash),
+	// In line with the other adds of the service: after the one under way, not after a whole run.
+	add: (hash) => addRuns.single('ad', () => addMagnet('ad', token, hash, undefined, { still })),
 	// Asked for here: the library's own rows keep no links.
 	files: async (magnetId) => flattenAdFiles((await providerCall.ad<{ magnets?: { files?: unknown[] }[] }>(token, 'magnet/files', { 'id[]': String(magnetId) })).magnets?.[0]?.files ?? []),
 });
@@ -251,7 +253,7 @@ async function castBatches<T>(all: readonly T[], send: (batch: T[]) => Promise<E
 }
 
 /** A release from search (or an Easynews one through `castEasynews`) to Stremio, by its hash. */
-export async function castRelease(service: Exclude<ProviderId, 'pt'>, release: CastRelease, login: CastLogin, fetcher: Http = http, ad: AllDebrid = allDebrid(login.token), wait: (ms: number) => Promise<unknown> = (ms) => new Promise((done) => setTimeout(done, ms))): Promise<Casted> {
+export async function castRelease(service: Exclude<ProviderId, 'pt'>, release: CastRelease, login: CastLogin, fetcher: Http = http, ad: AllDebrid = allDebrid(login), wait: (ms: number) => Promise<unknown> = (ms) => new Promise((done) => setTimeout(done, ms))): Promise<Casted> {
 	const { imdbId, kind, hash } = release;
 	const done = (note?: string): Casted => ({ url: releaseUrl(release), ...(note ? { note } : {}) });
 	const base = `${api(service)}/cast/${kind === 'movie' ? 'movie' : 'series'}/${imdbId}`;

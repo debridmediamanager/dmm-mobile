@@ -29,6 +29,10 @@ export class LoginChanged extends Error {
 		super('The accounts or the DMM server changed. Try again.');
 	}
 }
+/** Right before a login is used, where something was waited for since it was read. */
+export function sameLogin(still: (() => boolean) | undefined): void {
+	if (still && !still()) throw new LoginChanged();
+}
 /**
  * A sender for what carries a login: `still` (LibrarySession.scope, taken before the login was read) is asked again
  * before every request, retries and later batches too, so that a login that was left goes nowhere, least to another server.

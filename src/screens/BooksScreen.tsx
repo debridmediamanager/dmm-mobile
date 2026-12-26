@@ -95,6 +95,7 @@ export function BooksScreen({ navigation }: NativeStackScreenProps<RootStackPara
 			const saving = downloadBook(sources, chosen, (provider) => snapshot.connected[provider], {
 				sponsorToken,
 				send: whileSame(still, defaultSend),
+				still,
 				token: async (provider) => (await loginForDmm(provider)).token,
 				signal: controller.signal,
 				read: rangeBytes,

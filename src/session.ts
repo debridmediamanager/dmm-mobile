@@ -879,7 +879,7 @@ export class LibrarySession {
 	/** `account`: the only one it is meant for. */
 	async add(provider: ProviderId, magnet: string, account?: string): Promise<void> {
 		if (account !== undefined && this.credentials[provider]?.id !== account) throw new Error('This was meant for another account. Switch to it first.');
-		await this.inLine(provider, (token) => this.api.addMagnet(provider, token, magnet));
+		await this.inLine(provider, (token, still) => this.api.addMagnet(provider, token, magnet, undefined, { still }));
 		await this.refreshAfterAdd(provider);
 	}
 
@@ -890,11 +890,11 @@ export class LibrarySession {
 	}
 
 	/** An add somebody pressed, after the one under way on the service, and for the account signed in when it was pressed. */
-	private inLine<T>(provider: ProviderId, add: (token: string) => Promise<T>, still: Scope = this.scope(provider)): Promise<T> {
+	private inLine<T>(provider: ProviderId, add: (token: string, still: () => boolean) => Promise<T>, still: Scope = this.scope(provider)): Promise<T> {
 		return addRuns.single(provider, async () => {
 			const token = still(provider) ? await this.tokenFor(provider) : '';
 			if (!still(provider)) throw new Error(leftBehind(provider, 'this'));
-			return add(token);
+			return add(token, () => still(provider));
 		});
 	}
 
@@ -925,7 +925,7 @@ export class LibrarySession {
 				if (provider !== 'tb') throw new Error('Only TorBox downloads web links.');
 				return this.api.addWebDownload(token, entry.url);
 			}
-			return this.api.addMagnet(provider, token, entry.kind === 'magnet' ? entry.magnet : entry.hash, undefined, { ...options, onAdded, ...(provider === 'ad' && options.cachedOnly && entries.length > 1 ? { listed: listed(token) } : {}) });
+			return this.api.addMagnet(provider, token, entry.kind === 'magnet' ? entry.magnet : entry.hash, undefined, { ...options, still: () => still(provider), onAdded, ...(provider === 'ad' && options.cachedOnly && entries.length > 1 ? { listed: listed(token) } : {}) });
 		};
 		const work = async (entry: AddEntry): Promise<void> => {
 			for (;;) {
@@ -967,7 +967,7 @@ export class LibrarySession {
 	}
 
 	async addFile(provider: ProviderId, file: PickedFile, still?: Scope): Promise<void> {
-		await this.inLine(provider, (token) => this.api.addTorrentFile(provider, token, file), still);
+		await this.inLine(provider, (token, same) => this.api.addTorrentFile(provider, token, file, undefined, same), still);
 		await this.refreshAfterAdd(provider);
 	}
 
