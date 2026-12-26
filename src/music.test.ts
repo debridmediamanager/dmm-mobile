@@ -112,6 +112,17 @@ describe('the account', () => {
 		expect(calls).toEqual(['POST session', 'GET me/library', 'GET me/likes?ids=1']);
 		expect([account.ready, account.liked.has('h-1'), account.shelf.playlists.length]).toEqual([true, true, 1]);
 	});
+	it('does not carry a like over to the account signed in while its session was refused', async () => {
+		const sent: string[] = [];
+		const account: MusicAccount = new MusicAccount(async () => ({ token: 'rd', account: 'a' }), async (url) => {
+			sent.push(url.replace(/^.*\/api\/music\//, ''));
+			if (url.endsWith('/session')) return Response.json({ token: `m${sent.length}`, exp: 9e15 });
+			account.reset();
+			return Response.json({ error: 'expired' }, { status: 401 });
+		});
+		await expect(account.me('likes', 'POST', { id: 1 })).rejects.toThrow('changed');
+		expect(sent).toEqual(['session', 'me/likes']);
+	});
 	it('renews a refused session once', async () => {
 		const { account, calls } = setup((_path, _method, token) => (token === 'm1' ? reply({ error: 'expired' }, 401) : reply({ items: [], total: 0, hasMore: false })));
 		await account.likedPage(1);

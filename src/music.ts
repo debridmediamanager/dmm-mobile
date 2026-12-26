@@ -167,11 +167,17 @@ export class MusicAccount {
 	/** Asks /api/music/me; a refused session is renewed once. */
 	async me<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
 		const ask = (token: string) => this.send(`${DMM_ORIGIN}/api/music/me/${path}`, { method, headers: { 'content-type': 'application/json', 'x-dmm-music-token': token }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+		const era = this.era;
 		const token = await this.token();
+		if (era !== this.era) throw new LoginChanged();
 		let response = await ask(token);
 		if (response.status === 401) {
+			// What was asked is the last account's, not the one signed in since.
+			if (era !== this.era) throw new LoginChanged();
 			if (this.session?.token === token) this.session = null;
-			response = await ask(await this.token());
+			const renewed = await this.token();
+			if (era !== this.era) throw new LoginChanged();
+			response = await ask(renewed);
 		}
 		if (!response.ok) throw new Error(((await response.json().catch(() => null)) as { error?: string } | null)?.error || `DMM answered ${response.status}.`);
 		return (response.status === 204 ? undefined : await response.json()) as T;
