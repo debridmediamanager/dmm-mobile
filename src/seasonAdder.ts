@@ -1,3 +1,4 @@
+import { pause, spacingFor } from './addRuns';
 import type { LibraryItem, ProviderId, ProviderTokens } from './model';
 import { cachedOnOffcloud, cachedOnPremiumize, cachedOnTorBox } from './releaseProviders';
 import { availableOn, type CachedProvider } from './releaseView';
@@ -130,33 +131,30 @@ export function describePlan({ summary }: SeasonPlan): string {
 	].filter(Boolean).join('\n');
 }
 
-/** 'paused' is Real-Debrid refusing every add for a while; 'uncached' is this release alone, taken out again by `add`. */
+/** 'paused' is the provider refusing every add for a while, or not answering; 'uncached' is this release alone, taken out again by `add`. */
 export type AddOutcome = 'added' | 'uncached' | 'paused';
 export type AddCached = (hash: string) => Promise<AddOutcome>;
 export interface SeasonRun {
 	added: number;
 	/** Seasons that did not come whole. */
 	missing: number[];
-	/** Real-Debrid refused for longer than it was ever seen to pause. */
+	/** It refused for longer than Real-Debrid was ever seen to pause. */
 	refused: boolean;
 }
 
-/** Real-Debrid pauses an account after about four adds in three minutes (DMM web's RD_BULK_ADD_SPACING_MS). */
-export const RD_SPACING_MS = 60_000;
 /** How long DMM web waits before it tries a paused add again, and how many refusals are more than a pause. */
 const PAUSE_MS = 30_000;
 const GIVE_UP_AFTER = 5;
 
 /** One add at a time, the next candidate when one is not cached; a pack that covers several seasons is added once. */
-export async function runSeasonPlan(plan: SeasonPlan, add: AddCached, onSeason: (season: number) => void, stopped: () => boolean, wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<SeasonRun> {
+export async function runSeasonPlan(plan: SeasonPlan, add: AddCached, onSeason: (season: number) => void, signal: AbortSignal, wait: (ms: number) => Promise<void> = (ms) => pause(ms, signal)): Promise<SeasonRun> {
 	const done = new Set<string>();
 	const run: SeasonRun = { added: 0, missing: plan.summary.gaps.map((entry) => entry.season), refused: false };
-	const spacing = plan.provider === 'rd' ? RD_SPACING_MS : 1_000;
 	let refusals = 0;
 	let started = false;
-	const over = () => stopped() || run.refused;
+	const over = () => signal.aborted || run.refused;
 	const once = async (hash: string): Promise<AddOutcome> => {
-		if (started) await wait(spacing);
+		if (started) await wait(spacingFor(plan.provider));
 		started = true;
 		for (;;) {
 			if (over()) return 'paused';

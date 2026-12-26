@@ -210,6 +210,3 @@ export async function recordedAsCached(service: DmmCacheService, hashes: readonl
 }
 
 export const probes = (provider: string): provider is ProbeProvider => provider === 'tb' || provider === 'pm' || provider === 'oc';
-
-/** Real-Debrid stops an account's adds after a few in a row; DMM web spaces a list's by a minute. */
-export const RD_SPACING_MS = 60_000;

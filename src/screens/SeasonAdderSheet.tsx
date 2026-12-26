@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { useApp } from '../AppContext';
+import { addRuns, RUN_BUSY } from '../addRuns';
 import { callDmm, errorText } from '../dmmCall';
 import { PROVIDER_META, PROVIDERS } from '../model';
 import { searchToken } from '../searchToken';
@@ -19,10 +20,8 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 	const [plan, setPlan] = useState<SeasonPlan | null>(null);
 	const [status, setStatus] = useState('');
 	const [phase, setPhase] = useState<'pick' | 'planning' | 'ready' | 'running' | 'done'>('pick');
-	const stop = useRef(false);
-	useEffect(() => () => {
-		stop.current = true;
-	}, []);
+	const stop = useRef<AbortController | null>(null);
+	useEffect(() => () => stop.current?.abort(), []);
 	const providers = PROVIDERS.filter(hasCache).filter((provider) => snapshot.connected[provider]);
 
 	const ask: AskSeasons = async (seasons, mode) => {
@@ -43,14 +42,15 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 		}
 	};
 	const start = async (made: SeasonPlan) => {
-		stop.current = false;
+		if (addRuns.busy) return setStatus(RUN_BUSY);
+		const own = (stop.current = new AbortController());
 		setPhase('running');
 		try {
-			const run = await runSeasonPlan(made, (hash) => addCached(made.provider, hash), (season) => setStatus(`Adding season ${season}…${made.provider === 'rd' ? ' Real-Debrid takes about one add a minute.' : ''}`), () => stop.current);
+			const run = await addRuns.only(made.provider, own, () => runSeasonPlan(made, (hash) => addCached(made.provider, hash), (season) => setStatus(`Adding season ${season}…${made.provider === 'rd' ? ' Real-Debrid takes about one add a minute.' : ''}`), own.signal));
 			setStatus([
 				`${run.added} ${run.added === 1 ? 'release' : 'releases'} added.`,
 				run.missing.length ? `Not complete: season ${run.missing.join(', ')}.` : 'Every season is there.',
-				run.refused ? 'Real-Debrid stopped taking adds. Try again in a while.' : '',
+				run.refused ? `${PROVIDER_META[made.provider].label} stopped taking adds. Try again in a while.` : '',
 			].filter(Boolean).join('\n'));
 		} catch (caught) {
 			setStatus(errorText(caught));
@@ -58,7 +58,7 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 		setPhase('done');
 	};
 	const close = () => {
-		stop.current = true;
+		stop.current?.abort();
 		onClose();
 	};
 
@@ -69,7 +69,7 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 			{phase === 'pick' ? providers.map((provider) => <SmallButton key={provider} label={PROVIDER_META[provider].label} accessibilityLabel={`Add to ${PROVIDER_META[provider].label}`} onPress={() => void prepare(provider)} />) : null}
 			{phase === 'pick' && !providers.length ? <Text style={{ color: theme.muted, fontSize: 14 }}>Connect a provider in Accounts first.</Text> : null}
 			{phase === 'ready' && plan?.summary.totalAddCount ? <SmallButton label={`Add ${plan.summary.totalAddCount} to ${PROVIDER_META[plan.provider].label}`} onPress={() => void start(plan)} /> : null}
-			{phase === 'running' ? <SmallButton label="Stop" onPress={() => { stop.current = true; setStatus('Stopping after this add…'); }} /> : null}
+			{phase === 'running' ? <SmallButton label="Stop" onPress={() => { stop.current?.abort(); setStatus('Stopping after this add…'); }} /> : null}
 		</Sheet>
 	);
 }
