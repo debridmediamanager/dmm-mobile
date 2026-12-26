@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('./providerApi', () => ({ cacheRequest: async () => ({}) }));
 import type { LibraryItem } from './model';
 import type { SearchResult } from './web/services/mediasearch';
-import { RD_SPACING_MS } from './addRuns';
 import { describePlan, listedSeason, planSeasons, runSeasonPlan, type AddOutcome, type AskSeasons, type ShowSeasons } from './seasonAdder';
 
 const hash = (letter: string) => letter.repeat(40);
@@ -48,13 +47,13 @@ describe('adding every season', () => {
 		expect(await runSeasonPlan(plan, async (each) => (each === hash('a') ? 'uncached' : 'added'), () => undefined, going, nowait)).toEqual({ added: 1, missing: [], refused: false });
 	});
 
-	it('spaces Real-Debrid adds, waits out a pause, and gives up on a longer refusal', async () => {
+	it('waits out a pause, and gives up on a longer refusal', async () => {
 		const plan = await planSeasons(show, 'rd', [], {}, server({ 1: [pack('a', 'Some.Show.S01', [1], 4)], 2: [pack('b', 'Some.Show.S02', [2], 4)], 3: [pack('c', 'Some.Show.S03', [3], 4)] }));
 		const waits: number[] = [];
 		const wait = async (ms: number) => void waits.push(ms);
 		const answers: AddOutcome[] = ['added', 'paused', 'added', 'added'];
 		expect((await runSeasonPlan(plan, async () => answers.shift()!, () => undefined, going, wait)).added).toBe(3);
-		expect(waits).toEqual([RD_SPACING_MS, 30_000, RD_SPACING_MS]);
+		expect(waits).toEqual([30_000]);
 		const add = vi.fn(async (): Promise<AddOutcome> => 'paused');
 		expect(await runSeasonPlan(plan, add, () => undefined, going, nowait)).toEqual({ added: 0, missing: [1, 2, 3], refused: true });
 		expect(add).toHaveBeenCalledTimes(5);

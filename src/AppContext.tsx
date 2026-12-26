@@ -77,6 +77,8 @@ interface AppContextValue {
 	providerToken(provider: ProviderId): Promise<string | null>;
 	/** The same with the account it belongs to. */
 	providerAccount(provider: ProviderId): Promise<{ id: string; token: string } | null>;
+	/** Whether the account signed in now still is, asked later: for work that outlives the press that began it. */
+	sameAccount(provider: ProviderId): () => boolean;
 	/** One provider's login, renewed if due, for DMM Cast; everything this device would hand a linked TV; the Easynews login to cast with. */
 	login(provider: ProviderId): Promise<StoredCredential>;
 	deviceState(): Promise<BrowserState>;
@@ -223,6 +225,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	const browserState = useCallback(() => session.browserState(), [session]);
 	const providerToken = useCallback((provider: ProviderId) => session.providerToken(provider), [session]);
 	const providerAccount = useCallback((provider: ProviderId) => session.providerAccount(provider), [session]);
+	const sameAccount = useCallback((provider: ProviderId) => session.sameAccount(provider), [session]);
 	const login = useCallback((provider: ProviderId) => session.login(provider), [session]);
 	const deviceState = useCallback(() => session.deviceState(), [session]);
 	const easynewsLogin = useCallback(() => session.easynewsLogin(), [session]);
@@ -264,6 +267,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			searchLogins,
 			providerToken,
 			providerAccount,
+			sameAccount,
 			login,
 			deviceState,
 			easynewsLogin,
@@ -281,7 +285,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			trackersAvailable: session.hasRealLogin,
 			syncs: session.titleIdentities().length > 0,
 		}),
-		[searchLogins, merge, heldLinks, cachedHashes, titleIdentity, loginForDmm, login, deviceState, easynewsLogin, providerToken, providerAccount, savedAccounts, addAccount, switchAccount, forgetAccount, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[searchLogins, merge, heldLinks, cachedHashes, titleIdentity, loginForDmm, login, deviceState, easynewsLogin, providerToken, providerAccount, sameAccount, savedAccounts, addAccount, switchAccount, forgetAccount, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

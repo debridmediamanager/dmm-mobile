@@ -43,12 +43,12 @@ import { SEND_LABEL, useSend } from './TransfersScreen';
 import { UsenetReleases } from './UsenetReleases';
 import { useCachedAdd } from './useCachedAdd';
 import { openStremio, useCast } from './castParts';
-import { reportAdd } from '../availabilityReports';
+import { reportAdd, sameScope } from '../availabilityReports';
 import { clearedToAdd } from '../programGuard';
 import { castName, episodesToCast } from '../cast';
 import { airedEpisodeCount } from '../web/utils/seasonPacks';
-import { addRuns, pause, RUN_BUSY, spacingFor } from '../addRuns';
-import { listedSeason, runSeasonPlan, type SeasonPlan } from '../seasonAdder';
+import { addRuns, RUN_BUSY } from '../addRuns';
+import { listedSeason, runSeasonPlan, waitOut, type SeasonPlan } from '../seasonAdder';
 import { isRdBlockedFilename } from '../web/utils/rdFilenameFilter';
 import { isCyrillicLed } from '../web/utils/cyrillicLed';
 
@@ -158,7 +158,7 @@ export function ReleasesScreen({ route, navigation }: Props) {
 
 function Results({ target, facts, episode }: { target: ReleaseTarget; facts: ShowFacts; episode?: number }) {
 	const theme = useAppTheme();
-	const { snapshot, searchLogins, sponsor, addMany, remove, browserState, providerToken } = useApp();
+	const { snapshot, searchLogins, sponsor, addMany, remove, browserState, providerToken, sameAccount } = useApp();
 	const openCopy = useOpenCopy();
 	const { send } = useSend();
 	const addCached = useCachedAdd(target.imdbId);
@@ -295,11 +295,12 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	const add = async (row: SearchResult, provider: ProviderId, cachedOnly = false): Promise<boolean> => {
 		const made: { id: string; ready?: boolean }[] = [];
 		const marked = availableOn(row, provider);
+		const still = sameScope(sameAccount(provider));
 		const token = await providerToken(provider);
 		if (!(await clearedToAdd(provider, token, row.hash))) return false;
 		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')), onAdded: (id, ready) => made.push({ id, ready }) });
 		// An add that failed half-way (the file choice, say) shows nothing about the cache.
-		for (const { id, ready } of made) if (token && (!failed.length || ready === false)) void reportAdd({ provider, token, hash: row.hash, id, imdbId: target.imdbId }, ready, marked);
+		for (const { id, ready } of made) if (token && (!failed.length || ready === false)) void reportAdd({ provider, token, hash: row.hash, id, imdbId: target.imdbId, still }, ready, marked);
 		if (failed.length) throw new Error(failed[0].message);
 		return true;
 	};
@@ -377,11 +378,12 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		const own = beginRun(plan.provider);
 		if (!own) return;
 		setRun(`Adding to ${label}…`);
+		const adding = { signal: own.signal, still: sameAccount(plan.provider) };
 		let tried = 0;
 		try {
-			const done = await addRuns.only(plan.provider, own, () => runSeasonPlan(plan, (hash) => {
+			const done = await addRuns.only(plan.provider, () => runSeasonPlan(plan, (hash) => {
 				setRun(`Adding release ${++tried} to ${label}…${plan.provider === 'rd' ? ' It takes about one a minute.' : ''}`);
-				return addCached(plan.provider, hash);
+				return addCached(plan.provider, hash, true, adding);
 			}, () => undefined, own.signal));
 			Alert.alert(done.added ? `${done.added} added to ${label}` : `Nothing added to ${label}`, done.refused ? `${label} stopped taking adds. Try again in a while.` : done.missing.length ? 'Some releases were not cached after all and were taken out again.' : target.title);
 		} catch (error) {
@@ -398,26 +400,24 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		const rows = shown.filter((row) => !availableOn(row, provider) && !copyOn(row, provider) && !(provider === 'rd' && isRdBlockedFilename(row.title))).slice(0, limit > 0 ? limit : undefined);
 		const own = beginRun(provider);
 		if (!own) return;
-		let found = 0, asked = 0, pauses = 0;
+		const checking = { signal: own.signal, still: sameAccount(provider) };
+		let found = 0, asked = 0;
 		const checkAll = async () => {
 			for (const row of rows) {
 				if (own.signal.aborted) break;
 				setRun(`Checking ${label}: ${asked} of ${rows.length}, ${found} cached${provider === 'rd' ? '. It takes about one a minute.' : ''}`);
-				if (asked) await pause(spacingFor(provider), own.signal);
-				if (own.signal.aborted) break;
-				const outcome = await addCached(provider, row.hash, false);
-				asked++;
+				const outcome = await waitOut(() => addCached(provider, row.hash, false, checking), own.signal);
 				if (outcome === 'paused') {
-					if (++pauses >= 5) throw new Error(`${label} stopped taking adds. Try again in a while.`);
-					continue;
+					if (own.signal.aborted) break;
+					throw new Error(`${label} stopped taking adds. Try again in a while.`);
 				}
-				pauses = 0;
+				asked++;
 				if (outcome === 'added') found++;
 				search.mark(row.hash, provider, outcome === 'added');
 			}
 		};
 		try {
-			await addRuns.only(provider, own, checkAll);
+			await addRuns.only(provider, checkAll);
 			Alert.alert(`${label}: ${found} of ${asked} cached`, asked < rows.length ? 'The rest were not checked.' : target.title);
 		} catch (error) {
 			Alert.alert(`Could not check ${label}`, error instanceof Error ? error.message : String(error));
@@ -436,7 +436,6 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	};
 	/** Adds the best film a service has ready, and only if it is: nothing is left downloading (DMM web's Instant RD). */
 	const addBest = (row: SearchResult, provider: ProviderId) => void working(row, 'Adding…', `Could not add it to ${PROVIDER_META[provider].label}`, async () => {
-		if (addRuns.busy(provider)) throw new Error(RUN_BUSY);
 		if (!(await clearedToAdd(provider, await providerToken(provider), row.hash))) return;
 		const outcome = await addCached(provider, row.hash);
 		const { label } = PROVIDER_META[provider];
@@ -511,7 +510,6 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		for (const provider of (['rd', 'ad', 'dl'] as const).filter((each) => connected[each] && !copyOn(row, each))) {
 			const { label } = PROVIDER_META[provider];
 			actions.push({ label: `Check ${label}`, onPress: () => void working(row, `Checking ${label}…`, `Could not check ${label}`, async () => {
-				if (addRuns.busy(provider)) throw new Error(RUN_BUSY);
 				const outcome = await addCached(provider, row.hash, false);
 				if (outcome === 'paused') throw new Error(`${label} is not taking adds right now. Try again in a few minutes.`);
 				search.mark(row.hash, provider, outcome === 'added');

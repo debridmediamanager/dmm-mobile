@@ -1,9 +1,11 @@
+import { inTurn, moment, stayedSince, stays } from './addTurns';
 import { PROVIDER_META, type LibraryItem, type ProviderId } from './model';
-import { addMagnet, deleteLibraryItem, getLibraryDetail, listLibrary, ProviderApiError } from './providerApi';
+import { addMagnet, deleteLibraryItem, getLibraryDetail, listLibrary, premiumizeTransfers, ProviderApiError, refusesFurtherAdds } from './providerApi';
 import type { AddOutcome } from './seasonAdder';
 
 /** How long an add may take to show as ready before it counts as not cached. */
 const READY_WITHIN_MS = 12_000;
+const LOOKS_REFUSED = 6;
 const REMOVE_TRIES = 5;
 type Wait = (ms: number) => Promise<void>;
 const sleep: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -22,7 +24,7 @@ export interface CachedAddOptions {
 }
 
 /** What a failed add says of the release. Only the provider's own "not cached" is a miss; a refused login or a spent quota is thrown. */
-function outcomeOf(error: unknown): AddOutcome {
+export function outcomeOf(error: unknown): AddOutcome {
 	if (!(error instanceof ProviderApiError)) throw error;
 	const { status = 0, code, reason } = error;
 	if (reason === 'DOWNLOAD_NOT_CACHED' || reason === 'notAddTorrent') return 'uncached';
@@ -30,25 +32,31 @@ function outcomeOf(error: unknown): AddOutcome {
 	throw error;
 }
 
-/** Whether a transfer just added is ready within the time a cached one takes. Asks the provider itself, one request in two seconds on Real-Debrid. */
+/**
+ * Whether a transfer just added is ready within the time a cached one takes. Asks the provider itself, one request in two
+ * seconds on Real-Debrid. Looks that fail are spaced out and decide nothing: the next answer does, and a refusal of the
+ * login or a sixth failure in a row is thrown.
+ */
 export async function becomesReady(provider: ProviderId, token: string, id: string, wait: Wait = sleep): Promise<boolean> {
 	const every = provider === 'rd' ? 2_000 : 1_000;
-	// Premiumize's detail is its whole list anyway, and Offcloud's cannot be read for a single file.
-	const look = async () => (provider === 'pm' || provider === 'oc' ? (await listLibrary(provider, token)).find((item) => item.id === id) : await getLibraryDetail(provider, token, id));
-	let answered = false;
-	let failure: unknown = null;
-	for (let waited = 0; waited < READY_WITHIN_MS; waited += every) {
-		await wait(every);
+	// Offcloud's detail cannot be read for a single file.
+	const look = async () => (provider === 'pm' || provider === 'oc' ? (await listing(provider, token)).find((item) => item.id === id) : await getLibraryDetail(provider, token, id));
+	let waited = 0;
+	let failures = 0;
+	for (;;) {
+		const pause = every * 2 ** Math.min(failures, 3);
+		await wait(pause);
+		waited += pause;
 		try {
 			if ((await look())?.status === 'finished') return true;
-			answered = true;
+			failures = 0;
+			if (waited >= READY_WITHIN_MS) return false;
 		} catch (error) {
-			failure = error;
+			if (refusesFurtherAdds(error) || ++failures === LOOKS_REFUSED) throw error;
 		}
 	}
-	if (!answered) throw failure;
-	return false;
 }
+const listing = (provider: ProviderId, token: string) => (provider === 'pm' ? premiumizeTransfers(token) : listLibrary(provider, token));
 
 async function takeOut(provider: ProviderId, token: string, id: string, wait: Wait): Promise<void> {
 	for (let tries = 1; ; tries++) {
@@ -62,43 +70,38 @@ async function takeOut(provider: ProviderId, token: string, id: string, wait: Wa
 	}
 }
 
-/** Two adds of one release would answer for each other: they go one after the other. */
-const turns = new Map<string, Promise<unknown>>();
-
 /**
  * Adds a release and keeps it only when it is ready at once: nothing is left downloading. It needs no screen and no
  * library listing of ours, and takes out only a transfer it made itself.
  */
 export function cachedAdd({ provider, hash }: Release, token: string, options: CachedAddOptions = {}, wait: Wait = sleep): Promise<AddOutcome> {
-	const key = `${provider}:${hash.toLowerCase()}`;
-	const turn = (turns.get(key) ?? Promise.resolve()).then(() => tryAdd(provider, token, hash, options, wait));
-	const over = turn.then(() => undefined, () => undefined).then(() => void (turns.get(key) === over && turns.delete(key)));
-	turns.set(key, over);
-	return turn;
+	return inTurn(provider, hash, () => tryAdd(provider, token, hash, options, wait));
 }
 
 async function tryAdd(provider: ProviderId, token: string, hash: string, { keep = true, onCached, onMissed }: CachedAddOptions, wait: Wait): Promise<AddOutcome> {
 	const made: { id: string | null; ready?: boolean } = { id: null };
 	let before = new Set<string>();
+	const listedAt = moment();
 	let held: LibraryItem | undefined;
 	let kept = false;
 	const attempt = async (): Promise<AddOutcome> => {
 		try {
 			// Real-Debrid makes a new torrent of every add. The others answer with the transfer they have, which is the user's.
 			if (provider !== 'rd') {
-				const rows = await listLibrary(provider, token);
+				// Premiumize's transfers name no hash; an add it already has is known by its id below.
+				const rows = await listing(provider, token);
 				held = rows.find((item) => item.hash.toLowerCase() === hash.toLowerCase());
 				if (held) return held.status === 'finished' ? 'added' : 'uncached';
 				before = new Set(rows.map((item) => item.id));
 			}
-			await addMagnet(provider, token, hash, undefined, { cachedOnly: provider === 'tb', onAdded: (id, ready) => Object.assign(made, { id, ready }) });
+			await addMagnet(provider, token, hash, undefined, { cachedOnly: provider === 'tb', trial: true, onAdded: (id, ready) => Object.assign(made, { id, ready }) });
 			if (!made.id) throw new ProviderApiError(provider, `${PROVIDER_META[provider].label} named no transfer for the add.`, 'invalid_response');
 			return (made.ready ?? (await becomesReady(provider, token, made.id, wait))) ? 'added' : 'uncached';
 		} catch (error) {
 			return outcomeOf(error);
 		}
 	};
-	const mine = () => made.id !== null && !before.has(made.id);
+	const mine = () => made.id !== null && !before.has(made.id) && !stayedSince(made.id, listedAt);
 	try {
 		const outcome = await attempt();
 		kept = keep && outcome === 'added';
@@ -109,6 +112,6 @@ async function tryAdd(provider: ProviderId, token: string, hash: string, { keep 
 		if (outcome === 'uncached' && !held && (mine() || !made.id)) await onMissed?.(made.id);
 		return outcome;
 	} finally {
-		if (mine() && !kept) await takeOut(provider, token, made.id!, wait);
+		if (mine()) await (kept ? stays(made.id!) : takeOut(provider, token, made.id!, wait));
 	}
 }

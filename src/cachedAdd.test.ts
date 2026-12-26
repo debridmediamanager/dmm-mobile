@@ -123,6 +123,31 @@ describe('an instant add', () => {
 		expect(service.rows).toEqual([]);
 	});
 
+	it('takes one look and then refusals for no answer', async () => {
+		const service = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 2 ? [429, { error: 'too_many_requests' }] : null));
+		expect(await add('rd')).toBe('paused');
+		expect(service.rows).toEqual([]);
+		const refused = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 2 ? [401, { error: 'bad_token' }] : null));
+		await expect(add('rd')).rejects.toThrow('bad_token');
+		expect(refused.count('GET /torrents/info')).toBe(3);
+	});
+
+	it('watches a Premiumize add by its transfers alone', async () => {
+		const old = Array.from({ length: 200 }, (_, n) => ({ id: `old${n}`, name: `x${n}`, status: 'finished' }));
+		let made = false;
+		const asked: string[] = [];
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			const path = new URL(url).pathname.replace('/api/', '');
+			asked.push(path);
+			if (path === 'transfer/create') made = true;
+			const answer = { 'transfer/list': { status: 'success', transfers: [...old, ...(made ? [{ id: 'new', name: 'x', status: 'running', progress: 0.1 }] : [])] }, 'transfer/create': { status: 'success', id: 'new' }, 'folder/list': { status: 'success', content: [] }, 'item/listall': { status: 'success', files: [] }, 'transfer/delete': { status: 'success' } }[path];
+			return new Response(JSON.stringify(answer ?? {}), { status: answer ? 200 : 404 });
+		}));
+		expect(await add('pm')).toBe('uncached');
+		expect(asked.length).toBeLessThan(20);
+		expect([...new Set(asked)].sort()).toEqual(['transfer/create', 'transfer/delete', 'transfer/list']);
+	});
+
 	it.each([
 		['tb', { mylist: { success: true, data: [] }, createtorrent: { success: true, data: { hash: HASH, torrent_id: 1 } } }, 'tb:1'],
 		['dl', { 'seedbox/list': { success: true, value: [], pagination: { next: -1 } }, 'seedbox/add': { success: true, value: { id: 'x1', downloadPercent: 100, status: 100 } } }, 'dl:x1'],

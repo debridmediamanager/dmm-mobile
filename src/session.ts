@@ -14,7 +14,9 @@ import {
 	heldLinks,
 	refusesFurtherAdds,
 	reinsertItem,
+	tooManyRequests,
 	type AddOptions,
+	type Listing,
 	type CacheProbe,
 	type ProbeProvider,
 	type PickedFile,
@@ -37,6 +39,9 @@ import { loadSettings, saveSetting, type SettingName } from './settings';
 import { isDemoToken, withDemo } from './demo';
 import { SimklAccount } from './simkl';
 import { TraktAccount } from './trakt';
+import { addRuns, pause } from './addRuns';
+import { moment } from './addTurns';
+import { PROVIDER_META } from './model';
 import { runBulk, type BulkResult } from './core';
 
 export type { BulkResult };
@@ -60,11 +65,17 @@ export interface SessionApi {
 }
 
 export interface AddManyOptions extends AddOptions {
-	spacingMs?: number;
+	/** One add of a run: spaced from the last one the service was given. */
+	paced?: boolean;
 	signal?: AbortSignal;
 }
 /** Why the entries left when a paced add was stopped are not added. */
 export const STOPPED = 'Stopped';
+/** A batch leaves a service that limits it alone for this long, and gives up at the next limit after so many. */
+const QUIET_MS = 30_000;
+const QUIET_TRIES = 3;
+/** How old AllDebrid's listing may get: what another device adds meanwhile is not on it. */
+const LISTED_FOR_MS = 30_000;
 
 export interface SessionSnapshot {
 	connected: Record<ProviderId, boolean>;
@@ -754,7 +765,7 @@ export class LibrarySession {
 	async add(provider: ProviderId, magnet: string, account?: string): Promise<void> {
 		const token = await this.tokenFor(provider);
 		if (account !== undefined && this.credentials[provider]?.id !== account) throw new Error('This was meant for another account. Switch to it first.');
-		await this.api.addMagnet(provider, token, magnet);
+		await this.inLine(provider, () => this.api.addMagnet(provider, token, magnet));
 		await this.refreshAfterAdd(provider);
 	}
 
@@ -764,38 +775,80 @@ export class LibrarySession {
 		setTimeout(() => void this.refreshProvider(provider), LATE_LISTING_MS);
 	}
 
-	/** Magnets, bare hashes and (TorBox) web links; the list refreshes once afterwards. `spacingMs` paces them, `signal` stops the rest. */
-	async addMany(provider: ProviderId, entries: readonly AddEntry[], { spacingMs = 0, signal, ...options }: AddManyOptions = {}, onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
+	/** One after another on the two that pause or lock an account for adds that come too fast. */
+	private inLine<T>(provider: ProviderId, add: () => Promise<T>): Promise<T> {
+		return provider === 'rd' || provider === 'dl' ? addRuns.single(provider, add) : add();
+	}
+
+	/** Whether the account signed in now still is, asked later: not after a switch or a sign-out. A renewed key is the same account's. */
+	sameAccount(provider: ProviderId): () => boolean {
+		const [generation, id, token] = [this.generations[provider], this.credentials[provider]?.id, this.tokens[provider]];
+		// Installs from before accounts were told apart kept no id.
+		return () => generation === this.generations[provider] && (id ? id === this.credentials[provider]?.id : token === this.tokens[provider]);
+	}
+
+	/**
+	 * Magnets, bare hashes and (TorBox) web links, all to the account signed in at the start; the list refreshes once
+	 * afterwards. Real-Debrid and Debrid-Link take them one after another with every other add of the app, `paced` as a
+	 * run's; `signal` stops the rest. What cannot be added is in the result, never thrown.
+	 */
+	async addMany(provider: ProviderId, entries: readonly AddEntry[], { paced = false, signal = new AbortController().signal, ...options }: AddManyOptions = {}, onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
+		const still = this.sameAccount(provider);
 		let refused: unknown = null;
-		let first = true;
-		// AllDebrid needs its library to tell a new magnet from one it had: listed once for the batch, not for each.
-		if (provider === 'ad' && options.cachedOnly && entries.length > 1) options.listed = await this.api.listLibrary('ad', await this.tokenFor('ad'));
+		let quietUntil = 0;
+		let limits = 0;
+		// AllDebrid needs its library to tell a new magnet from one it had: listed for the batch, not for each, and again before it is old.
+		let listing: (Listing & { until: number }) | undefined;
+		const listed = (token: string) => () => {
+			if (listing && Date.now() < listing.until) return listing;
+			const at = moment();
+			const items = this.api.listLibrary(provider, token);
+			items.catch(() => (listing = undefined));
+			return (listing = { at, until: Date.now() + LISTED_FOR_MS, items });
+		};
+		const addOne = async (entry: AddEntry, onAdded: AddOptions['onAdded']): Promise<void> => {
+			if (refused) throw refused;
+			if (signal.aborted) throw new Error(STOPPED);
+			const token = still() ? await this.tokenFor(provider) : '';
+			if (!still()) throw (refused = new Error(`${PROVIDER_META[provider].label} is signed in to another account now, or to none. The rest was not added.`));
+			if (entry.kind === 'url') {
+				if (provider !== 'tb') throw new Error('Only TorBox downloads web links.');
+				return this.api.addWebDownload(token, entry.url);
+			}
+			return this.api.addMagnet(provider, token, entry.kind === 'magnet' ? entry.magnet : entry.hash, undefined, { ...options, onAdded, ...(provider === 'ad' && options.cachedOnly && entries.length > 1 ? { listed: listed(token) } : {}) });
+		};
+		const work = async (entry: AddEntry): Promise<void> => {
+			for (;;) {
+				await pause(quietUntil - Date.now(), signal);
+				let made = false;
+				const add = () => addOne(entry, (id, ready) => {
+					made = true;
+					options.onAdded?.(id, ready);
+				}).then(() => true);
+				try {
+					if (!(await (paced ? addRuns.paced(provider, signal, add) : this.inLine(provider, add)))) throw new Error(STOPPED);
+					limits = 0;
+					return;
+				} catch (error) {
+					if (refusesFurtherAdds(error)) refused = error;
+					// One release has somebody waiting for the answer, and Real-Debrid would hold what it already took twice.
+					if (!tooManyRequests(error) || entries.length === 1 || (made && provider === 'rd')) throw error;
+					if (Date.now() >= quietUntil) {
+						quietUntil = Date.now() + QUIET_MS;
+						if (++limits > QUIET_TRIES) refused = error;
+					}
+					if (refused) throw refused;
+				}
+			}
+		};
 		try {
 			return await runBulk(
 				entries,
-				async (entry) => {
-					if (refused) throw refused;
-					if (spacingMs && !first && !signal?.aborted) {
-						await new Promise<void>((resolve) => {
-							const timer = setTimeout(resolve, spacingMs);
-							signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
-						});
-					}
-					if (signal?.aborted) throw new Error(STOPPED);
-					first = false;
-					const token = await this.tokenFor(provider);
-					if (entry.kind === 'url') {
-						if (provider !== 'tb') throw new Error('Only TorBox downloads web links.');
-						await this.api.addWebDownload(token, entry.url);
-					} else await this.api.addMagnet(provider, token, entry.kind === 'magnet' ? entry.magnet : entry.hash, undefined, options).catch((error) => {
-						if (refusesFurtherAdds(error)) refused = error;
-						throw error;
-					});
-				},
+				work,
 				(entry) => (entry.kind === 'url' ? entry.url : entry.hash),
 				onProgress,
 				// RD answers parallel adds with a pause, DMM web paces Debrid-Link too, and one put.io refusal stands every call down for a minute.
-				provider === 'rd' || provider === 'dl' || provider === 'pt' ? 1 : 4
+				paced || provider === 'rd' || provider === 'dl' || provider === 'pt' ? 1 : 4
 			);
 		} finally {
 			await this.refreshAfterAdd(provider);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { addRuns, RD_SPACING_MS, RUN_BUSY } from '../addRuns';
+import { addRuns, RUN_BUSY } from '../addRuns';
 import { useApp } from '../AppContext';
 import { clearedToAdd } from '../programGuard';
 import { confirmNativeAction } from '../confirmAction';
@@ -215,10 +215,10 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 			const work = () => addMany(
 				provider,
 				targets.map((row) => entry(provider, row, bulk)),
-				{ cachedOnly: true, spacingMs: bulk && provider === 'rd' ? RD_SPACING_MS : 0, signal: run?.signal },
+				{ cachedOnly: true, paced: bulk && (provider === 'rd' || provider === 'dl'), signal: run?.signal },
 				(finished, total) => say(`${finished} of ${total} to ${label}`)
 			);
-			const result = await (run ? addRuns.only(provider, run, work) : work());
+			const result = await (run ? addRuns.only(provider, work) : work());
 			const failed = result.failed.filter((failure) => failure.message !== STOPPED);
 			if (!mounted.current) return;
 			setSelected(NOBODY);

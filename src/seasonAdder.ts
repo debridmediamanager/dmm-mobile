@@ -1,4 +1,4 @@
-import { pause, spacingFor } from './addRuns';
+import { pause } from './addRuns';
 import type { LibraryItem, ProviderId, ProviderTokens } from './model';
 import { cachedOnOffcloud, cachedOnPremiumize, cachedOnTorBox } from './releaseProviders';
 import { availableOn, type CachedProvider } from './releaseView';
@@ -155,32 +155,28 @@ export interface SeasonRun {
 const PAUSE_MS = 30_000;
 const GIVE_UP_AFTER = 5;
 
-/** One add at a time, the next candidate when one is not cached; a pack that covers several seasons is added once. */
+/** Asks again after a pause. 'paused' is then a refusal longer than any pause seen, or a stop. */
+export async function waitOut(add: () => Promise<AddOutcome>, signal: AbortSignal, wait: (ms: number) => Promise<void> = (ms) => pause(ms, signal)): Promise<AddOutcome> {
+	for (let refusals = 1; !signal.aborted; refusals++) {
+		const outcome = await add();
+		if (outcome !== 'paused' || refusals === GIVE_UP_AFTER) return outcome;
+		await wait(PAUSE_MS);
+	}
+	return 'paused';
+}
+
+/** One add at a time, spaced by `add` itself; the next candidate when one is not cached; a pack that covers several seasons is added once. */
 export async function runSeasonPlan(plan: SeasonPlan, add: AddCached, onSeason: (season: number) => void, signal: AbortSignal, wait: (ms: number) => Promise<void> = (ms) => pause(ms, signal)): Promise<SeasonRun> {
 	const done = new Set<string>();
 	const run: SeasonRun = { added: 0, missing: plan.summary.gaps.map((entry) => entry.season), refused: false };
-	let refusals = 0;
-	let started = false;
 	const over = () => signal.aborted || run.refused;
-	const once = async (hash: string): Promise<AddOutcome> => {
-		if (started) await wait(spacingFor(plan.provider));
-		started = true;
-		for (;;) {
-			if (over()) return 'paused';
-			const outcome = await add(hash);
-			if (outcome !== 'paused') {
-				refusals = 0;
-				return outcome;
-			}
-			run.refused = ++refusals >= GIVE_UP_AFTER;
-			if (!run.refused) await wait(PAUSE_MS);
-		}
-	};
 	const first = async (candidates: SeasonCandidate[]): Promise<Candidate | null> => {
 		for (const candidate of candidates) {
 			if (done.has(lower(candidate.hash))) return candidate;
 			if (over()) return null;
-			if ((await once(candidate.hash)) !== 'added') continue;
+			const outcome = await waitOut(() => add(candidate.hash), signal, wait);
+			run.refused = outcome === 'paused' && !signal.aborted;
+			if (outcome !== 'added') continue;
 			done.add(lower(candidate.hash));
 			run.added++;
 			return candidate;

@@ -1,5 +1,6 @@
 import { pmHashes } from './pmHashes';
 import { findProgram, type ListedFile } from './web/utils/programFiles';
+import { inTurn, moment, stayedSince, stays } from './addTurns';
 import type {
 	LibraryFile,
 	LibraryItem,
@@ -810,6 +811,12 @@ async function listTorBox(token: string, signal?: AbortSignal): Promise<LibraryI
 	];
 }
 
+/** Premiumize's transfers alone, in one request: the rest of its library takes two more, and one for each transfer whose hash is not known. */
+export async function premiumizeTransfers(token: string): Promise<LibraryItem[]> {
+	const { body } = await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/transfer/list`, token, {});
+	return buildPremiumizeItems(asArray<PremiumizeTransfer>(assertPremiumize(body).transfers), [], []);
+}
+
 async function listPremiumize(token: string, signal?: AbortSignal): Promise<LibraryItem[]> {
 	const [transferResult, rootResult, filesResult] = await Promise.all([
 		formRequest<{ status?: string; transfers?: PremiumizeTransfer[] }>('pm', `${PM_BASE}/transfer/list`, token, {}, signal),
@@ -1306,17 +1313,26 @@ export async function listedFiles(provider: 'pm' | 'oc', token: string, hash: st
 	return asArray<{ folder?: unknown; filename?: unknown; size?: unknown }>(answer?.files).map((file) => ({ path: [file.folder ?? []].flat().concat(String(file.filename ?? '')).join('/'), bytes: Number(file.size) || 0 }));
 }
 
+export interface Listing {
+	/** `moment()` just before it was asked for. */
+	at: number;
+	items: Promise<LibraryItem[]>;
+}
 export interface AddOptions {
 	/** TorBox and AllDebrid: add only what is cached already (a backup restore's default). */
 	cachedOnly?: boolean;
-	/** AllDebrid's library as listed just before a batch of adds, so that it is not listed again for each. */
-	listed?: LibraryItem[];
+	/** AllDebrid's library as a batch of adds listed it, and when, so that it is not listed again for each. */
+	listed?: () => Listing;
+	/** `cachedAdd`'s own, which has the release's turn already and may take the transfer out again. */
+	trial?: boolean;
 	/** Told the transfer's library id as soon as the provider names it, and whether it is cached where the answer says so. A later step can still fail. */
 	onAdded?: (id: string, ready?: boolean) => void;
 }
 
 /** What refuses every further add: a spent quota, or Debrid-Link's lock of an hour. */
 const NO_MORE_ADDS = ['maxTorrent', 'floodDetected', 'MAGNET_MUST_BE_PREMIUM', 'MAGNET_TOO_MANY_ACTIVE', 'FREE_TRIAL_LIMIT_REACHED'];
+/** Refused for its pace alone: the same request will do later. */
+export const tooManyRequests = (error: unknown): boolean => error instanceof ProviderApiError && error.status === 429 && error.reason !== 'floodDetected';
 /** Whether the next add would be refused too: for the login, or for one of those. */
 export const refusesFurtherAdds = (error: unknown): boolean =>
 	error instanceof ProviderApiError && (error.status === 401 || error.status === 403 || [error.code, error.reason ?? ''].some((code) => code.startsWith('AUTH_') || NO_MORE_ADDS.includes(code)));
@@ -1365,6 +1381,17 @@ export async function addMagnet(
 	if (!/^magnet:\?/i.test(magnet) || !isBtih(magnetHash(magnet))) {
 		throw new ProviderApiError(provider, 'The magnet must contain a valid v1 BTIH.', 'invalid_magnet');
 	}
+	if (!options.trial) {
+		let made: string | undefined;
+		const onAdded: AddOptions['onAdded'] = (id, ready) => {
+			made = id;
+			options.onAdded?.(id, ready);
+		};
+		return inTurn(provider, magnetHash(magnet), async () => {
+			await addMagnet(provider, token, magnetOrHash, signal, { ...options, onAdded, trial: true });
+			if (made) stays(made);
+		});
+	}
 	switch (provider) {
 		case 'rd': {
 			const result = await formRequest<Record<string, unknown>>('rd', `${RD_BASE}/torrents/addMagnet`, token, { magnet }, signal);
@@ -1375,7 +1402,8 @@ export async function addMagnet(
 		}
 		case 'ad': {
 			// AllDebrid answers a magnet it already has with that one's id: only what was not listed before may be taken out again.
-			const before = options.cachedOnly ? (options.listed ?? (await listAllDebrid(token, signal))) : [];
+			const listing: Listing | undefined = options.cachedOnly ? (options.listed?.() ?? { at: moment(), items: listAllDebrid(token, signal) }) : undefined;
+			const before = (await listing?.items) ?? [];
 			const held = before.find((item) => item.hash.toLowerCase() === magnetHash(magnet).toLowerCase());
 			if (held?.status === 'finished') return;
 			if (held) throw new ProviderApiError('ad', 'It is in your AllDebrid library, but not ready yet.', 'not_cached');
@@ -1390,7 +1418,7 @@ export async function addMagnet(
 			const uploaded = magnetResults[0];
 			if (uploaded) options.onAdded?.(`ad:${uploaded.id}`, uploaded.ready === true);
 			if (options.cachedOnly && uploaded && uploaded.ready !== true) {
-				if (!before.some((item) => item.id === `ad:${uploaded.id}`)) await formRequest('ad', `${AD_BASE}/magnet/delete`, token, { id: String(uploaded.id) }, signal);
+				if (!before.some((item) => item.id === `ad:${uploaded.id}`) && !stayedSince(`ad:${uploaded.id}`, listing!.at)) await formRequest('ad', `${AD_BASE}/magnet/delete`, token, { id: String(uploaded.id) }, signal);
 				throw new ProviderApiError('ad', 'Not cached on AllDebrid, so it was not kept.', 'not_cached');
 			}
 			return;
@@ -1479,6 +1507,7 @@ export async function addTorrentFile(provider: ProviderId, token: string, file: 
 			const body = assertAd(await multipart<unknown>(`${AD_BASE.replace('/v4.1', '/v4')}/magnet/upload/file`, 'files[]'));
 			const refused = asArray<Record<string, unknown>>(assertObject(body.data, 'ad').files).find((entry) => entry.error);
 			if (refused) throw new ProviderApiError('ad', errorText(refused.error, 'AllDebrid rejected the torrent file.'), 'provider_error');
+			for (const { id } of asArray<Record<string, unknown>>(assertObject(body.data, 'ad').files)) if (id) stays(`ad:${id}`);
 			return;
 		}
 		case 'tb':

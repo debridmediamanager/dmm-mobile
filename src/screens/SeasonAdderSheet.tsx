@@ -15,7 +15,7 @@ import { useCachedAdd } from './useCachedAdd';
 /** DMM web's "All seasons": says what it would add to one service, then adds it, here and with the screen on. */
 export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose: () => void }) {
 	const theme = useAppTheme();
-	const { searchLogins, snapshot } = useApp();
+	const { sameAccount, searchLogins, snapshot } = useApp();
 	const addCached = useCachedAdd(show.imdbId);
 	const [plan, setPlan] = useState<SeasonPlan | null>(null);
 	const [status, setStatus] = useState('');
@@ -44,9 +44,10 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 	const start = async (made: SeasonPlan) => {
 		if (addRuns.busy(made.provider)) return setStatus(RUN_BUSY);
 		const own = (stop.current = new AbortController());
+		const adding = { signal: own.signal, still: sameAccount(made.provider) };
 		setPhase('running');
 		try {
-			const run = await addRuns.only(made.provider, own, () => runSeasonPlan(made, (hash) => addCached(made.provider, hash), (season) => setStatus(`Adding season ${season}…${made.provider === 'rd' ? ' Real-Debrid takes about one add a minute.' : ''}`), own.signal));
+			const run = await addRuns.only(made.provider, () => runSeasonPlan(made, (hash) => addCached(made.provider, hash, true, adding), (season) => setStatus(`Adding season ${season}…${made.provider === 'rd' ? ' Real-Debrid takes about one add a minute.' : ''}`), own.signal));
 			setStatus([
 				`${run.added} ${run.added === 1 ? 'release' : 'releases'} added.`,
 				run.missing.length ? `Not complete: season ${run.missing.join(', ')}.` : 'Every season is there.',

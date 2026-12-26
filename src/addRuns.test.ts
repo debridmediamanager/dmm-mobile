@@ -7,13 +7,13 @@ afterEach(() => void vi.useRealTimers());
 it('lets one run of a service add at a time, and gives each its own stop', async () => {
 	const runs = new AddRuns();
 	const first = new AbortController();
-	const running = runs.only('rd', first, () => pause(60_000, first.signal));
+	const running = runs.only('rd', () => pause(60_000, first.signal));
 	expect(runs.busy('rd')).toBe(true);
 	const elsewhere = vi.fn(async () => undefined);
-	await runs.only('ad', new AbortController(), elsewhere);
+	await runs.only('ad', elsewhere);
 	expect(elsewhere).toHaveBeenCalledTimes(1);
 	const second = vi.fn(async () => undefined);
-	await expect(runs.only('rd', new AbortController(), second)).rejects.toThrow('still adding');
+	await expect(runs.only('rd', second)).rejects.toThrow('still adding');
 	expect(second).not.toHaveBeenCalled();
 	expect(runs.busy('rd')).toBe(true);
 	expect(first.signal.aborted).toBe(false);
@@ -22,18 +22,34 @@ it('lets one run of a service add at a time, and gives each its own stop', async
 	expect(runs.busy('rd')).toBe(false);
 });
 
-it('keeps the spacing between the last add of a run and the first of the next', async () => {
+it('spaces the adds of runs, counting those pressed in between, which wait for nothing but the one under way', async () => {
 	const runs = new AddRuns();
-	const failing = runs.only('rd', new AbortController(), async () => Promise.reject(new Error('no')));
-	await expect(failing).rejects.toThrow('no');
-	const next = vi.fn(async () => undefined);
-	const other = vi.fn(async () => undefined);
-	await runs.only('ad', new AbortController(), other);
-	expect(other).toHaveBeenCalledTimes(1);
-	const waiting = runs.only('rd', new AbortController(), next);
-	await vi.advanceTimersByTimeAsync(59_000);
-	expect(next).not.toHaveBeenCalled();
+	const { signal } = new AbortController();
+	const at: string[] = [];
+	const start = Date.now();
+	const add = (name: string) => async () => {
+		at.push(`${name} ${(Date.now() - start) / 1000}`);
+		await new Promise((resolve) => setTimeout(resolve, 5_000));
+		return name;
+	};
+	const first = runs.paced('rd', signal, add('run'));
 	await vi.advanceTimersByTimeAsync(1_000);
-	await waiting;
-	expect(next).toHaveBeenCalledTimes(1);
+	const pressed = runs.single('rd', add('pressed'));
+	const second = runs.paced('rd', signal, add('run'));
+	const elsewhere = runs.paced('ad', signal, add('other'));
+	await vi.advanceTimersByTimeAsync(100_000);
+	expect(await Promise.all([first, pressed, second, elsewhere])).toEqual(['run', 'pressed', 'run', 'other']);
+	expect(at).toEqual(['run 0', 'other 1', 'pressed 5', 'run 70']);
+});
+
+it('drops the add of a run stopped while it waited, and goes on after one that failed', async () => {
+	const runs = new AddRuns();
+	const own = new AbortController();
+	await expect(runs.single('rd', async () => Promise.reject(new Error('no')))).rejects.toThrow('no');
+	const add = vi.fn(async () => 'added');
+	const waiting = runs.paced('rd', own.signal, add);
+	own.abort();
+	expect(await waiting).toBeNull();
+	expect(add).not.toHaveBeenCalled();
+	expect(await runs.single('rd', add)).toBe('added');
 });

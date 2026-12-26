@@ -372,8 +372,10 @@ describe('adding many', () => {
 		try {
 			const add = vi.fn(async () => undefined);
 			const session = await setup('rd', add);
+			// Past any add of the tests before this one.
+			await vi.advanceTimersByTimeAsync(60_000);
 			const controller = new AbortController();
-			const adding = session.addMany('rd', entries, { spacingMs: 60_000, signal: controller.signal });
+			const adding = session.addMany('rd', entries, { paced: true, signal: controller.signal });
 			await vi.advanceTimersByTimeAsync(59_000);
 			expect(add).toHaveBeenCalledTimes(1);
 			await vi.advanceTimersByTimeAsync(2_000);
@@ -390,13 +392,59 @@ describe('adding many', () => {
 	it('lists AllDebrid once for a batch of cached-only adds, not for each', async () => {
 		const held = [{ ...row('ad:1'), provider: 'ad' as const }];
 		const listLibrary = vi.fn(async () => held);
-		const add = vi.fn(async (..._args: unknown[]) => undefined);
+		const listed: unknown[] = [];
+		const add = vi.fn(async (...args: unknown[]) => void listed.push(await (args[4] as { listed(): { items: Promise<unknown> } }).listed().items));
 		const saved = storage();
 		await saved.set('ad', 'token');
 		const session = new LibrarySession(saved, { ...api(listLibrary), addMagnet: add as never });
 		await session.loadCredentials();
 		await session.addMany('ad', entries, { cachedOnly: true });
-		expect(add.mock.calls.map((call) => (call[4] as { listed?: unknown }).listed)).toEqual(entries.map(() => held));
+		expect(listed).toEqual(entries.map(() => held));
+		// Once for them, once more to show what was added.
+		expect(listLibrary).toHaveBeenCalledTimes(2);
+	});
+	it('puts a library that cannot be listed down to each entry, instead of failing without a word', async () => {
+		const saved = storage();
+		await saved.set('ad', 'token');
+		const add = vi.fn(async (...args: unknown[]) => void (await (args[4] as { listed?: () => { items: unknown } }).listed?.().items));
+		const session = new LibrarySession(saved, { ...api(vi.fn(async () => Promise.reject(new Error('offline')))), addMagnet: add as never });
+		await session.loadCredentials();
+		const result = await session.addMany('ad', entries, { cachedOnly: true });
+		expect(result.failed.map((failure) => failure.message)).toEqual(['offline', 'offline', 'offline']);
+	});
+	it('gives Real-Debrid one add at a time, whoever asks', async () => {
+		let going = 0, most = 0;
+		const session = await setup('rd', async () => {
+			most = Math.max(most, ++going);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			going--;
+		});
+		await Promise.all([session.addMany('rd', entries), session.addMany('rd', entries.slice(0, 1)), session.add('rd', entries[1].hash)]);
+		expect(most).toBe(1);
+	});
+	it('waits out a rate limit and tries again, but not for ever', async () => {
+		vi.useFakeTimers();
+		try {
+			const limit = new ProviderApiError('tb', 'Slow down', 'http_429', 429);
+			const many = Array.from({ length: 10 }, (_, n) => ({ kind: 'hash' as const, hash: String(n).padStart(40, '0') }));
+			let asked = 0;
+			const passing = (await setup('tb', async () => { if (++asked <= 4) throw limit; })).addMany('tb', many);
+			await vi.advanceTimersByTimeAsync(29_000);
+			expect(asked).toBe(4);
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(await passing).toMatchObject({ done: 10, failed: [] });
+			const refusing = vi.fn(async () => Promise.reject(limit));
+			const stuck = (await setup('tb', refusing)).addMany('tb', many);
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect((await stuck).failed).toHaveLength(10);
+			expect(refusing.mock.calls.length).toBeLessThanOrEqual(16);
+			// One release has somebody waiting for the answer.
+			const one = vi.fn(async () => Promise.reject(limit));
+			expect((await (await setup('tb', one)).addMany('tb', many.slice(0, 1))).failed).toHaveLength(1);
+			expect(one).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 	it('stops asking Debrid-Link once it refuses every add', async () => {
 		const add = vi.fn(async () => Promise.reject(new ProviderApiError('dl', 'Quota spent', 'maxTorrent')));

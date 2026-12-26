@@ -3,6 +3,7 @@ import { isDemoToken } from './demo';
 import type { ProviderId } from './model';
 import { flattenAdFiles, providerCall } from './providerApi';
 import { appTokenHeaders, searchToken } from './searchToken';
+import { DMM_ORIGIN } from './tvLink';
 import { dmmFetch } from './webStubs/dmmFetch';
 
 /**
@@ -12,10 +13,18 @@ import { dmmFetch } from './webStubs/dmmFetch';
 const REPORTED: readonly ProviderId[] = ['rd', 'ad', 'dl'];
 /** What goes again is told of first, since DMM looks at it on Real-Debrid itself: no longer than this. */
 const WITHIN_MS = 5_000;
-async function shortly(telling: Promise<void>): Promise<void> {
-	let timer: ReturnType<typeof setTimeout>;
-	await Promise.race([telling.catch(() => undefined), new Promise<void>((resolve) => (timer = setTimeout(resolve, WITHIN_MS)))]).finally(() => clearTimeout(timer));
+async function shortly(tell: (signal: AbortSignal) => Promise<void>): Promise<void> {
+	const late = new AbortController();
+	const over = new Promise<void>((resolve) => late.signal.addEventListener('abort', () => resolve()));
+	const timer = setTimeout(() => late.abort(), WITHIN_MS);
+	await Promise.race([tell(late.signal).catch(() => undefined), over]).finally(() => clearTimeout(timer));
 }
+
+/** Whether the DMM server and the login of an add are still the ones it began with. */
+export const sameScope = (sameAccount: () => boolean): (() => boolean) => {
+	const origin = DMM_ORIGIN;
+	return () => origin === DMM_ORIGIN && sameAccount();
+};
 
 export interface AddedRelease {
 	provider: ProviderId;
@@ -25,13 +34,18 @@ export interface AddedRelease {
 	/** The transfer's library id. */
 	id: string;
 	imdbId: string;
+	/** `sameScope` as of when the add began. The login goes to no other server, and not after its account was left. */
+	still: () => boolean;
 }
 type Post = typeof dmmFetch;
 const reported = (provider: ProviderId, token: string): boolean => REPORTED.includes(provider) && !isDemoToken(token);
 
-async function send(post: Post, path: string, body: Record<string, unknown>): Promise<void> {
+async function send(post: Post, { still, signal }: { still: () => boolean; signal: AbortSignal }, path: string, body: Record<string, unknown>): Promise<void> {
+	if (!still()) return;
 	const [dmmProblemKey, solution] = await searchToken.get();
-	await post(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(await appTokenHeaders()) }, body: JSON.stringify({ ...body, dmmProblemKey, solution }) });
+	const headers = { 'content-type': 'application/json', ...(await appTokenHeaders()) };
+	if (signal.aborted || !still()) return;
+	await post(path, { method: 'POST', signal, headers, body: JSON.stringify({ ...body, dmmProblemKey, solution }) });
 }
 
 /** AllDebrid does not answer DMM's servers: the files go along, with the links DMM keeps. */
@@ -45,32 +59,30 @@ async function allDebridRecord(token: string, id: string): Promise<Record<string
 	return { filename: magnet.filename, size: magnet.size, status: 'Ready', statusCode: 4, completionDate: magnet.completionDate ?? 0, files };
 }
 
-export async function reportCached({ provider, token, hash, id, imdbId }: AddedRelease, post: Post = dmmFetch): Promise<void> {
+export async function reportCached({ provider, token, hash, id, imdbId, still }: AddedRelease, post: Post = dmmFetch): Promise<void> {
 	if (!reported(provider, token) || !/^tt\d+$/.test(imdbId)) return;
 	const lower = hash.toLowerCase();
 	const raw = id.slice(id.indexOf(':') + 1);
-	const tell = async () => {
-		if (provider === 'rd') return send(post, '/api/availability', { rdKey: token, torrentId: raw, imdbId });
-		if (provider === 'dl') return send(post, '/api/availability/dl', { hash: lower, imdbId });
+	await shortly(async (signal) => {
+		const to = { still, signal };
+		if (provider === 'rd') return send(post, to, '/api/availability', { rdKey: token, torrentId: raw, imdbId });
+		if (provider === 'dl') return send(post, to, '/api/availability/dl', { hash: lower, imdbId });
 		const record = await allDebridRecord(token, raw);
-		if (record) await send(post, '/api/availability/ad', { hash: lower, imdbId, ...record });
-	};
-	await shortly(tell());
+		if (record) await send(post, to, '/api/availability/ad', { hash: lower, imdbId, ...record });
+	});
 }
 
 /** For a release DMM has down as cached; `id` is null where the provider refused it outright. */
-export async function reportUncached({ provider, token, hash, id }: Omit<AddedRelease, 'id' | 'imdbId'> & { id: string | null }, post: Post = dmmFetch): Promise<void> {
+export async function reportUncached({ provider, token, hash, id, still }: Omit<AddedRelease, 'id' | 'imdbId'> & { id: string | null }, post: Post = dmmFetch): Promise<void> {
 	if (!reported(provider, token)) return;
 	const lower = hash.toLowerCase();
 	const reason = 'Not instant when added in DMM Mobile';
-	const telling = provider === 'ad'
-		? send(post, '/api/availability/ad', { hash: lower, status: 'Not instant', statusCode: 0, files: [] })
-		: provider === 'dl'
-			? send(post, '/api/availability/dl/remove', { hash: lower, reason })
-			: id
-				? send(post, '/api/availability/remove', { hash: lower, reason, rdKey: token, torrentId: id.slice(id.indexOf(':') + 1) })
-				: Promise.resolve();
-	await shortly(telling);
+	await shortly(async (signal) => {
+		const to = { still, signal };
+		if (provider === 'ad') return send(post, to, '/api/availability/ad', { hash: lower, status: 'Not instant', statusCode: 0, files: [] });
+		if (provider === 'dl') return send(post, to, '/api/availability/dl/remove', { hash: lower, reason });
+		if (id) return send(post, to, '/api/availability/remove', { hash: lower, reason, rdKey: token, torrentId: id.slice(id.indexOf(':') + 1) });
+	});
 }
 
 /** After an ordinary add, which stays either way: sees whether it was cached. `marked` is whether DMM said it was. */

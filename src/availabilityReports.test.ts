@@ -7,7 +7,7 @@ import { DEMO_KEY } from './demo';
 import { reportAdd, reportCached, reportUncached } from './availabilityReports';
 
 const HASH = 'A'.repeat(40);
-const release = { hash: HASH, imdbId: 'tt1', token: 'key' };
+const release = { hash: HASH, imdbId: 'tt1', token: 'key', still: () => true };
 const proof = { dmmProblemKey: 'token', solution: 'hash' };
 const dmm = () => {
 	const sent: [string, Record<string, unknown>][] = [];
@@ -84,4 +84,39 @@ it('waits to see how an ordinary add turned out, and calls it uncached only when
 	api.becomesReady.mockRejectedValue(new Error('rate limited'));
 	await reportAdd({ ...release, provider: 'rd', id: 'rd:X' }, undefined, true, post);
 	expect(sent.map(([path]) => path)).toEqual(['/api/availability', '/api/availability/remove']);
+});
+
+it('drops a report once the login it was made with is gone', async () => {
+	const { post } = dmm();
+	let signedIn = true;
+	const mine = { ...release, provider: 'rd' as const, id: 'rd:X', still: () => signedIn };
+	api.becomesReady.mockImplementation(async () => !(signedIn = false));
+	await reportAdd(mine, undefined, true, post);
+	signedIn = true;
+	// Or while DMM hands out the token for it.
+	api.token.mockImplementation(async () => ((signedIn = false), ['token', 'hash']));
+	await reportUncached(mine, post);
+	expect(post).not.toHaveBeenCalled();
+});
+
+it('gives up a report that takes too long, and sends nothing after', async () => {
+	vi.useFakeTimers();
+	try {
+		const { post } = dmm();
+		let mint!: (token: string[]) => void;
+		api.token.mockReturnValueOnce(new Promise((resolve) => (mint = resolve)));
+		const late = reportCached({ ...release, provider: 'rd', id: 'rd:X' }, post);
+		await vi.advanceTimersByTimeAsync(5_000);
+		await late;
+		mint(['token', 'hash']);
+		await vi.advanceTimersByTimeAsync(10);
+		expect(post).not.toHaveBeenCalled();
+		const hanging = vi.fn((_path: string, _init?: RequestInit) => new Promise<Response>(() => undefined));
+		const stuck = reportCached({ ...release, provider: 'rd', id: 'rd:X' }, hanging);
+		await vi.advanceTimersByTimeAsync(5_000);
+		await stuck;
+		expect(hanging.mock.calls[0][1]?.signal?.aborted).toBe(true);
+	} finally {
+		vi.useRealTimers();
+	}
 });

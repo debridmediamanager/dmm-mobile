@@ -1,40 +1,57 @@
 import { useCallback, useRef } from 'react';
 import { useApp } from '../AppContext';
-import { reportCached, reportUncached } from '../availabilityReports';
-import { cachedAdd } from '../cachedAdd';
+import { addRuns } from '../addRuns';
+import { reportCached, reportUncached, sameScope } from '../availabilityReports';
+import { cachedAdd, outcomeOf } from '../cachedAdd';
 import { PROVIDER_META, type ProviderId } from '../model';
 import { programIn } from '../programGuard';
 import type { AddOutcome } from '../seasonAdder';
 
+/** A run's own: its stop, and whether its account is still signed in. */
+export interface AddRun {
+	signal: AbortSignal;
+	still: () => boolean;
+}
+
 /** `cachedAdd` with the login and the library of this app. `keep: false` takes the release out either way (DMM web's Check).
- * What is cached is told to DMM, and what a run missed: a run adds only what is down as cached. */
+ * What is cached is told to DMM, and what a run missed: a run adds only what is down as cached.
+ * It goes in line with every other add on the service, a run's (`run`) spaced; 'paused' is then also a run that was stopped. */
 export function useCachedAdd(imdbId: string) {
-	const { addMany, providerToken, snapshot } = useApp();
+	const { addMany, providerToken, sameAccount, snapshot } = useApp();
 	const items = useRef(snapshot.items);
 	items.current = snapshot.items;
-	return useCallback(async (provider: ProviderId, hash: string, keep = true): Promise<AddOutcome> => {
+	return useCallback(async (provider: ProviderId, hash: string, keep = true, run?: AddRun): Promise<AddOutcome> => {
 		const find = () => items.current.find((item) => item.provider === provider && item.hash.toLowerCase() === hash.toLowerCase());
 		const before = find();
 		if (before) return before.status === 'finished' ? 'added' : 'uncached';
-		const token = await providerToken(provider);
-		if (!token) throw new Error(`This needs a ${PROVIDER_META[provider].label} login of your own.`);
-		// A program posing as the release is passed over like one that is not there. Beside a video, only a single add asks (`clearedToAdd`).
-		if ((await programIn(provider, token, hash))?.fake) return 'uncached';
 		let kept = false;
-		try {
-			return await cachedAdd({ provider, hash }, token, {
+		const add = async (): Promise<AddOutcome> => {
+			const still = sameScope(sameAccount(provider));
+			if (run && !run.still()) throw new Error(`${PROVIDER_META[provider].label} is signed in to another account now, or to none. The rest was left.`);
+			const token = await providerToken(provider);
+			if (!token) throw new Error(`This needs a ${PROVIDER_META[provider].label} login of your own.`);
+			try {
+				// A program posing as the release is passed over like one that is not there. Beside a video, only a single add asks (`clearedToAdd`).
+				if ((await programIn(provider, token, hash))?.fake) return 'uncached';
+			} catch (error) {
+				return outcomeOf(error);
+			}
+			return cachedAdd({ provider, hash }, token, {
 				keep,
 				onCached: (id) => {
 					kept = keep;
-					return reportCached({ provider, token, hash, id, imdbId });
+					return reportCached({ provider, token, hash, id, imdbId, still });
 				},
 				onMissed: async (id) => {
-					if (keep) await reportUncached({ provider, token, hash, id });
+					if (keep) await reportUncached({ provider, token, hash, id, still });
 				},
 			});
+		};
+		try {
+			return run ? ((await addRuns.paced(provider, run.signal, add)) ?? 'paused') : await addRuns.single(provider, add);
 		} finally {
 			// Adds nothing: the library is read again, for what stayed or was listed while it was tried.
 			if (kept || find()) await addMany(provider, []);
 		}
-	}, [addMany, imdbId, providerToken]);
+	}, [addMany, imdbId, providerToken, sameAccount]);
 }
