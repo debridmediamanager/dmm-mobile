@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { addRuns, RD_SPACING_MS, RUN_BUSY } from '../addRuns';
 import { useApp } from '../AppContext';
 import { confirmNativeAction } from '../confirmAction';
 import { formatBytes } from '../core';
-import { describeRows, fetchListNames, fetchListPage, filterRows, groupRows, openHashlist, parseHashlistLink, probes, RD_SPACING_MS, recordedAsCached, type HashlistFilter, type HashlistRow } from '../hashlists';
+import { describeRows, fetchListNames, fetchListPage, filterRows, groupRows, openHashlist, parseHashlistLink, probes, recordedAsCached, type HashlistFilter, type HashlistRow } from '../hashlists';
 import { searchToken } from '../searchToken';
 import { PROVIDER_META, PROVIDERS, type ProviderId } from '../model';
 import type { RootStackParamList } from '../navigation';
@@ -197,17 +198,21 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		// Debrid-Link takes a bare hash as "only if cached": a whole list as magnets would start downloads and spend its day's quota.
 		provider === 'dl' && bulk ? { kind: 'hash', hash: row.hash } : { kind: 'magnet', magnet: magnetForHash(row.hash), hash: row.hash };
 	const add = async (provider: ProviderId, targets: HashlistRow[], bulk: boolean) => {
-		const controller = new AbortController();
-		stop.current = controller;
+		if (bulk && (stop.current || addRuns.busy(provider))) return Alert.alert('One at a time', RUN_BUSY);
+		const run = bulk ? new AbortController() : null;
+		if (run) stop.current = run;
+		// A single add says nothing over a run's progress.
+		const say = (text: string) => mounted.current && stop.current === run && setProgress(text);
 		const label = PROVIDER_META[provider].label;
-		setProgress(`Adding to ${label}…`);
+		say(`Adding to ${label}…`);
 		try {
-			const result = await addMany(
+			const work = () => addMany(
 				provider,
 				targets.map((row) => entry(provider, row, bulk)),
-				{ cachedOnly: true, spacingMs: bulk && provider === 'rd' ? RD_SPACING_MS : 0, signal: controller.signal },
-				(finished, total) => mounted.current && setProgress(`${finished} of ${total} to ${label}`)
+				{ cachedOnly: true, spacingMs: bulk && provider === 'rd' ? RD_SPACING_MS : 0, signal: run?.signal },
+				(finished, total) => say(`${finished} of ${total} to ${label}`)
 			);
+			const result = await (run ? addRuns.only(provider, run, work) : work());
 			const failed = result.failed.filter((failure) => failure.message !== STOPPED);
 			if (!mounted.current) return;
 			setSelected(NOBODY);
@@ -215,8 +220,8 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		} catch (caught) {
 			if (mounted.current) Alert.alert(`Could not add to ${label}`, caught instanceof Error ? caught.message : String(caught));
 		} finally {
-			stop.current = null;
-			if (mounted.current) setProgress('');
+			say('');
+			if (stop.current === run) stop.current = null;
 		}
 	};
 	const missing = (provider: ProviderId, targets: HashlistRow[]) => targets.filter((row) => !library.has(`${provider}:${row.hash}`));

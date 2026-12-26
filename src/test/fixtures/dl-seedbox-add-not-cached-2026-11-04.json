@@ -1,0 +1,9 @@
+{
+	"hash": "2e819d2a23e1de79be0eeb22da4ccdd444754029",
+	"status": 422,
+	"body": {
+		"success": false,
+		"error": "notAddTorrent",
+		"error_description": "The torrent could not be added."
+	}
+}

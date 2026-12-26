@@ -475,7 +475,11 @@ services has cached, filters for quality, size, codec, HDR, sound and subtitles,
 and a switch to Usenet postings. A release can be added, added and played, cast to
 Stremio, shared or reported. "Quick actions" acts on the whole list: play or cast
 the best one, add the season as a pack or as single episodes, or check every row.
-"Add missing seasons" fills a show. DMM's search needs `POST /api/challenge` with
+"Add missing seasons" fills a show, one run at a time on a service. What an add to
+Real-Debrid, AllDebrid or Debrid-Link shows about its cache is told to DMM, as DMM web
+does, for Real-Debrid with the login it needs to look at the torrent
+(`src/availabilityReports.ts`); a DMM that does not take it from apps yet costs the add
+nothing. DMM's search needs `POST /api/challenge` with
 a provider login on the server (DMM branch `feat/app-search-token`); a server
 without it gets a page that says so and opens DMM web.
 

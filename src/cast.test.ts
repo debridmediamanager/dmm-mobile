@@ -121,13 +121,31 @@ describe('casting', () => {
 
 	it('adds an AllDebrid release here and sends the place of its file among the videos', async () => {
 		const row = item({ id: 'ad:55', provider: 'ad' });
-		const detail = { ...row, files: [{ id: '1', name: 'x/B.S01E02.mkv', size: 3e8, link: 'l2' }, { id: '2', name: 'x/readme.txt', size: 1, link: 'l0' }, { id: '3', name: 'x/A.S01E01.mkv', size: 2e8, link: 'l1' }] } as LibraryItem;
+		const files = [{ id: '1', name: 'x/B.S01E02.mkv', size: 3e8, link: 'l2' }, { id: '2', name: 'x/readme.txt', size: 1, link: 'l0' }, { id: '3', name: 'x/A.S01E01.mkv', size: 2e8, link: 'l1' }];
 		const lists = [[], [{ ...row, status: 'downloading' }], [row]] as LibraryItem[][];
 		const add = vi.fn(async () => {});
 		const { calls, fetcher } = server([{}]);
-		await castRelease('ad', { imdbId: 'tt2', kind: 'tv', hash: HASH, files: [{ id: '1', name: 'B.S01E02.mkv' }, { id: '9', name: 'gone.mkv' }] }, login, fetcher, { list: async () => lists.shift()!, add, detail: async () => detail }, async () => {});
+		await castRelease('ad', { imdbId: 'tt2', kind: 'tv', hash: HASH, files: [{ id: '1', name: 'B.S01E02.mkv' }, { id: '9', name: 'gone.mkv' }] }, login, fetcher, { list: async () => lists.shift()!, add, files: async () => files }, async () => {});
 		expect(add).toHaveBeenCalledOnce();
 		expect(calls[0].body).toMatchObject({ magnetId: 55, files: [{ fileIndex: 1, filename: 'B.S01E02.mkv', link: 'l2', season: 1, episode: 2 }] });
+	});
+
+	it('casts what AllDebrid itself lists, links and all', async () => {
+		const asked: string[] = [];
+		const magnet = { id: 55, hash: HASH, filename: 'B', size: 5e8, status: 'Ready', statusCode: 4, uploadDate: 1 };
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			asked.push(url.split('/v4.1/')[1]);
+			const data = url.endsWith('/magnet/files') ? { magnets: [{ id: '55', files: [{ n: 'B', e: [{ n: 'B.S01E02.mkv', s: 3e8, l: 'https://alldebrid.com/f/2' }, { n: 'B.S01E01.mkv', s: 2e8, l: 'https://alldebrid.com/f/1' }] }] }] } : { magnets: [magnet] };
+			return new Response(JSON.stringify({ status: 'success', data }));
+		}));
+		try {
+			const { calls, fetcher } = server([{}]);
+			await castRelease('ad', { imdbId: 'tt2', kind: 'tv', hash: HASH, files: [{ id: '1', name: 'B.S01E02.mkv' }] }, login, fetcher);
+			expect(calls[0].body).toMatchObject({ magnetId: 55, files: [{ fileIndex: 1, filename: 'B.S01E02.mkv', fileSize: 286, link: 'https://alldebrid.com/f/2' }] });
+			expect(asked).toEqual(['magnet/status', 'magnet/files']);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('casts an Easynews result with a UTF-8 Basic credential', async () => {

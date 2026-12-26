@@ -39,8 +39,11 @@ import { SEND_LABEL, useSend } from './TransfersScreen';
 import { UsenetReleases } from './UsenetReleases';
 import { useCachedAdd } from './useCachedAdd';
 import { useCast } from './castParts';
+import { reportAdd } from '../availabilityReports';
 import { castName, episodesToCast } from '../cast';
-import { listedSeason, RD_SPACING_MS, runSeasonPlan, type SeasonPlan } from '../seasonAdder';
+import { airedEpisodeCount } from '../web/utils/seasonPacks';
+import { addRuns, pause, RUN_BUSY, spacingFor } from '../addRuns';
+import { listedSeason, runSeasonPlan, type SeasonPlan } from '../seasonAdder';
 import { isRdBlockedFilename } from '../web/utils/rdFilenameFilter';
 import { isCyrillicLed } from '../web/utils/cyrillicLed';
 
@@ -128,14 +131,14 @@ export function ReleasesScreen({ route, navigation }: Props) {
 
 function Results({ target, facts, episode }: { target: ReleaseTarget; facts: ShowFacts; episode?: number }) {
 	const theme = useAppTheme();
-	const { snapshot, searchLogins, sponsor, addMany, remove, browserState } = useApp();
+	const { snapshot, searchLogins, sponsor, addMany, remove, browserState, providerToken } = useApp();
 	const openCopy = useOpenCopy();
 	const { send } = useSend();
-	const addCached = useCachedAdd();
+	const addCached = useCachedAdd(target.imdbId);
 	const { cast } = useCast();
 	const [run, setRun] = useState<string | null>(null);
-	const stopRun = useRef(false);
-	useEffect(() => () => void (stopRun.current = true), []);
+	const stopRun = useRef<AbortController | null>(null);
+	useEffect(() => () => stopRun.current?.abort(), []);
 	const ask = useAsk();
 	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
 	const [part, setPart] = useState<ReleasePart>(episode ?? null);
@@ -242,7 +245,12 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		}
 	};
 	const add = async (row: SearchResult, provider: ProviderId, cachedOnly = false) => {
-		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')) });
+		const made: { id: string; ready?: boolean }[] = [];
+		const marked = availableOn(row, provider);
+		const token = await providerToken(provider);
+		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')), onAdded: (id, ready) => made.push({ id, ready }) });
+		// An add that failed half-way (the file choice, say) shows nothing about the cache.
+		for (const { id, ready } of made) if (token && (!failed.length || ready === false)) void reportAdd({ provider, token, hash: row.hash, id, imdbId: target.imdbId }, ready, marked);
 		if (failed.length) throw new Error(failed[0].message);
 	};
 	/** Adds the release when the library lacks it, then opens its video. */
@@ -309,20 +317,27 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		if (!files.length && (provider === 'rd' || provider === 'tb' || provider === 'ad')) return null;
 		return () => cast({ service: provider, release: { ...release, kind: 'tv', files, season: target.season, episode: typeof part === 'number' ? part : 1 } });
 	};
+	/** Its own stop for a run, or null while this page has one, or another page one on the same service. */
+	const beginRun = (provider: ProviderId): AbortController | null => {
+		if (stopRun.current || addRuns.busy(provider)) return Alert.alert('One at a time', stopRun.current ? 'This page is still adding or checking releases. Stop that, or let it finish first.' : RUN_BUSY), null;
+		return (stopRun.current = new AbortController());
+	};
 	const startSeason = async (plan: SeasonPlan) => {
 		const label = PROVIDER_META[plan.provider].label;
-		stopRun.current = false;
+		const own = beginRun(plan.provider);
+		if (!own) return;
 		setRun(`Adding to ${label}…`);
 		let tried = 0;
 		try {
-			const done = await runSeasonPlan(plan, (hash) => {
+			const done = await addRuns.only(plan.provider, own, () => runSeasonPlan(plan, (hash) => {
 				setRun(`Adding release ${++tried} to ${label}…${plan.provider === 'rd' ? ' It takes about one a minute.' : ''}`);
 				return addCached(plan.provider, hash);
-			}, () => undefined, () => stopRun.current);
-			Alert.alert(done.added ? `${done.added} added to ${label}` : `Nothing added to ${label}`, done.refused ? 'Real-Debrid stopped taking adds. Try again in a while.' : done.missing.length ? 'Some releases were not cached after all and were taken out again.' : target.title);
+			}, () => undefined, own.signal));
+			Alert.alert(done.added ? `${done.added} added to ${label}` : `Nothing added to ${label}`, done.refused ? `${label} stopped taking adds. Try again in a while.` : done.missing.length ? 'Some releases were not cached after all and were taken out again.' : target.title);
 		} catch (error) {
 			Alert.alert(`Could not add to ${label}`, error instanceof Error ? error.message : String(error));
 		} finally {
+			stopRun.current = null;
 			setRun(null);
 		}
 	};
@@ -331,28 +346,33 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		const { label } = PROVIDER_META[provider];
 		const limit = Number(webPrefs.get('availabilityCheckLimit'));
 		const rows = shown.filter((row) => !availableOn(row, provider) && !copyOn(row, provider) && !(provider === 'rd' && isRdBlockedFilename(row.title))).slice(0, limit > 0 ? limit : undefined);
-		stopRun.current = false;
+		const own = beginRun(provider);
+		if (!own) return;
 		let found = 0, asked = 0, pauses = 0;
-		try {
+		const checkAll = async () => {
 			for (const row of rows) {
-				if (stopRun.current) break;
+				if (own.signal.aborted) break;
 				setRun(`Checking ${label}: ${asked} of ${rows.length}, ${found} cached${provider === 'rd' ? '. It takes about one a minute.' : ''}`);
-				if (asked) await new Promise((resolve) => setTimeout(resolve, provider === 'rd' ? RD_SPACING_MS : 1_000));
-				if (stopRun.current) break;
+				if (asked) await pause(spacingFor(provider), own.signal);
+				if (own.signal.aborted) break;
 				const outcome = await addCached(provider, row.hash, false);
 				asked++;
 				if (outcome === 'paused') {
-					if (++pauses >= 5) throw new Error('Real-Debrid stopped taking adds. Try again in a while.');
+					if (++pauses >= 5) throw new Error(`${label} stopped taking adds. Try again in a while.`);
 					continue;
 				}
 				pauses = 0;
 				if (outcome === 'added') found++;
 				search.mark(row.hash, provider, outcome === 'added');
 			}
+		};
+		try {
+			await addRuns.only(provider, own, checkAll);
 			Alert.alert(`${label}: ${found} of ${asked} cached`, asked < rows.length ? 'The rest were not checked.' : target.title);
 		} catch (error) {
 			Alert.alert(`Could not check ${label}`, error instanceof Error ? error.message : String(error));
 		} finally {
+			stopRun.current = null;
 			setRun(null);
 		}
 	};
@@ -372,10 +392,11 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			}
 		}
 		if (target.kind === 'season') {
+			const aired = airedEpisodeCount(target.season, target.episodeCounts[target.season] ?? 0, facts.last_episode_to_air);
 			const inLibrary = (provider: ProviderId) => new Set(snapshot.items.filter((item) => item.provider === provider).map((item) => item.hash.toLowerCase()));
 			for (const provider of providers.filter(hasCache)) {
 				for (const whole of [true, false]) {
-					const plan = listedSeason(shown, provider, whole, target.season, target.episodeCounts[target.season] ?? 0, inLibrary(provider));
+					const plan = listedSeason(shown, provider, whole, target.season, aired, inLibrary(provider));
 					if (plan) actions.push({ label: `${whole ? 'Add the whole season' : `Add ${plan.summary.episodeAddCount} single episodes`} to ${PROVIDER_META[provider].label}`, onPress: () => void startSeason(plan) });
 				}
 			}
@@ -408,8 +429,9 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		for (const provider of (['rd', 'ad', 'dl'] as const).filter((each) => connected[each] && !copyOn(row, each))) {
 			const { label } = PROVIDER_META[provider];
 			actions.push({ label: `Check ${label}`, onPress: () => void working(row, `Checking ${label}…`, `Could not check ${label}`, async () => {
+				if (addRuns.busy(provider)) throw new Error(RUN_BUSY);
 				const outcome = await addCached(provider, row.hash, false);
-				if (outcome === 'paused') throw new Error('Real-Debrid is refusing adds right now. Try again in a few minutes.');
+				if (outcome === 'paused') throw new Error(`${label} is not taking adds right now. Try again in a few minutes.`);
 				search.mark(row.hash, provider, outcome === 'added');
 				Alert.alert(outcome === 'added' ? `Cached on ${label}` : `Not cached on ${label}`, row.title);
 			}) });
@@ -510,7 +532,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			{run ? (
 				<View style={[styles.row, { gap: 10, paddingHorizontal: PADDING }]}>
 					<Text accessibilityLiveRegion="polite" style={{ flex: 1, color: theme.accent, fontSize: 13.5 }}>{run}</Text>
-					<FilterButton label="Stop" active={false} onPress={() => { stopRun.current = true; setRun('Stopping after this one…'); }} />
+					<FilterButton label="Stop" active={false} onPress={() => { stopRun.current?.abort(); setRun('Stopping after this one…'); }} />
 				</View>
 			) : null}
 			{state.error ? <ErrorBanner message={state.error} actionLabel="Search again" onAction={() => void search.start(null)} busy={!state.settled} /> : null}

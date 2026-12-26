@@ -80,8 +80,10 @@ export class ReleaseSearch {
 	update = (change: SearchResult[] | ((rows: SearchResult[]) => SearchResult[])): void => {
 		this.set({ rows: typeof change === 'function' ? change(this.state.rows.map((row) => ({ ...row }))) : change });
 	};
+	/** Says nothing when the order stands: the page sorts again on what it reads off the rows, and a new list would set that off for ever. */
 	resort(): void {
-		this.set({ rows: this.sort([...this.state.rows]) });
+		const rows = this.sort([...this.state.rows]);
+		if (rows.some((row, at) => row !== this.state.rows[at])) this.set({ rows });
 	}
 	/** A service was asked about one release and answered: the row says so, in its new place. */
 	mark(hash: string, provider: ProviderId, cached: boolean): void {

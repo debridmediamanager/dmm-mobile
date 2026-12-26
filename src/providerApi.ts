@@ -69,6 +69,13 @@ const errorText = (body: unknown, fallback: string): string => {
 	return fallback;
 };
 
+/** The provider's own error code: AllDebrid nests it. */
+const errorReason = (body: unknown): string | undefined => {
+	const error = (body as { error?: unknown } | null)?.error;
+	const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : error;
+	return typeof code === 'string' && code ? code : undefined;
+};
+
 async function request<T>(
 	provider: ProviderId,
 	url: string,
@@ -120,7 +127,8 @@ async function request<T>(
 				provider,
 				errorText(body, `The provider rejected the request (${response.status}).`),
 				response.status === 401 || response.status === 403 ? 'bad_token' : `http_${response.status}`,
-				response.status
+				response.status,
+				errorReason(body)
 			);
 		}
 		if (dlEndpoint && isDebridLinkFloodEnvelope(body)) dlFloodLockouts.set(dlEndpoint, Date.now() + DL_FLOOD_LOCKOUT_MS);
@@ -200,7 +208,7 @@ const assertObject = (value: unknown, provider: ProviderId): Record<string, unkn
 const assertAd = (value: unknown): Record<string, unknown> => {
 	const body = assertObject(value, 'ad');
 	if (body.status !== 'success') {
-		throw new ProviderApiError('ad', errorText(body.error, 'AllDebrid rejected the request.'), 'provider_error');
+		throw new ProviderApiError('ad', errorText(body.error, 'AllDebrid rejected the request.'), 'provider_error', undefined, errorReason(body));
 	}
 	return body;
 };
@@ -208,7 +216,7 @@ const assertAd = (value: unknown): Record<string, unknown> => {
 const assertTorBox = (value: unknown): Record<string, unknown> => {
 	const body = assertObject(value, 'tb');
 	if (body.success !== true) {
-		throw new ProviderApiError('tb', errorText(body, 'TorBox rejected the request.'), 'business_error');
+		throw new ProviderApiError('tb', errorText(body, 'TorBox rejected the request.'), 'business_error', undefined, errorReason(body));
 	}
 	return body;
 };
@@ -1282,10 +1290,17 @@ export async function cachedHashes(provider: ProbeProvider, token: string, hashe
 export interface AddOptions {
 	/** TorBox and AllDebrid: add only what is cached already (a backup restore's default). */
 	cachedOnly?: boolean;
+	/** AllDebrid's library as listed just before a batch of adds, so that it is not listed again for each. */
+	listed?: LibraryItem[];
+	/** Told the transfer's library id as soon as the provider names it, and whether it is cached where the answer says so. A later step can still fail. */
+	onAdded?: (id: string, ready?: boolean) => void;
 }
 
-/** Debrid-Link refuses every further add: the day's quota is spent, or the endpoint is locked for an hour. */
-export const refusesFurtherAdds = (error: unknown): boolean => error instanceof ProviderApiError && error.provider === 'dl' && ['maxTorrent', 'floodDetected'].includes(error.code);
+/** What refuses every further add: a spent quota, or Debrid-Link's lock of an hour. */
+const NO_MORE_ADDS = ['maxTorrent', 'floodDetected', 'MAGNET_MUST_BE_PREMIUM', 'MAGNET_TOO_MANY_ACTIVE', 'FREE_TRIAL_LIMIT_REACHED'];
+/** Whether the next add would be refused too: for the login, or for one of those. */
+export const refusesFurtherAdds = (error: unknown): boolean =>
+	error instanceof ProviderApiError && (error.status === 401 || error.status === 403 || [error.code, error.reason ?? ''].some((code) => code.startsWith('AUTH_') || NO_MORE_ADDS.includes(code)));
 
 const isVideoPath = (name: string): boolean => /\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg|flv|vob|iso)$/i.test(name);
 
@@ -1334,10 +1349,17 @@ export async function addMagnet(
 	switch (provider) {
 		case 'rd': {
 			const result = await formRequest<Record<string, unknown>>('rd', `${RD_BASE}/torrents/addMagnet`, token, { magnet }, signal);
-			await selectRdDefault(token, rdAddedId(result.body), signal);
+			const id = rdAddedId(result.body);
+			options.onAdded?.(`rd:${id}`);
+			await selectRdDefault(token, id, signal);
 			return;
 		}
 		case 'ad': {
+			// AllDebrid answers a magnet it already has with that one's id: only what was not listed before may be taken out again.
+			const before = options.cachedOnly ? (options.listed ?? (await listAllDebrid(token, signal))) : [];
+			const held = before.find((item) => item.hash.toLowerCase() === magnetHash(magnet).toLowerCase());
+			if (held?.status === 'finished') return;
+			if (held) throw new ProviderApiError('ad', 'It is in your AllDebrid library, but not ready yet.', 'not_cached');
 			const result = await formRequest<Record<string, unknown>>('ad', `${AD_BASE}/magnet/upload`, token, { 'magnets[]': magnet }, signal);
 			const body = assertAd(result.body);
 			const data = assertObject(body.data, 'ad');
@@ -1347,8 +1369,9 @@ export async function addMagnet(
 			if (!body.data) throw new ProviderApiError('ad', 'AllDebrid returned no magnet id.', 'invalid_response');
 			// AllDebrid has no cache probe left: the upload reports `ready`, and a miss is removed again.
 			const uploaded = magnetResults[0];
+			if (uploaded) options.onAdded?.(`ad:${uploaded.id}`, uploaded.ready === true);
 			if (options.cachedOnly && uploaded && uploaded.ready !== true) {
-				await formRequest('ad', `${AD_BASE}/magnet/delete`, token, { id: String(uploaded.id) }, signal);
+				if (!before.some((item) => item.id === `ad:${uploaded.id}`)) await formRequest('ad', `${AD_BASE}/magnet/delete`, token, { id: String(uploaded.id) }, signal);
 				throw new ProviderApiError('ad', 'Not cached on AllDebrid, so it was not kept.', 'not_cached');
 			}
 			return;
@@ -1357,12 +1380,16 @@ export async function addMagnet(
 			const result = await formRequest<unknown>('tb', `${TB_BASE}/torrents/createtorrent`, token, { magnet, add_only_if_cached: options.cachedOnly ? 'true' : undefined }, signal);
 			const body = assertTorBox(result.body);
 			if (!body.data) throw new ProviderApiError('tb', 'TorBox returned no torrent id.', 'invalid_response');
+			const { torrent_id: id } = body.data as { torrent_id?: unknown };
+			// Asked for cached ones alone, it takes nothing else.
+			if (id) options.onAdded?.(`tb:${id}`, options.cachedOnly || undefined);
 			return;
 		}
 		case 'pm': {
 			const result = await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/transfer/create`, token, { src: magnet }, signal);
 			const { id } = assertPremiumize(result.body);
 			const hash = /urn:btih:([a-f0-9]{40})/i.exec(magnet)?.[1];
+			if (typeof id === 'string') options.onAdded?.(`pm:t:${id}`);
 			if (hash && typeof id === 'string') await pmHashes.learn(id, hash);
 			return;
 		}
@@ -1370,12 +1397,15 @@ export async function addMagnet(
 			const result = await jsonRequest<Record<string, unknown>>('oc', `${OC_BASE}/cloud`, token, { url: magnet }, signal);
 			const body = assertOffcloud(result.body);
 			if (typeof body.requestId !== 'string') throw new ProviderApiError('oc', 'Offcloud returned no request id.', 'invalid_response');
+			options.onAdded?.(`oc:${body.requestId}`);
 			return;
 		}
 		case 'dl': {
 			const result = await formRequest<unknown>('dl', `${DL_BASE}/seedbox/add`, token, { url: bare ? magnetOrHash.trim().toLowerCase() : magnet }, signal);
 			const body = assertDebridLink(result.body);
 			if (!body.value) throw new ProviderApiError('dl', 'Debrid-Link returned no torrent.', 'invalid_response');
+			const { id, downloadPercent } = body.value as { id?: unknown; downloadPercent?: unknown };
+			if (id) options.onAdded?.(`dl:${id}`, downloadPercent === 100 || undefined);
 			return;
 		}
 		case 'pt':

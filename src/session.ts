@@ -768,6 +768,8 @@ export class LibrarySession {
 	async addMany(provider: ProviderId, entries: readonly AddEntry[], { spacingMs = 0, signal, ...options }: AddManyOptions = {}, onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
 		let refused: unknown = null;
 		let first = true;
+		// AllDebrid needs its library to tell a new magnet from one it had: listed once for the batch, not for each.
+		if (provider === 'ad' && options.cachedOnly && entries.length > 1) options.listed = await this.api.listLibrary('ad', await this.tokenFor('ad'));
 		try {
 			return await runBulk(
 				entries,

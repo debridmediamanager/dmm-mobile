@@ -2,7 +2,7 @@ import type { StoredCredential } from './auth';
 import { isVideoName } from './core';
 import { dmmCall, DmmRefused, http, type Http } from './dmmCall';
 import type { LibraryFile, LibraryItem, ProviderId } from './model';
-import { addMagnet, getLibraryDetail, listLibrary } from './providerApi';
+import { addMagnet, flattenAdFiles, listLibrary, providerCall } from './providerApi';
 import { episodeOf } from './titles';
 import { DMM_ORIGIN } from './tvLink';
 import { getStremioDetailUrl } from './web/utils/stremioLinks';
@@ -212,8 +212,13 @@ export function episodesToCast(files: readonly { fileId: number; filename: strin
 	}
 	return [...best.values()].map((file) => ({ id: String(file.fileId), name: file.filename }));
 }
-type AllDebrid = { list: () => Promise<LibraryItem[]>; add: (hash: string) => Promise<void>; detail: (id: string) => Promise<LibraryItem> };
-const allDebrid = (token: string): AllDebrid => ({ list: () => listLibrary('ad', token), add: (hash) => addMagnet('ad', token, hash), detail: (id) => getLibraryDetail('ad', token, id) });
+type AllDebrid = { list: () => Promise<LibraryItem[]>; add: (hash: string) => Promise<void>; files: (magnetId: number) => Promise<LibraryFile[]> };
+const allDebrid = (token: string): AllDebrid => ({
+	list: () => listLibrary('ad', token),
+	add: (hash) => addMagnet('ad', token, hash),
+	// Asked for here: the library's own rows keep no links.
+	files: async (magnetId) => flattenAdFiles((await providerCall.ad<{ magnets?: { files?: unknown[] }[] }>(token, 'magnet/files', { 'id[]': String(magnetId) })).magnets?.[0]?.files ?? []),
+});
 
 const releaseUrl = ({ imdbId, kind, season, episode }: CastRelease): string => (kind === 'movie' ? getStremioDetailUrl(imdbId) : getStremioDetailUrl(imdbId, { season: season ?? 1, episode: episode ?? 1 }));
 
@@ -283,10 +288,9 @@ async function castAllDebrid({ kind, hash, files }: CastRelease, login: CastLogi
 		await wait(5000);
 		row = await find();
 	}
-	const item = await ad.detail(row.id);
-	const videos = item.files.filter((file) => file.link && AD_VIDEO.test(file.name)).sort((a, b) => baseName(a.name).localeCompare(baseName(b.name)));
-	if (!videos.length) throw new Error('This release has no video files.');
 	const magnetId = Number(row.id.slice(3));
+	const videos = (await ad.files(magnetId)).filter((file) => file.link && AD_VIDEO.test(file.name)).sort((a, b) => baseName(a.name).localeCompare(baseName(b.name)));
+	if (!videos.length) throw new Error('This release has no video files.');
 	const facts = (file: LibraryFile) => ({ fileIndex: videos.indexOf(file), filename: baseName(file.name), fileSize: Math.round(file.size / 1024 / 1024) });
 	const body = { apiKey: login.token, hash, magnetId };
 	if (kind === 'movie') {
