@@ -99,6 +99,13 @@ describe('the account', () => {
 		await account.me('x').finally(() => setDmmOrigin(OFFICIAL_DMM_ORIGIN));
 		expect(seen).toEqual(['m1', 'm2']);
 	});
+	it('is not signed in with a login left while the account was looked up', async () => {
+		const send = vi.fn(async () => reply({ token: 'm1', exp: Date.now() + 1e9 }));
+		let same = true;
+		const account = new MusicAccount(async () => ((same = false), { token: 'rd', account: 'a', still: () => same }), send);
+		await expect(account.me('x')).rejects.toThrow('changed');
+		expect(send).not.toHaveBeenCalled();
+	});
 	it('signs in once for the library and the likes', async () => {
 		const { account, calls } = setup(() => reply(null, 204));
 		await Promise.all([account.open(), account.open()]);

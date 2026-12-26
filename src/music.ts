@@ -146,9 +146,9 @@ export class MusicAccount {
 
 	private async mint(): Promise<string> {
 		const era = this.era;
-		const { token: accessToken, account } = await this.login();
+		const { token: accessToken, account, still } = await this.login();
 		const origin = DMM_ORIGIN;
-		const response = await this.send(`${DMM_ORIGIN}/api/music/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accessToken }) });
+		const response = await whileSame(still, this.send)(`${DMM_ORIGIN}/api/music/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accessToken }) });
 		const body = (await response.json().catch(() => null)) as { token?: string; exp?: number; error?: string } | null;
 		if (!response.ok || !body?.token) throw new Error(body?.error || `Your music library could not sign in (${response.status}).`);
 		if (era !== this.era) throw new Error('Signed out');
