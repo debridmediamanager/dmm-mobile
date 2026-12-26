@@ -8,6 +8,7 @@ import { checkSearchBatch } from './web/utils/searchAvailability';
 import { DMM_SOURCE, initSourceStates, markSourceResults, markSourceStatus, type SearchSourceStates } from './web/utils/searchSources';
 import { searchStateFromStatusHeader } from './web/utils/searchNotice';
 import { seasonPagingParams } from './web/utils/seasonPaging';
+import type { AnimeEpisodeFilter, AnimeEpisodeSummary } from './web/utils/animeEpisodes';
 import type { TvEpisodeFilter } from './web/utils/tvEpisodes';
 import { webPrefs } from './webPrefs';
 
@@ -22,13 +23,7 @@ export type ReleaseTarget =
 	| { kind: 'anime'; slug: string; imdbId: string; title: string };
 
 /** The part of a title a page reads: a season's episode, packs or the rest; an anime entry's episode. */
-export type ReleasePart = TvEpisodeFilter | null;
-
-export interface AnimeEpisodes {
-	episodes: { episode: number; count: number }[];
-	packs?: number;
-	other?: number;
-}
+export type ReleasePart = TvEpisodeFilter | AnimeEpisodeFilter | null;
 
 export interface ReleaseState {
 	rows: SearchResult[];
@@ -39,7 +34,7 @@ export interface ReleaseState {
 	settled: boolean;
 	hasMore: boolean;
 	error: string;
-	animeEpisodes?: unknown;
+	animeEpisodes?: AnimeEpisodeSummary;
 }
 
 /** An addon that fails or crawls this often is left alone for the rest of the season. */
@@ -116,7 +111,7 @@ export class ReleaseSearch {
 		return this.read(key, (this.reads.get(String(key))?.page ?? -1) + 1, false);
 	}
 
-	private async request(part: ReleasePart, page: number): Promise<{ rows: SearchResult[]; notice: 'loaded' | 'processing'; hasMore: boolean; episodes?: unknown }> {
+	private async request(part: ReleasePart, page: number): Promise<{ rows: SearchResult[]; notice: 'loaded' | 'processing'; hasMore: boolean; episodes?: AnimeEpisodeSummary }> {
 		const { target } = this;
 		const sponsor = target.kind === 'season' ? await this.deps.sponsor() : null;
 		for (let attempt = 0; ; attempt++) {
@@ -131,7 +126,7 @@ export class ReleaseSearch {
 				query.set('maxSize', webPrefs.get(target.kind === 'movie' ? 'movieMaxSize' : 'episodeMaxSize'));
 				if (target.kind === 'season') query.set('seasonNum', String(target.season));
 			}
-			const paging = target.kind === 'season' && sponsor ? `&${seasonPagingParams(target.episodeCounts, target.seasonCount, target.anime, part)}` : '';
+			const paging = target.kind === 'season' && sponsor ? `&${seasonPagingParams(target.episodeCounts, target.seasonCount, target.anime, part as TvEpisodeFilter | null)}` : '';
 			const path = { movie: 'movie', season: 'tv', anime: 'anime' }[target.kind];
 			const res = await this.fetcher(`${DMM_ORIGIN}/api/torrents/${path}?${query}${paging}`, { headers: sponsor ? { 'x-dmm-sponsor': sponsor } : {} });
 			// A token DMM no longer takes (its key was rotated): one more try with a new one.
@@ -146,7 +141,7 @@ export class ReleaseSearch {
 			// 204: nobody has scraped the title yet.
 			if (res.status === 204) return { rows: [], notice: searchStateFromStatusHeader(res.headers.get('status')), hasMore: false };
 			if (!res.ok) throw new Error(`DMM answered ${res.status} for this search.`);
-			const body = (await res.json()) as { results?: SearchResult[]; episodes?: unknown };
+			const body = (await res.json()) as { results?: SearchResult[]; episodes?: AnimeEpisodeSummary };
 			const rows = (body.results ?? []).map((row) => ({ ...row, rdAvailable: false, adAvailable: false, tbAvailable: false, pmAvailable: false, ocAvailable: false, dlAvailable: false, noVideos: false, files: row.files ?? [] }));
 			return { rows, notice: 'loaded', hasMore: target.kind === 'anime' ? rows.length >= ANIME_PAGE : rows.length > 0, episodes: body.episodes };
 		}

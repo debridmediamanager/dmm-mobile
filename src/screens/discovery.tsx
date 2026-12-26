@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { Alert, Linking, Platform, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import type { CalendarEpisode } from '../calendar';
 import { DMM_PAGE_LINK, showsSearchTab } from '../dmmPages';
+import type { RootStackParamList } from '../navigation';
 import { dmmPageUrl } from '../search';
 import type { BrowserState } from '../sync';
 import { useAppTheme } from '../theme';
@@ -12,6 +15,7 @@ import { BrowseScreen } from './BrowseScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
+import { ReleasesScreen } from './ReleasesScreen';
 import { SearchScreen } from './SearchScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
@@ -21,6 +25,8 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	ShelvesScreen,
 	AnimeScreen,
 	PrefsScreen,
+	ReleasesScreen,
+	FindReleases,
 	TitleExtras,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,
@@ -29,6 +35,17 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	link: DMM_PAGE_LINK,
 	missingEpisode: DMM_PAGE_LINK === 'qr' ? 'Not in your library · QR code for DMM' : 'Not in your library · Open on DMM',
 };
+
+/** To DMM web's movie or season page, native: every release DMM and the addons know. */
+function FindReleases({ imdbId, kind, title, season }: { imdbId: string; kind: 'movie' | 'tv'; title: string; season?: number }) {
+	const theme = useAppTheme();
+	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+	return (
+		<Pressable accessibilityRole="button" accessibilityLabel={`Find releases of ${title}`} onPress={() => navigation.navigate('Releases', { kind, imdbId, title, season })} style={[styles.primaryButton, { backgroundColor: theme.accent, alignSelf: 'flex-start', marginTop: 14 }]}>
+			<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>Find releases</Text>
+		</Pressable>
+	);
+}
 
 async function openSeason(ep: CalendarEpisode, browserState: () => Promise<BrowserState>, setQr: (qr: { title: string; url: string }) => void) {
 	const path = `/show/${ep.imdbId}/${ep.season}`;

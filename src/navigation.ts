@@ -22,6 +22,8 @@ export type RootStackParamList = {
 	Shelves: { source: ShelfSource; title: string };
 	/** Recently updated anime entries. */
 	Anime: undefined;
+	/** DMM web's movie, season and anime pages: a title's releases, from DMM and the addons, to add or play. */
+	Releases: { kind: 'movie' | 'tv'; imdbId: string; title: string; season?: number; episode?: number } | { kind: 'anime'; slug: string; title: string };
 	/** DMM web's Settings for search, results and casting, and the DMM API key. */
 	Prefs: undefined;
 	/** Your shows' episodes: the last 7 days and the next 30. */

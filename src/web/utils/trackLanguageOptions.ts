@@ -1,4 +1,5 @@
 // Copied from dmm src/utils/trackLanguageOptions.ts by tools/vendor-web.mjs. Do not edit here.
+import { languageNames } from '../../webStubs/languageNames';
 import type { SubtitleLanguageMap } from './subtitleCoverage';
 import {
 	normalizeLanguage,
@@ -20,7 +21,7 @@ const TWO_LETTER = new Map(
 		.map(([two, code]) => [code, two])
 );
 
-const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+const names = languageNames;
 function nameOf(tag: string) {
 	try {
 		return names.of(tag);

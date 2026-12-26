@@ -1,0 +1,396 @@
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, FlatList, Linking, Platform, ScrollView, Share, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useApp } from '../AppContext';
+import { PROVIDER_META, PROVIDERS, type LibraryItem, type ProviderId } from '../model';
+import type { RootStackParamList } from '../navigation';
+import { ReleaseSearch, SearchUnavailable, type ReleasePart, type ReleaseTarget } from '../releaseSearch';
+import { animeChips, availableOn, fileToPlay, heldByHash, isAnimeShow, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type PartChip } from '../releaseView';
+import { reportRelease, type ReportReason } from '../releaseReports';
+import { dmmPageUrl } from '../search';
+import { searchToken } from '../searchToken';
+import { useAppTheme } from '../theme';
+import type { TitleInfo } from '../titles';
+import { DMM_ORIGIN } from '../tvLink';
+import { magnetForHash } from '../validation';
+import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Icon, Pressable, Screen, SearchField, styles, type SheetAction } from '../ui';
+import type { SearchResult } from '../web/services/mediasearch';
+import { matchesAnimeEpisodeFilter, type AnimeEpisodeFilter } from '../web/utils/animeEpisodes';
+import { hasAvailabilityToken, toggleAvailabilityToken } from '../web/utils/availabilityTokens';
+import { withOriginalAudio } from '../web/utils/originalAudio';
+import { quickSearch } from '../web/utils/quickSearch';
+import { chosenRelease, countedReleaseOptions, withRelease, type ReleaseTermKind } from '../web/utils/releaseTokens';
+import { hasResolutionToken, RESOLUTIONS, toggleResolutionToken } from '../web/utils/resolutionTokens';
+import { torrentBytes } from '../web/utils/results';
+import { formatSourceLabel } from '../web/utils/searchSources';
+import { audioProbes, coverageOf, probeHashes, subtitleCoverage, type SubtitleCoverage } from '../web/utils/subtitleCoverage';
+import { cachedSubtitleLanguages, fetchSubtitleLanguages } from '../web/utils/subtitleLanguageCache';
+import { hasTrackToken, type SubtitleFile, type TrackKind } from '../web/utils/subtitleLanguages';
+import { chosenLanguage, languageOptions, withLanguage } from '../web/utils/trackLanguageOptions';
+import { createTvEpisodeReader, firstUnairedEpisode, matchesTvEpisodeFilter, type TvEpisodeFilter } from '../web/utils/tvEpisodes';
+import { dmmFetch } from '../webStubs/dmmFetch';
+import { webPrefs } from '../webPrefs';
+import { useRead } from './ExploreScreen';
+import { useOpenCopy } from './hooks';
+import { TvHeading } from './ListsScreen';
+
+const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
+const PADDING = 12;
+const SHORT = { rd: 'RD', ad: 'AD', tb: 'TB', pm: 'PM', oc: 'OC', dl: 'DL' } as const;
+const SELECTS: [ReleaseTermKind, string][] = [['size', 'Size'], ['quality', 'Quality'], ['codec', 'Codec'], ['hdr', 'HDR']];
+/** An add shows in the provider's list within seconds; past this it is downloading, or the provider is slow. */
+const LISTED_WITHIN_MS = 15_000;
+
+interface ShowFacts extends TitleInfo {
+	original_language?: string;
+	season_count?: number;
+	next_episode_to_air?: { season_number: number; episode_number: number } | null;
+	last_episode_to_air?: { season_number: number; episode_number: number } | null;
+	episodeCount?: number;
+	imdbid?: string;
+}
+
+const read = async <T,>(path: string): Promise<T> => {
+	const res = await dmmFetch(path);
+	if (!res.ok) throw new Error(`DMM answered ${res.status} for this title.`);
+	return (await res.json()) as T;
+};
+/** Track languages last as long as the app runs. */
+const trackStore = new Map<string, string>();
+const trackDeps = { storage: { getItem: (key: string) => trackStore.get(key) ?? null, setItem: (key: string, value: string) => void trackStore.set(key, value) }, post: ((path: string, init?: RequestInit) => dmmFetch(path, init)) as typeof fetch };
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Releases'>;
+
+/** What the page needs before it can search: the show's seasons, whether it is anime, an anime entry's IMDb id. */
+export function ReleasesScreen({ route }: Props) {
+	const { params } = route;
+	const theme = useAppTheme();
+	const [season, setSeason] = useState(params.kind === 'tv' ? (params.season ?? 1) : 0);
+	const id = params.kind === 'anime' ? params.slug : params.imdbId;
+	const facts = useRead(`releases:${id}`, async () => {
+		const info = await read<ShowFacts>(params.kind === 'anime' ? `/api/info/anime?animeid=${params.slug}` : `/api/info/${params.kind === 'tv' ? 'show' : 'movie'}?imdbid=${params.imdbId}`);
+		// Without this a show still searches; its names are only read less well.
+		const anime = params.kind === 'tv' ? await read<unknown>(`/api/anime/by-imdb?imdbids=${params.imdbId}`).then((body) => isAnimeShow(body, params.imdbId), () => false) : false;
+		return { info, anime };
+	});
+	const target = useMemo<ReleaseTarget | null>(() => {
+		if (!facts.data) return null;
+		const { info, anime } = facts.data;
+		const title = info.title && info.title !== 'Unknown' ? info.title : params.title;
+		if (params.kind === 'anime') return { kind: 'anime', slug: params.slug, imdbId: /^tt\d+$/.test(info.imdbid ?? '') ? info.imdbid! : '', title };
+		if (params.kind === 'movie') return { kind: 'movie', imdbId: params.imdbId, title };
+		return { kind: 'season', imdbId: params.imdbId, title, season, episodeCounts: info.season_episode_counts ?? {}, seasonCount: info.season_count ?? 0, anime };
+	}, [facts.data, params, season]);
+	const seasons = params.kind === 'tv' ? Object.keys(facts.data?.info.season_episode_counts ?? {}).map(Number).filter((n) => n > 0).sort((a, b) => a - b) : [];
+	return (
+		<Screen edges={edges}>
+			<TvHeading title={params.title} />
+			{seasons.length > 1 ? (
+				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
+					{seasons.map((number) => <FilterButton key={number} label={`Season ${number}`} active={number === season} onPress={() => setSeason(number)} />)}
+				</ScrollView>
+			) : null}
+			{facts.error ? <ErrorBanner message={facts.error} actionLabel="Retry" onAction={facts.reload} busy={facts.loading} /> : null}
+			{target && facts.data ? (
+				<Results key={target.kind === 'season' ? target.season : id} target={target} facts={facts.data.info} episode={params.kind === 'tv' && season === params.season ? params.episode : undefined} />
+			) : facts.error ? null : (
+				<ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />
+			)}
+		</Screen>
+	);
+}
+
+function Results({ target, facts, episode }: { target: ReleaseTarget; facts: ShowFacts; episode?: number }) {
+	const theme = useAppTheme();
+	const { snapshot, searchLogins, sponsor, addMany, remove, browserState } = useApp();
+	const openCopy = useOpenCopy();
+	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
+	const [part, setPart] = useState<ReleasePart>(episode ?? null);
+	const [query, setQuery] = useState(() => webPrefs.get('defaultTorrentsFilter'));
+	const typed = useDeferredValue(query);
+	const [bestFirst, setBestFirst] = useState(true);
+	const [sheet, setSheet] = useState<{ title: string; detail?: string; actions: SheetAction[] } | null>(null);
+	const [busy, setBusy] = useState<Record<string, string>>({});
+	const [unsure, setUnsure] = useState(false);
+
+	const search = useMemo(() => {
+		searchToken.identities = searchLogins.identities;
+		return new ReleaseSearch(target, { keys: searchLogins.keys, sponsor: async () => (await sponsor?.token()) ?? null });
+	}, [searchLogins, sponsor, target]);
+	const state = useSyncExternalStore(search.subscribe, search.getState);
+	const [unavailable, setUnavailable] = useState(false);
+	useEffect(() => {
+		// Asked first, so a DMM that has no search for apps says that rather than listing the addons alone.
+		let gone = false;
+		searchToken.get().then(
+			() => !gone && void search.start(null).then(() => (episode && !gone ? search.pick(episode) : undefined)),
+			(error: unknown) => {
+				if (gone) return;
+				if (error instanceof SearchUnavailable) setUnavailable(true);
+				else void search.start(null);
+			}
+		);
+		return () => {
+			gone = true;
+			search.stop();
+		};
+	}, [episode, search]);
+
+	const reader = useMemo(() => (target.kind === 'season' ? createTvEpisodeReader({ season: target.season, episodeCounts: target.episodeCounts, seasonCount: target.seasonCount, anime: target.anime }) : null), [target]);
+	const bestMatch = webPrefs.get('bestMatch').trim();
+
+	// Audio and subtitle languages, asked for once the results have settled.
+	const [probes, setProbes] = useState<ReadonlyMap<string, SubtitleFile[]>>(new Map());
+	const [languagesAsked, setLanguagesAsked] = useState(false);
+	const wantAll = languagesAsked || webPrefs.on('showSubtitleFlags') || [typed, bestFirst ? bestMatch : ''].some((text) => hasTrackToken(text, 'audio') || hasTrackToken(text, 'subs'));
+	const wantTracks = wantAll || webPrefs.on('showAudioFlags');
+	const remuxMovie = target.kind === 'movie' && wantAll && webPrefs.on('remuxMovieSubtitles') ? target.imdbId : undefined;
+	const hashes = useMemo(() => (state.settled && wantTracks ? probeHashes(state.rows, wantAll).map((hash) => hash.toLowerCase()).sort().join(',') : ''), [state.rows, state.settled, wantAll, wantTracks]);
+	useEffect(() => {
+		if (!hashes) return;
+		const controller = new AbortController();
+		const deps = { ...trackDeps, remuxMovie, signal: controller.signal };
+		const { known, missing } = cachedSubtitleLanguages(hashes.split(','), deps);
+		setProbes(known);
+		if (missing.length) {
+			void fetchSubtitleLanguages(missing, (answers) => {
+				if (controller.signal.aborted) return;
+				setProbes((prev) => new Map([...prev, ...[...answers].flatMap(([hash, files]) => (files ? [[hash, files] as const] : []))]));
+			}, deps);
+		}
+		return () => controller.abort();
+	}, [hashes, remuxMovie]);
+	const scope = useMemo(() => (target.kind === 'season' && reader ? { read: reader, filter: part as TvEpisodeFilter | null, seasonSize: target.episodeCounts[target.season] ?? 0 } : undefined), [part, reader, target]);
+	const subs = useMemo(() => subtitleCoverage(state.rows, probes, scope), [probes, scope, state.rows]);
+	const audio = useMemo(() => subtitleCoverage(state.rows, withOriginalAudio(state.rows, audioProbes(probes), facts.original_language), scope), [facts.original_language, probes, scope, state.rows]);
+
+	const keep = useCallback((term: string, rows: SearchResult[]) => quickSearch(term, rows, subs, unsure, audio, unsure), [audio, subs, unsure]);
+	const byPreference = Boolean(bestMatch) && bestFirst;
+	useEffect(() => {
+		search.sort = sorter(target, byPreference ? bestMatch : '', keep, facts.episodeCount);
+		if (search.getState().settled) search.resort();
+	}, [bestMatch, byPreference, facts.episodeCount, search, target, byPreference && (hasTrackToken(bestMatch, 'audio') || hasTrackToken(bestMatch, 'subs')) ? keep : null]);
+
+	const { connected } = snapshot;
+	const providers = PROVIDERS.filter((provider) => connected[provider]);
+	const hideBlocked = webPrefs.isSet('hideRdBlockedTorrents') ? webPrefs.on('hideRdBlockedTorrents') : connected.rd && providers.length === 1;
+	const allowed = useMemo(() => (hideBlocked ? state.rows.filter((row) => shownDespiteRd(row, connected)) : state.rows), [connected, hideBlocked, state.rows]);
+	const inPart = useMemo(() => {
+		if (part === null) return allowed;
+		if (target.kind === 'anime') return allowed.filter((row) => matchesAnimeEpisodeFilter(row.title, part as AnimeEpisodeFilter));
+		return reader ? allowed.filter((row) => matchesTvEpisodeFilter(reader(row.title), part as TvEpisodeFilter)) : allowed;
+	}, [allowed, part, reader, target.kind]);
+	const rowsFor = useCallback((text: string) => keep(text, inPart), [inPart, keep]);
+	const shown = useMemo(() => rowsFor(typed), [rowsFor, typed]);
+	const chips = useMemo<PartChip[]>(() => {
+		if (target.kind === 'anime') return state.animeEpisodes ? animeChips(state.animeEpisodes) : [];
+		if (target.kind !== 'season' || !reader) return [];
+		return seasonChips(allowed.map((row) => row.title), reader, target.episodeCounts[target.season] ?? 0, firstUnairedEpisode(target.season, facts.next_episode_to_air, facts.last_episode_to_air));
+	}, [allowed, facts, reader, state.animeEpisodes, target]);
+	const pick = (next: ReleasePart) => {
+		const to = next === part ? null : next;
+		setPart(to);
+		void search.pick(to);
+	};
+
+	const held = useMemo(() => heldByHash(snapshot.items), [snapshot.items]);
+	const latest = useRef(held);
+	latest.current = held;
+	const copyOn = (row: SearchResult, provider: ProviderId) => held.get(row.hash.toLowerCase())?.find((item) => item.provider === provider);
+
+	const working = async (row: SearchResult, label: string, title: string, work: () => Promise<void>) => {
+		setBusy((all) => ({ ...all, [row.hash]: label }));
+		try {
+			await work();
+		} catch (error) {
+			Alert.alert(title, error instanceof Error ? error.message : String(error));
+		} finally {
+			setBusy(({ [row.hash]: _done, ...rest }) => rest);
+		}
+	};
+	const add = async (row: SearchResult, provider: ProviderId, cachedOnly = false) => {
+		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')) });
+		if (failed.length) throw new Error(failed[0].message);
+	};
+	/** Adds the release when the library lacks it, then opens its video. */
+	const play = (row: SearchResult, provider: ProviderId, name?: string) =>
+		working(row, 'Opening…', `Could not play from ${PROVIDER_META[provider].label}`, async () => {
+			const find = () => latest.current.get(row.hash.toLowerCase())?.find((item) => item.provider === provider);
+			let item: LibraryItem | undefined = find();
+			if (!item) await add(row, provider, true);
+			for (const until = Date.now() + LISTED_WITHIN_MS; (item = find())?.status !== 'finished' && Date.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 300));
+			if (item?.status !== 'finished') throw new Error(`It was added, but ${PROVIDER_META[provider].label} does not have it ready yet. It is in your library.`);
+			let which = false;
+			try {
+				await openCopy(item, (files) => {
+					const file = fileToPlay(item!, files, target, part, name);
+					which = file === null;
+					return file ?? undefined;
+				});
+			} catch (error) {
+				if (!which) throw error;
+				chooseFile(row, provider);
+			}
+		});
+	const chooseFile = (row: SearchResult, provider: ProviderId) => {
+		const videos = videosOf(row);
+		if (!videos.length) return Alert.alert('It is in your library', 'Open it there to choose an episode.');
+		setSheet({ title: 'Which file?', detail: row.title, actions: videos.map((file) => ({ label: file.filename.split('/').pop()!, onPress: () => void play(row, provider, file.filename) })) });
+	};
+	const report = (row: SearchResult) => {
+		const send = (type: ReportReason) => void working(row, 'Reporting…', 'Could not send the report', async () => {
+			await reportRelease(row.hash, target.kind === 'anime' ? `anime:${target.slug}` : target.imdbId, type, await searchLogins.keys());
+			Alert.alert('Reported', 'Thanks. DMM will look at this release.');
+		});
+		setSheet({
+			title: 'What is wrong with it?',
+			detail: row.title,
+			actions: [
+				{ label: 'Pornographic', onPress: () => send('porn') },
+				{ label: target.kind === 'movie' ? 'Another film' : 'Another title', onPress: () => send('wrong_imdb') },
+				{ label: 'Malware or a program', onPress: () => send('malware') },
+				...(target.kind === 'season' ? [{ label: 'Another season', onPress: () => send('wrong_season') }] : []),
+			],
+		});
+	};
+	const open = useRef<(row: SearchResult) => void>(() => undefined);
+	open.current = (row) => {
+		const player = providers.find((provider) => copyOn(row, provider)?.status === 'finished') ?? playsOn(row, connected);
+		const actions: SheetAction[] = [];
+		if (player) actions.push({ label: `${copyOn(row, player) ? 'Play' : 'Add and play'} from ${PROVIDER_META[player].label}`, onPress: () => void play(row, player) });
+		if (player && videosOf(row).length > 1) actions.push({ label: `Files (${videosOf(row).length})`, onPress: () => chooseFile(row, player) });
+		for (const provider of providers) {
+			const { label } = PROVIDER_META[provider];
+			const copy = copyOn(row, provider);
+			if (copy) {
+				actions.push({
+					label: `Remove from ${label}`,
+					destructive: true,
+					onPress: () => Alert.alert(`Remove from ${label}?`, row.title, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void working(row, 'Removing…', `Could not remove it from ${label}`, () => remove(provider, copy.id)) }]),
+				});
+			} else actions.push({ label: `Add to ${label}${availableOn(row, provider) ? ' · cached' : ''}`, onPress: () => void working(row, 'Adding…', `Could not add it to ${label}`, () => add(row, provider)) });
+		}
+		if (!Platform.isTV) actions.push({ label: 'Share magnet', onPress: () => void Share.share({ message: magnetForHash(row.hash, row.title) }).catch(() => undefined) });
+		if (providers.length) actions.push({ label: 'Report', onPress: () => report(row) });
+		setSheet({ title: row.title, detail: sizeLine(row, target, facts.episodeCount), actions });
+	};
+	const openRow = useCallback((row: SearchResult) => open.current(row), []);
+
+	const choose = (label: string, options: { value: string; label: string }[], current: string, set: (value: string) => void) =>
+		setSheet({ title: label, actions: [{ label: 'Any', checked: !current, onPress: () => set('') }, ...options.map((option) => ({ label: option.label, checked: option.value === current, onPress: () => set(option.value) }))] });
+	const languageChip = (kind: TrackKind, label: string) => {
+		const offered = () => languageOptions(coverageOf(rowsFor(withLanguage(query, kind, '')), kind === 'audio' ? audio : subs));
+		const current = chosenLanguage(query, kind, offered());
+		return (
+			<DropdownChip key={kind} label={current ? `${label}: ${current}` : label} active={Boolean(current)} onPress={() => {
+				setLanguagesAsked(true);
+				const options = offered();
+				if (!options.length) return Alert.alert(label, 'No languages are known for these releases yet. DMM is being asked; try again in a moment.');
+				choose(label, options.map((option) => ({ value: option.tag, label: option.label })), current, (tag) => setQuery(withLanguage(query, kind, tag)));
+			}} />
+		);
+	};
+
+	if (unavailable) {
+		const path = target.kind === 'anime' ? `/anime/${target.slug}` : target.kind === 'season' ? `/show/${target.imdbId}/${target.season}` : `/movie/${target.imdbId}`;
+		return (
+			<View>
+				<EmptyState title="Releases are on DMM web" detail={Platform.isTV ? `This DMM server does not offer its search to apps. Open ${DMM_ORIGIN.replace(/^https?:\/\//, '')}${path} on your phone.` : 'This DMM server does not offer its search to apps yet.'} />
+				{Platform.isTV ? null : (
+					<Pressable accessibilityRole="link" accessibilityLabel="Open on DMM" onPress={() => void browserState().then((saved) => dmmPageUrl(path, saved)).then((url) => Linking.openURL(url)).catch((error: unknown) => Alert.alert('Could not open DMM', String(error)))} style={[styles.primaryButton, { backgroundColor: theme.accent, alignSelf: 'center' }]}>
+						<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>Open on DMM</Text>
+					</Pressable>
+				)}
+			</View>
+		);
+	}
+
+	const waiting = Object.entries(state.sources).filter(([, source]) => source.status === 'loading').map(([name]) => formatSourceLabel(name));
+	const failed = Object.entries(state.sources).filter(([, source]) => source.status === 'error').map(([name]) => formatSourceLabel(name));
+	const hidden = state.rows.length - allowed.length;
+	const status = [
+		`${shown.length} of ${state.rows.length} releases`,
+		hidden ? `${hidden} hidden, Real-Debrid refuses their names` : '',
+		waiting.length ? `asking ${waiting.join(', ')}` : state.settled ? '' : 'checking what is cached',
+		failed.length ? `no answer from ${failed.join(', ')}` : '',
+		state.status === 'processing' ? 'DMM is looking for more right now' : '',
+	].filter(Boolean).join(' · ');
+	const header = (
+		<View style={{ gap: 10, paddingVertical: 10 }}>
+			{chips.length ? (
+				<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING }}>
+					{chips.map((chip) => (
+						<View key={String(chip.part)} style={{ opacity: chip.empty && chip.part !== part ? 0.45 : 1 }}>
+							<FilterButton label={chip.count ? `${chip.label} ${chip.count}` : chip.label} accessibilityLabel={`${chip.label}${chip.count === undefined ? '' : `, ${chip.count} releases`}${chip.unaired ? ', not aired yet' : ''}`} active={chip.part === part} onPress={() => pick(chip.part)} />
+						</View>
+					))}
+				</ScrollView>
+			) : null}
+			<View style={{ paddingHorizontal: PADDING }}><SearchField accessibilityLabel="Filter releases" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={(text) => setQuery(text.toLowerCase())} /></View>
+			<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING }}>
+				{bestMatch ? <FilterButton label="Best match" active={bestFirst} onPress={() => setBestFirst(!bestFirst)} /> : null}
+				{[...providers.map((provider) => [`is:${provider}`, `${SHORT[provider]} cached`]), ...(providers.length > 1 ? [['is:cached', 'Any cached']] : [])].map(([token, label]) => <FilterButton key={token} label={label} active={hasAvailabilityToken(query, token)} onPress={() => setQuery(toggleAvailabilityToken(query, token))} />)}
+				{RESOLUTIONS.map((resolution) => <FilterButton key={resolution} label={resolution} active={hasResolutionToken(query, resolution)} onPress={() => setQuery(toggleResolutionToken(query, resolution))} />)}
+				{SELECTS.map(([kind, label]) => {
+					const current = chosenRelease(query, kind);
+					return <DropdownChip key={kind} label={current ? `${label}: ${current}` : label} active={Boolean(current)} onPress={() => choose(label, countedReleaseOptions(kind, rowsFor(withRelease(query, kind, '')), torrentBytes).map((option) => ({ value: option.value, label: `${option.label} (${option.count})` })), current, (value) => setQuery(withRelease(query, kind, value)))} />;
+				})}
+				{languageChip('audio', 'Audio')}
+				{languageChip('subs', 'Subtitles')}
+				{hasTrackToken(query, 'audio') || hasTrackToken(query, 'subs') ? <FilterButton label="Include unknown" active={unsure} onPress={() => setUnsure(!unsure)} /> : null}
+			</ScrollView>
+			<View style={[styles.row, { gap: 8, paddingHorizontal: PADDING }]}>
+				{state.settled ? null : <ActivityIndicator size="small" color={theme.accent} />}
+				<Text accessibilityLiveRegion="polite" style={{ flex: 1, color: theme.muted, fontSize: 12.5 }}>{status}</Text>
+			</View>
+			{state.error ? <ErrorBanner message={state.error} actionLabel="Search again" onAction={() => void search.start(null)} busy={!state.settled} /> : null}
+		</View>
+	);
+	return (
+		<>
+			<FlatList
+				data={shown}
+				keyExtractor={(row) => row.hash}
+				keyboardShouldPersistTaps="handled"
+				ListHeaderComponent={header}
+				initialNumToRender={12}
+				windowSize={9}
+				contentContainerStyle={{ paddingBottom: 24 }}
+				renderItem={({ item }) => <ReleaseRow row={item} line={sizeLine(item, target, facts.episodeCount)} audio={webPrefs.on('showAudioFlags') ? audio.get(item.hash.toLowerCase()) : undefined} subs={webPrefs.on('showSubtitleFlags') ? subs.get(item.hash.toLowerCase()) : undefined} providers={providers} held={held.get(item.hash.toLowerCase())} busy={busy[item.hash]} onOpen={openRow} />}
+				ListEmptyComponent={state.settled && !state.error ? <EmptyState title={state.rows.length ? 'No release matches' : 'No releases yet'} detail={state.rows.length ? 'Clear the filter, or pick another episode.' : 'DMM has been asked to look for this title. Come back in a while.'} /> : undefined}
+				ListFooterComponent={state.settled && state.hasMore ? (
+					<Pressable accessibilityRole="button" accessibilityLabel="Show more releases" onPress={() => void search.more(part)} style={[styles.outlineButton, { borderColor: theme.accent, margin: PADDING }]}><Text style={[styles.outlineButtonText, { color: theme.accent }]}>Show more</Text></Pressable>
+				) : undefined}
+			/>
+			{sheet ? <ActionSheet {...sheet} onClose={() => setSheet(null)} /> : null}
+		</>
+	);
+}
+
+const languagesOf = (coverage: SubtitleCoverage | undefined): string => {
+	if (!coverage) return '';
+	const names = Object.keys(coverage.counts).filter((code) => code.length === 3).map((code) => code.toUpperCase());
+	return names.length > 4 ? `${names.slice(0, 3).join(' ')} +${names.length - 3}` : names.join(' ');
+};
+
+const ReleaseRow = memo(function ReleaseRow({ row, line, audio, subs, providers, held, busy, onOpen }: { row: SearchResult; line: string; audio?: SubtitleCoverage; subs?: SubtitleCoverage; providers: readonly ProviderId[]; held?: LibraryItem[]; busy?: string; onOpen: (row: SearchResult) => void }) {
+	const theme = useAppTheme();
+	const cached = providers.filter((provider) => availableOn(row, provider));
+	const mine = providers.filter((provider) => held?.some((item) => item.provider === provider));
+	const spoken = [audio && languagesOf(audio), subs && languagesOf(subs) && `subs ${languagesOf(subs)}`].filter(Boolean).join(' · ');
+	const label = [row.title, line, cached.length ? `cached on ${cached.map((provider) => PROVIDER_META[provider].label).join(', ')}` : 'not known to be cached', mine.length ? `in your library on ${mine.map((provider) => PROVIDER_META[provider].label).join(', ')}` : '', busy].filter(Boolean).join(', ');
+	return (
+		<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={Boolean(busy)} onPress={() => onOpen(row)} style={({ pressed, focused }) => ({ gap: 4, paddingHorizontal: PADDING, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' })}>
+			<Text numberOfLines={3} style={{ color: theme.text, fontSize: 14, lineHeight: 19 }}>{row.title}</Text>
+			<View style={[styles.row, { flexWrap: 'wrap', gap: 6 }]}>
+				{providers.filter((provider) => cached.includes(provider) || mine.includes(provider)).map((provider) => (
+					<View key={provider} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: PROVIDER_META[provider].color, borderRadius: 4, paddingHorizontal: 4 }}>
+						{mine.includes(provider) ? <Icon name="check" size={11} color={provider === 'tb' || provider === 'pm' ? '#fff' : '#111827'} /> : null}
+						<Text style={{ fontSize: 10.5, fontWeight: '800', color: provider === 'tb' || provider === 'pm' ? '#fff' : '#111827' }}>{SHORT[provider]}</Text>
+					</View>
+				))}
+				<Text style={{ color: busy ? theme.accent : theme.muted, fontSize: 12.5 }}>{[busy ?? line, spoken].filter(Boolean).join(' · ')}</Text>
+			</View>
+		</Pressable>
+	);
+});

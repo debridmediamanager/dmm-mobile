@@ -181,6 +181,7 @@ export function TitleScreen({ route, navigation }: Props) {
 						{!held && discovery?.link === 'qr' ? <discovery.OnDmm imdbId={imdbId} kind={kind} /> : null}
 					</View>
 					{info?.description ? <Text style={{ color: theme.text, fontSize: 14.5, lineHeight: 21, marginTop: 14 }}>{info.description}</Text> : null}
+					{discovery ? <discovery.FindReleases imdbId={imdbId} kind={kind} title={named?.title ?? info?.title ?? route.params.title ?? 'this title'} season={kind === 'tv' && typeof shownSeason === 'number' && shownSeason > 0 ? shownSeason : undefined} /> : null}
 					{/* Simkl's API rules: where its watch history shows, link to the title on Simkl (a TV has no browser). */}
 					{simklLinked && !Platform.isTV ? (
 						<Pressable accessibilityRole="link" accessibilityLabel="View on Simkl" onPress={() => void Linking.openURL(simklPage(imdbId))} style={{ marginTop: 10, alignSelf: 'flex-start' }}>

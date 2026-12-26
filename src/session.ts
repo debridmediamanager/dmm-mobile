@@ -366,6 +366,20 @@ export class LibrarySession {
 		return [...identities.filter((identity) => identity.service !== 'rd'), ...identities.filter((identity) => identity.service === 'rd')];
 	}
 
+	/** The connected providers' keys, renewed when due; without the demo's and without one whose renewal fails. */
+	async providerKeys(): Promise<ProviderTokens> {
+		const keys: ProviderTokens = {};
+		await Promise.all(
+			(Object.keys(this.tokens) as ProviderId[])
+				.filter((provider) => this.tokens[provider] && !this.isDemo(provider))
+				.map(async (provider) => {
+					const key = await this.tokenFor(provider).catch(() => null);
+					if (key) keys[provider] = key;
+				})
+		);
+		return keys;
+	}
+
 	/** The app's logins and settings in DMM web's format, for a DMM page opened in the browser. */
 	async browserState(): Promise<BrowserState> {
 		return stateFromApp(this.credentials, await loadSettings());

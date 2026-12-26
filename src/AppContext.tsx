@@ -2,12 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { AppState } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import type { StoredCredential } from './auth';
-import type { LibraryFile, LibraryItem, ProviderId } from './model';
+import type { LibraryFile, LibraryItem, ProviderId, ProviderTokens } from './model';
 import { loadDmmOrigin, onSettingsChange } from './settings';
 import { LibrarySession, type BulkResult, type SessionSnapshot } from './session';
 import type { AddOptions, PickedFile } from './providerApi';
 import type { AddEntry } from './share';
-import type { BrowserState } from './sync';
+import type { BrowserState, SyncIdentity } from './sync';
 import { TitleIndex, type CacheStore } from './titleIndex';
 import { documentStore } from './playback';
 import { simklHttp, type SimklAccount } from './simkl';
@@ -54,6 +54,8 @@ interface AppContextValue {
 	linkState(state: BrowserState): Promise<ProviderId[]>;
 	/** What a DMM page opened in the browser is signed in with (Search). */
 	browserState(): Promise<BrowserState>;
+	/** This device's logins for a release search: what vouches for it at DMM, and the keys the cache checks use. Never the demo key. */
+	searchLogins: { identities(): SyncIdentity[]; keys(): Promise<ProviderTokens> };
 	/** The library by title (Library's Titles view and the title page). */
 	titles: TitleIndex;
 	/** Trakt (scrobbling, watched history, resume points); null where nothing syncs (the QA build). */
@@ -175,6 +177,8 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	const browserState = useCallback(() => session.browserState(), [session]);
 	const bulk = useCallback((action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void) => run(() => session.bulk(action, items, onProgress)), [run, session]);
 
+	const searchLogins = useMemo(() => ({ identities: () => session.titleIdentities(), keys: () => session.providerKeys() }), [session]);
+
 	const value = useMemo<AppContextValue>(
 		() => ({
 			ready,
@@ -196,6 +200,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			retryStartup: bootstrap,
 			linkState,
 			browserState,
+			searchLogins,
 			titles,
 			trakt,
 			simkl,
@@ -203,7 +208,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			trackers,
 			trackersAvailable: session.titleIdentities().length > 0,
 		}),
-		[titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[searchLogins, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

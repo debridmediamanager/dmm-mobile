@@ -87,6 +87,8 @@ export class WebPrefs {
 	}
 
 	get = (name: PrefName): string => this.values[name] ?? PREFS[name];
+	/** Set by the person, here or on DMM web; otherwise `get` answers the default. */
+	isSet = (name: PrefName): boolean => this.values[name] !== undefined;
 	on = (name: PrefName): boolean => this.get(name) === 'true';
 
 	async set(name: PrefName, value: string): Promise<void> {

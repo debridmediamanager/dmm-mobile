@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Linking, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useApp } from '../AppContext';
 import { browseCard } from '../browse';
-import { fetchDetails, fetchRecentAnime, fetchShelves, GENRES, TOPICS, type AnimeEntry, type Shelf, type ShelfSource, type TitleDetails } from '../explore';
+import { fetchDetails, fetchRecentAnime, fetchShelves, GENRES, TOPICS, type Shelf, type ShelfSource, type TitleDetails } from '../explore';
 import type { ListEntry } from '../lists';
 import type { RootStackParamList } from '../navigation';
-import { dmmPageUrl } from '../search';
 import { useAppTheme } from '../theme';
 import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, Screen, SearchField, styles, type IconName } from '../ui';
 import { useLibraryTitles } from './hooks';
@@ -140,24 +138,10 @@ export function ShelvesScreen({ route }: NativeStackScreenProps<RootStackParamLi
 	);
 }
 
-/** DMM web's /anime page. An entry is an AniDB season, film or OVA, which has its own DMM page. */
+/** DMM web's /anime page. An entry is an AniDB season, film or OVA, with releases of its own. */
 export function AnimeScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'Anime'>) {
 	const theme = useAppTheme();
-	const { browserState } = useApp();
 	const { data, error, loading, reload } = useRead('anime', () => fetchRecentAnime());
-	const [opening, setOpening] = useState('');
-	const [failed, setFailed] = useState('');
-	const open = async (entry: AnimeEntry) => {
-		setOpening(entry.id);
-		setFailed('');
-		try {
-			await Linking.openURL(await dmmPageUrl(`/anime/${entry.id}`, await browserState()));
-		} catch (caught) {
-			setFailed(caught instanceof Error ? caught.message : String(caught));
-		} finally {
-			setOpening('');
-		}
-	};
 	return (
 		<Screen edges={edges}>
 			<TvHeading title="Anime" />
@@ -165,7 +149,7 @@ export function AnimeScreen({ navigation }: NativeStackScreenProps<RootStackPara
 				<FilterButton label="Popular anime" active={false} onPress={() => navigation.navigate('Shelves', { source: { type: 'genre', genre: 'anime' }, title: 'Anime' })} />
 				<FilterButton label="Donghua" active={false} onPress={() => navigation.navigate('Shelves', { source: { type: 'genre', genre: 'donghua' }, title: 'Donghua' })} />
 			</View>
-			{error || failed ? <ErrorBanner message={error || failed} actionLabel={error ? 'Retry' : undefined} onAction={error ? reload : undefined} busy={loading} /> : null}
+			{error ? <ErrorBanner message={error} actionLabel="Retry" onAction={reload} busy={loading} /> : null}
 			{!data ? (error ? null : <ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />) : (
 				<FlatList
 					data={data}
@@ -173,13 +157,12 @@ export function AnimeScreen({ navigation }: NativeStackScreenProps<RootStackPara
 					refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={theme.accent} />}
 					contentContainerStyle={{ paddingBottom: 24 }}
 					renderItem={({ item }) => (
-						<Pressable disabled={opening !== '' || Platform.isTV} focusable accessibilityRole={Platform.isTV ? undefined : 'link'} accessibilityLabel={`${item.title}, ${item.type || 'anime'}`} onPress={() => void open(item)} style={({ pressed, focused }) => [styles.row, { gap: 12, minHeight: 76, paddingHorizontal: PADDING, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' }]}>
+						<Pressable accessibilityRole="button" accessibilityLabel={`${item.title}, ${item.type || 'anime'}`} onPress={() => navigation.navigate('Releases', { kind: 'anime', slug: item.id, title: item.title })} style={({ pressed, focused }) => [styles.row, { gap: 12, minHeight: 76, paddingHorizontal: PADDING, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' }]}>
 							{item.poster ? <Image source={{ uri: item.poster }} style={{ width: 44, height: 66, borderRadius: 4 }} accessibilityIgnoresInvertColors /> : <View style={{ width: 44 }} />}
 							<View style={{ flex: 1 }}>
 								<Text numberOfLines={2} style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}>{item.title}</Text>
 								<Text style={{ color: theme.muted, fontSize: 12.5 }}>{item.type}</Text>
 							</View>
-							{opening === item.id ? <ActivityIndicator color={theme.accent} /> : null}
 						</Pressable>
 					)}
 				/>
