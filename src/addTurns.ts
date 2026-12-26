@@ -21,9 +21,12 @@ let moments = 0;
 export const moment = (): number => ++moments;
 
 /** Transfers added to stay (library ids, `ad:123`), until the app deletes them. A listing can be late to show one. */
-const stayed = new Set<string>();
-export const stays = (id: string): void => void stayed.add(id);
-export const gone = (id: string): void => void stayed.delete(id);
+const stayed = new Map<string, number>();
+export const stays = (id: string): void => void stayed.set(id, moment());
+/** The add a transfer stays for; 0 for none. */
+export const claimOn = (id: string): number => stayed.get(id) ?? 0;
+/** Deleted. `claim`: as it was when the delete was sent; one made before its answer came is a newer add with the same id. */
+export const gone = (id: string, claim = claimOn(id)): void => void (claimOn(id) === claim && stayed.delete(id));
 /** Adds meant to stay that got no clear answer: the service may have taken them. */
 const unanswered = new Map<string, number>();
 export const unsure = (provider: ProviderId, hash: string): void => void unanswered.set(`${provider}:${hash.toLowerCase()}`, moment());

@@ -1,6 +1,6 @@
 import { pmHashes } from './pmHashes';
 import { findProgram, type ListedFile } from './web/utils/programFiles';
-import { EVERY, gone, inTurn, mayTakeOut, moment, stays, unsure } from './addTurns';
+import { claimOn, EVERY, gone, inTurn, mayTakeOut, moment, stays, unsure } from './addTurns';
 import type {
 	LibraryFile,
 	LibraryItem,
@@ -1630,8 +1630,9 @@ export async function deleteLibraryItem(
 	itemId: string,
 	signal?: AbortSignal
 ): Promise<void> {
+	const claim = claimOn(itemId);
 	await deleteItem(provider, token, itemId, signal);
-	gone(itemId);
+	gone(itemId, claim);
 }
 async function deleteItem(provider: ProviderId, token: string, itemId: string, signal?: AbortSignal): Promise<void> {
 	switch (provider) {

@@ -14,7 +14,7 @@ type Magnet = { id: number; hash: string };
 /** No two tests share an id: what the app added to stay is remembered by it. */
 let nextId = 100;
 /** AllDebrid with an account behind each token, where nothing is ever cached. It answers a magnet it has with that one's id. */
-function allDebrid(accounts: Record<string, Magnet[]>, before: (path: string, uploads: number) => unknown = () => undefined, listed: () => unknown = () => undefined, sent: Record<string, unknown> = {}, uploadedFile: () => unknown = () => undefined) {
+function allDebrid(accounts: Record<string, Magnet[]>, before: (path: string, uploads: number) => unknown = () => undefined, listed: () => unknown = () => undefined, sent: Record<string, unknown> = {}, uploadedFile: () => unknown = () => undefined, deleted: () => unknown = () => undefined) {
 	const calls: { path: string; token: string }[] = [];
 	const ids = new Map<string, number>();
 	vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -37,7 +37,7 @@ function allDebrid(accounts: Record<string, Magnet[]>, before: (path: string, up
 			if (path === 'upload/file') await uploadedFile();
 			return ok({ [path === 'upload' ? 'magnets' : 'files']: [{ id: row.id, hash: wanted, ready: false }] });
 		}
-		if (path === 'delete') return mine.splice(mine.findIndex((each) => String(each.id) === body.get('id')), 1), ok({ message: 'deleted' });
+		if (path === 'delete') return mine.splice(mine.findIndex((each) => String(each.id) === body.get('id')), 1), await deleted(), ok({ message: 'deleted' });
 		if (path === 'status') {
 			const answer = ok({ magnets: mine.map((row) => ({ ...row, filename: 'x', size: 1, status: 'Downloading', statusCode: 1, uploadDate: 1 })), ...sent });
 			await listed();
@@ -137,6 +137,28 @@ describe('AllDebrid adds that take a miss out again', () => {
 		await deleteLibraryItem('ad', 'a', `ad:${accounts.a[0].id}`);
 		expect(await cachedAdd({ provider: 'ad', hash: hash('6') }, 'a', {}, async () => undefined)).toBe('uncached');
 		expect(accounts.a).toEqual([]);
+	});
+
+	it('leave a download added again before its delete was answered', async () => {
+		const accounts = { a: [] as Magnet[] };
+		let answer!: () => void;
+		const answered = new Promise<void>((resolve) => (answer = resolve));
+		let again: Promise<void> | null = null;
+		allDebrid(accounts, async (path, uploads) => {
+			if (path !== 'upload' || uploads !== 1) return;
+			await (again ??= (async () => {
+				await addMagnet('ad', 'a', hash('2'));
+				const deleting = deleteLibraryItem('ad', 'a', `ad:${accounts.a[0].id}`);
+				await later();
+				await addMagnet('ad', 'a', hash('2'));
+				answer();
+				await deleting;
+			})());
+		}, undefined, {}, undefined, () => answered);
+		const session = new LibrarySession(memory([['ad', 'a']]), undefined, null);
+		await session.loadCredentials();
+		await session.addMany('ad', ['1', '2'].map((digit) => ({ kind: 'hash', hash: hash(digit) })), { cachedOnly: true });
+		expect(accounts.a.map((row) => row.hash)).toContain(hash('2'));
 	});
 
 	it('leave a download added a moment ago that the library does not list yet, and say so', async () => {
