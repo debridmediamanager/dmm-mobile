@@ -454,6 +454,58 @@ behind a one-time code that lives two minutes, carried in the link's `#`
 fragment, which never reaches a server. A browser that is already signed in to
 DMM keeps its own login. Pasting an IMDb id opens that title directly.
 
+## DMM web's features on Android
+
+On `main` since 26 December 2026, not in a released build yet. Android phones,
+tablets and Android TV only: `src/screens/discovery.ios.ts` keeps all of it but
+put.io out of the Apple bundles, and `qa/check-store-bundle.mjs` checks both.
+
+**Finding and adding releases.** A title's page has "Find releases": the torrents
+DMM knows for a film, a season, an episode or an anime, with what each of your
+services has cached, filters for quality, size, codec, HDR, sound and subtitles,
+and a switch to Usenet postings. A release can be added, added and played, cast to
+Stremio, shared or reported. "Quick actions" acts on the whole list: play or cast
+the best one, add the season as a pack or as single episodes, or check every row.
+"Add missing seasons" fills a show. DMM's search needs `POST /api/challenge` with
+a provider login on the server (DMM branch `feat/app-search-token`); a server
+without it gets a page that says so and opens DMM web.
+
+**Browse** has Recently updated, genres and topics, people, anime, Transfers,
+Requests and Wanted, next to Movies and Shows.
+
+**Hash lists, books and music.** Browse has DMM's public hash lists: open one at
+random or from a link, filter and sort it, and add releases one by one or
+together. Books searches ebooks, papers and audiobooks with a sponsor's DMM API
+key. Ebooks are saved from your own provider and checked before they reach your
+folder; audiobooks are added to TorBox or Premiumize. A TV keeps no files, so it
+adds audiobooks only. Music plays DMM's album catalogue through Real-Debrid, with
+a queue, shuffle, repeat, liked songs and playlists shared with DMM web. It pauses
+when the app is in the background. Phones and tablets can save tracks, albums,
+link lists and STRM files to a folder.
+
+**Calendar and lists.** Calendar's "All shows" lists every show's episodes, with
+search, a Wanted filter for sponsors and an .ics export. Lists adds the Trakt
+collection and Simkl custom lists. A title page adds to or removes from Trakt's
+and Simkl's lists.
+
+**Accounts.** put.io joins the six library providers on every platform. Each
+provider can keep several saved accounts to switch between, shared with DMM web.
+Easynews can be signed in to, and a DMM API key or an Easynews login alone opens
+everything but the library.
+
+**Tools.** Settings › Tools holds DMM Cast for seven services (Stremio addon,
+limits, cast links), addresses and keys for Radarr, Sonarr, Prowlarr, Jellyfin,
+Emby and AI apps, linking a TV or Kodi by code, an NZB cleaner that works on the
+device, setup help with a Docker Compose generator, and Real-Debrid and TorBox
+status. The NZB cleaner and the generator are not on a TV.
+
+**Code shared with DMM web.** `tools/vendor-web.mjs` copies DMM web's own parsers,
+filters and rules into `src/web`, so both name, sort and filter alike. Never edit
+that folder; change DMM and copy again. Hermes lacks some builtins that Node and
+browsers have: `src/polyfills.ts` adds `toSorted`, and the bundle check refuses the
+others. A list that fills its page uses `FillList` (`src/ui.tsx`): on a TV a
+`FlatList` styled `flex: 1` has no height.
+
 ## Remembered across devices
 
 Always on. The app keeps your logins and settings in DMM's "remember my logins
