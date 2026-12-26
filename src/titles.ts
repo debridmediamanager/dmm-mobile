@@ -43,6 +43,8 @@ export class LoginRefused extends Error {}
 const defaultPost: Post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+type Named = Pick<LibraryItem, 'hash' | 'filename'>;
+
 /** The routes' own batch sizes: stored answers 5,000 a call (5 a minute), the identifier 500 a call (10 a minute). */
 export const STORED_BATCH = 5000;
 export const IDENTIFY_BATCH = 500;
@@ -53,17 +55,18 @@ const MAX_REFUSALS = 5;
  * first, then its identifier for the rest. `identity` is a provider login the app syncs with:
  * DMM serves the app only with one. A batch the rate limit refuses waits out Retry-After and is
  * asked again. `onAnswers` gets each batch's answers by key; a null is final (nothing found), so
- * names the identifier could not be asked about (`complete: false`) are left out.
+ * names the identifier could not be asked about (`complete: false`) are left out. `storedOnly` never asks the identifier: a hash list can hold 100,000 names.
  */
 export async function askDmm(
-	items: readonly LibraryItem[],
+	items: readonly Named[],
 	identity: SyncIdentity,
 	onAnswers: (answers: Map<string, Identification | null>) => void,
 	post: Post = defaultPost,
-	wait: (ms: number) => Promise<unknown> = sleep
+	wait: (ms: number) => Promise<unknown> = sleep,
+	storedOnly = false
 ): Promise<void> {
 	const unique = [...new Map(items.map((item) => [identificationKey(item), item])).values()];
-	const ask = async (route: string, batch: LibraryItem[]): Promise<{ results: (Identification | null)[]; complete: boolean } | null> => {
+	const ask = async (route: string, batch: Named[]): Promise<{ results: (Identification | null)[]; complete: boolean } | null> => {
 		for (let refusals = 0; refusals < MAX_REFUSALS; refusals++) {
 			const response = await post(`${DMM_ORIGIN}${route}`, { items: batch.map((item) => ({ filename: item.filename, ...(item.hash ? { hash: item.hash } : {}) })), identity });
 			if (response.status === 429) {
@@ -78,7 +81,7 @@ export async function askDmm(
 		}
 		return null;
 	};
-	const unanswered: LibraryItem[] = unique.filter((item) => !item.hash);
+	const unanswered: Named[] = unique.filter((item) => !item.hash);
 	const hashed = unique.filter((item) => item.hash);
 	for (let at = 0; at < hashed.length; at += STORED_BATCH) {
 		const batch = hashed.slice(at, at + STORED_BATCH);
@@ -91,6 +94,7 @@ export async function askDmm(
 		});
 		if (found.size) onAnswers(found);
 	}
+	if (storedOnly) return;
 	for (let at = 0; at < unanswered.length; at += IDENTIFY_BATCH) {
 		const batch = unanswered.slice(at, at + IDENTIFY_BATCH);
 		const answer = await ask('/api/library/identify', batch);

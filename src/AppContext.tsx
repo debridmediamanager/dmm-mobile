@@ -4,10 +4,10 @@ import { File, Paths } from 'expo-file-system';
 import type { StoredCredential } from './auth';
 import type { LibraryFile, LibraryItem, ProviderId } from './model';
 import { loadDmmOrigin, onSettingsChange } from './settings';
-import { LibrarySession, type BulkResult, type SessionSnapshot } from './session';
-import type { AddOptions, PickedFile } from './providerApi';
+import { LibrarySession, type AddManyOptions, type BulkResult, type SessionSnapshot } from './session';
+import type { CacheProbe, PickedFile, ProbeProvider } from './providerApi';
 import type { AddEntry } from './share';
-import type { BrowserState } from './sync';
+import type { BrowserState, SyncIdentity } from './sync';
 import { TitleIndex, type CacheStore } from './titleIndex';
 import { documentStore } from './playback';
 import { simklHttp, type SimklAccount } from './simkl';
@@ -45,10 +45,13 @@ interface AppContextValue {
 	add(provider: ProviderId, magnet: string): Promise<void>;
 	remove(provider: ProviderId, itemId: string): Promise<void>;
 	selectFiles(item: LibraryItem, files: LibraryFile[]): Promise<void>;
-	addMany(provider: ProviderId, entries: readonly AddEntry[], options?: AddOptions, onProgress?: (finished: number, total: number) => void): Promise<BulkResult>;
+	addMany(provider: ProviderId, entries: readonly AddEntry[], options?: AddManyOptions, onProgress?: (finished: number, total: number) => void): Promise<BulkResult>;
 	addFile(provider: ProviderId, file: PickedFile): Promise<void>;
 	reinsert(item: LibraryItem, fileIds?: string[]): Promise<void>;
 	bulk(action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void): Promise<BulkResult>;
+	cachedHashes(provider: ProbeProvider, hashes: readonly string[], signal?: AbortSignal): Promise<CacheProbe>;
+	/** A login DMM accepts to name releases with; none in the demo. */
+	titleIdentity(): SyncIdentity | undefined;
 	heldLinks(item: LibraryItem): Promise<{ name: string; url: string }[]>;
 	/** A login for a DMM route that acts with it; fails for the demo key and where nothing syncs. */
 	loginForDmm(provider: ProviderId): Promise<StoredCredential>;
@@ -169,7 +172,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	const add = useCallback((provider: ProviderId, magnet: string) => run(() => session.add(provider, magnet)), [run, session]);
 	const remove = useCallback((provider: ProviderId, itemId: string) => run(() => session.remove(provider, itemId)), [run, session]);
 	const selectFiles = useCallback((item: LibraryItem, files: LibraryFile[]) => run(() => session.selectFiles(item, files)), [run, session]);
-	const addMany = useCallback((provider: ProviderId, entries: readonly AddEntry[], options?: AddOptions, onProgress?: (finished: number, total: number) => void) => run(() => session.addMany(provider, entries, options, onProgress)), [run, session]);
+	const addMany = useCallback((provider: ProviderId, entries: readonly AddEntry[], options?: AddManyOptions, onProgress?: (finished: number, total: number) => void) => run(() => session.addMany(provider, entries, options, onProgress)), [run, session]);
 	const addFile = useCallback((provider: ProviderId, file: PickedFile) => run(() => session.addFile(provider, file)), [run, session]);
 	const reinsert = useCallback((item: LibraryItem, fileIds?: string[]) => run(() => session.reinsert(item, fileIds)), [run, session]);
 	const checkRdUncached = useCallback((onProgress?: (done: number, total: number) => void) => run(() => session.checkRdUncached(onProgress)), [run, session]);
@@ -181,6 +184,8 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	const browserState = useCallback(() => session.browserState(), [session]);
 	const bulk = useCallback((action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void) => run(() => session.bulk(action, items, onProgress)), [run, session]);
 
+	const cachedHashes = useCallback((provider: ProbeProvider, hashes: readonly string[], signal?: AbortSignal) => session.cachedHashes(provider, hashes, signal), [session]);
+	const titleIdentity = useCallback(() => session.titleIdentities()[0], [session]);
 	const heldLinks = useCallback((item: LibraryItem) => session.heldLinks(item), [session]);
 	const loginForDmm = useCallback((provider: ProviderId) => session.loginForDmm(provider), [session]);
 	const merge = useCallback((groups: readonly LibraryItem[][], onProgress?: (finished: number, total: number) => void) => run(() => session.merge(groups, onProgress)), [run, session]);
@@ -204,6 +209,8 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			bulk,
 			merge,
 			heldLinks,
+			cachedHashes,
+			titleIdentity,
 			loginForDmm,
 			checkRdUncached,
 			retryStartup: bootstrap,
@@ -216,7 +223,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			trackers,
 			trackersAvailable: session.titleIdentities().length > 0,
 		}),
-		[titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, merge, heldLinks, loginForDmm, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, merge, heldLinks, cachedHashes, titleIdentity, loginForDmm, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

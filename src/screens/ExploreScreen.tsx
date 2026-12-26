@@ -41,7 +41,7 @@ export function useRead<T>(key: string, read: () => Promise<T>): { data: T | nul
 	return { data: state.key === key ? state.data : null, error: state.error, loading: state.loading, reload };
 }
 
-function HubRow({ icon, title, detail, onPress, preferred }: { icon: IconName; title: string; detail: string; onPress: () => void; preferred?: boolean }) {
+export function HubRow({ icon, title, detail, onPress, preferred }: { icon: IconName; title: string; detail: string; onPress: () => void; preferred?: boolean }) {
 	const theme = useAppTheme();
 	return (
 		<Pressable hasTVPreferredFocus={Platform.isTV && preferred} accessibilityRole="button" accessibilityLabel={`${title}, ${detail}`} onPress={onPress} style={({ pressed, focused }) => [styles.row, { minHeight: 54, gap: 12, paddingHorizontal: PADDING, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' }]}>
@@ -72,6 +72,7 @@ export function ExploreScreen({ navigation }: NativeStackScreenProps<RootStackPa
 				<HubRow icon="movie-open-outline" title="Movies" detail="Trakt's popular, trending and coming soon" onPress={() => navigation.navigate('Browse', { kind: 'movies' })} />
 				<HubRow icon="television-classic" title="Shows" detail="Trakt's popular, trending and coming soon" onPress={() => navigation.navigate('Browse', { kind: 'shows' })} />
 				<HubRow icon="star-four-points-outline" title="Anime" detail="Recently updated seasons, films and OVAs" onPress={() => navigation.navigate('Anime')} />
+				<HubRow icon="format-list-bulleted" title="Hash lists" detail="Shared libraries to add from" onPress={() => navigation.navigate('Hashlists')} />
 				{heading('Genres')}
 				<View style={chips}>{GENRES.map(([slug, name]) => <FilterButton key={slug} label={name} active={false} onPress={() => open({ type: 'genre', genre: slug }, name)} />)}</View>
 				{heading('Lists about')}

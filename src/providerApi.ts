@@ -1,3 +1,4 @@
+import { findProgram } from './web/utils/programFiles';
 import type {
 	LibraryFile,
 	LibraryItem,
@@ -1238,10 +1239,50 @@ export async function heldLinks(token: string, item: LibraryItem, signal?: Abort
 	throw new ProviderApiError(item.provider, 'Only Real-Debrid and AllDebrid keep links.', 'unsupported');
 }
 
+/** The providers that say what they hold without adding it. Real-Debrid, AllDebrid and Debrid-Link do not. */
+export type ProbeProvider = 'tb' | 'pm' | 'oc';
+export interface CacheProbe {
+	cached: string[];
+	/** Malware named as the release, going by the files TorBox lists. */
+	fakes: string[];
+}
+
+/** Which of these hashes a provider holds, nothing added; DMM web's batch sizes. */
+export async function cachedHashes(provider: ProbeProvider, token: string, hashes: readonly string[], signal?: AbortSignal): Promise<CacheProbe> {
+	const found: CacheProbe = { cached: [], fakes: [] };
+	const size = provider === 'tb' ? 100 : 1000;
+	for (let at = 0; at < hashes.length; at += size) {
+		const batch = hashes.slice(at, at + size).map((hash) => hash.toLowerCase());
+		if (provider === 'tb') {
+			const { body } = await request<unknown>('tb', `${TB_BASE}/torrents/checkcached?hash=${batch.join(',')}&format=object&list_files=true`, { headers: authHeaders(token) }, signal);
+			const data = assertTorBox(body).data;
+			for (const [hash, row] of Object.entries(data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, { files?: unknown }>) : {})) {
+				const files = asArray<{ name?: unknown; size?: unknown }>(row?.files).map((file) => ({ path: String(file.name ?? ''), bytes: Number(file.size) || 0 }));
+				if (findProgram(files)?.fake) found.fakes.push(hash.toLowerCase());
+				else if (files.length) found.cached.push(hash.toLowerCase());
+			}
+		} else if (provider === 'pm') {
+			const body = assertPremiumize((await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/cache/check`, token, { 'items[]': batch }, signal)).body);
+			const answers = asArray<unknown>(body.response);
+			// Answers go by position: a list of another length says nothing about any one hash.
+			if (answers.length !== batch.length) throw new ProviderApiError('pm', 'Premiumize answered for other releases than asked.', 'invalid_response');
+			found.cached.push(...batch.filter((_hash, index) => answers[index] === true));
+		} else {
+			const body = assertOffcloud((await jsonRequest<Record<string, unknown>>('oc', `${OC_BASE}/cache`, token, { hashes: batch }, signal)).body);
+			const held = new Set(asArray<unknown>(body.cachedItems).map((hash) => String(hash).trim().toLowerCase()));
+			found.cached.push(...batch.filter((hash) => held.has(hash)));
+		}
+	}
+	return found;
+}
+
 export interface AddOptions {
 	/** TorBox and AllDebrid: add only what is cached already (a backup restore's default). */
 	cachedOnly?: boolean;
 }
+
+/** Debrid-Link refuses every further add: the day's quota is spent, or the endpoint is locked for an hour. */
+export const refusesFurtherAdds = (error: unknown): boolean => error instanceof ProviderApiError && error.provider === 'dl' && ['maxTorrent', 'floodDetected'].includes(error.code);
 
 const isVideoPath = (name: string): boolean => /\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg|flv|vob|iso)$/i.test(name);
 

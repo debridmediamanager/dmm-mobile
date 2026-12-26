@@ -22,6 +22,10 @@ export type RootStackParamList = {
 	Shelves: { source: ShelfSource; title: string };
 	/** Recently updated anime entries. */
 	Anime: undefined;
+	/** DMM web's published hash lists: one at random, or a shared list's link. */
+	Hashlists: undefined;
+	/** One list: a shared link's `fragment`, or a published `page`'s file name. */
+	Hashlist: { fragment?: string; page?: string };
 	/** DMM web's Settings for search, results and casting, and the DMM API key. */
 	Prefs: undefined;
 	/** Your shows' episodes: the last 7 days and the next 30. */

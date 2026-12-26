@@ -9,7 +9,8 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
 import type { ProviderId } from './model';
 import type { SessionApi } from './session';
-import { LibrarySession } from './session';
+import { ProviderApiError } from './providerApi';
+import { LibrarySession, STOPPED } from './session';
 import type { CredentialStorage } from './storage';
 
 const storage = (): CredentialStorage => {
@@ -56,6 +57,7 @@ const api = (listLibrary: SessionApi['listLibrary']): SessionApi => ({
 	reinsertItem: vi.fn(),
 	findRealDebridUncached: vi.fn(),
 	heldLinks: vi.fn(),
+	cachedHashes: vi.fn(),
 });
 
 describe('secure session lifecycle', () => {
@@ -305,5 +307,42 @@ describe('merging same-hash rows', () => {
 	});
 	it('gives no demo login to a DMM route', async () => {
 		await expect((await setup([])).loginForDmm('rd')).rejects.toThrow('of your own');
+	});
+});
+
+describe('adding many', () => {
+	const entries = ['1', '2', '3'].map((digit) => ({ kind: 'hash' as const, hash: digit.repeat(40) }));
+	const setup = async (provider: ProviderId, add: SessionApi['addMagnet']) => {
+		const mock = api(vi.fn(async () => []));
+		mock.addMagnet = add;
+		const session = new LibrarySession(storage(), mock);
+		await session.connect(provider, 'token');
+		return session;
+	};
+	it('spaces the adds and drops the rest when stopped', async () => {
+		vi.useFakeTimers();
+		try {
+			const add = vi.fn(async () => undefined);
+			const session = await setup('rd', add);
+			const controller = new AbortController();
+			const adding = session.addMany('rd', entries, { spacingMs: 60_000, signal: controller.signal });
+			await vi.advanceTimersByTimeAsync(59_000);
+			expect(add).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(2_000);
+			expect(add).toHaveBeenCalledTimes(2);
+			controller.abort();
+			const result = await adding;
+			expect(add).toHaveBeenCalledTimes(2);
+			expect(result.done).toBe(2);
+			expect(result.failed.map((failure) => failure.message)).toEqual([STOPPED]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it('stops asking Debrid-Link once it refuses every add', async () => {
+		const add = vi.fn(async () => Promise.reject(new ProviderApiError('dl', 'Quota spent', 'maxTorrent')));
+		const result = await (await setup('dl', add)).addMany('dl', entries);
+		expect(add).toHaveBeenCalledTimes(1);
+		expect(result.failed).toHaveLength(3);
 	});
 });

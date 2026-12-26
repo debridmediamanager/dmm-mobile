@@ -11,6 +11,8 @@ import { Pressable, QrCode, styles } from '../ui';
 import { BrowseScreen } from './BrowseScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
 import { ExportActions } from './ExportActions';
+import { parseHashlistLink } from '../hashlists';
+import { HashlistScreen, HashlistsScreen } from './HashlistScreens';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
 import { SearchScreen } from './SearchScreen';
@@ -24,6 +26,9 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	PrefsScreen,
 	TitleExtras,
 	ExportActions,
+	HashlistScreen,
+	HashlistsScreen,
+	parseHashlistLink,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,
 	QrSheet,

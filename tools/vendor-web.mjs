@@ -9,11 +9,14 @@ const MODULES = [
 	'utils/quickSearch', 'utils/bestMatch', 'utils/results', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/releaseTokens', 'utils/resolutionTokens',
 	'utils/tvEpisodes', 'utils/seasonFilter', 'utils/yearFilter', 'utils/mergeSearchResults', 'utils/tbHeldElsewhere', 'utils/seasonPacks', 'utils/trackLanguageOptions',
 	'utils/hashlistGrouping', 'utils/contentRequest', 'utils/wantedProgress', 'utils/nzbSanitize',
+	'utils/hashlistSource', 'utils/mediaType', 'utils/score', 'utils/uniqueByHash',
+	'services/books/archive', 'services/books/locate', 'services/books/rar', 'services/books/bookSpan', 'services/books/audiobookMagnet', 'services/books/doi',
+	'components/music/player/queue',
 ];
 /** Tests worth carrying: those that need only the modules here and their fixtures. */
-const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage'];
+const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'components/music/player/queue'];
 /** Written by hand for the app in src/webStubs: these reach the network, the DOM or web-only packages. */
-const STUBS = ['services/allDebrid', 'services/easynews', 'services/nzb2rd'];
+const STUBS = ['services/allDebrid', 'services/easynews', 'services/nzb2rd', 'services/books/catalog', 'utils/siteMeta', 'utils/musicRows', 'pages/api/music/library'];
 /** Web markup inside otherwise shared modules: these exports, and imports only they use, are left out. */
 const CUT = { 'utils/results.tsx': { exports: ['torrentPrefix', 'btnIcon', 'btnLabel'], imports: ['lucide-react', '@/utils/providerColors'] } };
 
