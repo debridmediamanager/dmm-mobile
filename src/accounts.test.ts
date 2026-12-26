@@ -880,6 +880,28 @@ describe('a login DMM could not save to', () => {
 	});
 });
 
+describe('what was changed here', () => {
+	const PREF = 'defaultTorrentsFilter';
+
+	it('is still to be saved for the next person who chose the same as the last', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const release = holdNext(sync.save);
+		await webPrefs.set(PREF, 'same');
+		session.schedulePush(0);
+		await soon();
+		await session.disconnect('tb');
+		await webPrefs.set(PREF, 'same');
+		release();
+		await soon();
+		await session.connect('tb', 'bob-1');
+		await settle();
+		expect(rows['tb:bob'][`settings:${PREF}`]).toBe('same');
+	});
+});
+
 describe('a save answered after the account changed', () => {
 	it('does not replace the saved accounts of the new one', async () => {
 		const cat = { id: 'cat', label: 'cat', keys: { 'tb:apiKey': '"cat-1"' }, savedAt: 1 };

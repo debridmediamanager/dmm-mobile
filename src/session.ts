@@ -750,6 +750,7 @@ export class LibrarySession {
 		const unlinked = ([['en', this.easynews], ['trakt', this.trakt], ['dmm', this.sponsor]] as const).filter(([, account]) => account?.removed);
 		const removed = [...removedLogins, ...unlinked.map(([login]) => login)];
 		const prefs = webPrefs.pending();
+		const prefsAt = webPrefs.version;
 		const easynews = this.easynews?.state() ?? {};
 		const parked = this.accounts?.pending() ?? {};
 		const merged = mergeState(remote, { ...stateFromApp(this.credentials, settings), ...prefs, ...this.trakt?.state(), ...this.sponsor?.state(), ...easynews }, removed);
@@ -758,7 +759,7 @@ export class LibrarySession {
 		if (!still()) {
 			// Signed out of everything: what it saved is not the next person's to save. Else all of it is still to be said, to the logins and the server of now.
 			if (epoch === this.epoch) this.schedulePush();
-			else if (server === DMM_ORIGIN) await webPrefs.saved(prefs);
+			else if (server === DMM_ORIGIN) await webPrefs.saved(prefsAt);
 			return;
 		}
 		// DMM says how many it saved, not which: with one missing, any of them may be.
@@ -773,7 +774,7 @@ export class LibrarySession {
 		for (const [, account] of unlinked) account!.removed = false;
 		await Promise.all([
 			this.missed.saved(saves, missing, { removed, sent: { ...prefs, ...easynews, ...this.accounts?.listsOf(state, parked) } }, (service) => this.unread.has(service)),
-			webPrefs.saved(prefs),
+			webPrefs.saved(prefsAt),
 			this.accounts?.saved(state, parked),
 			this.easynews?.saved(easynews),
 		]);
