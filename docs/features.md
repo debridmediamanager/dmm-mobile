@@ -490,7 +490,9 @@ season. "Prefilter movies by year" and "Prefilter shows by season" in Settings f
 filter in; "Include tracker stats" shows who shares what no service has. A show's
 specials are a season of their own. A film or show links to its anime entries, and an
 anime entry to its show or film page and to AniDB with its rating (a QR code on a TV).
-"Add missing seasons" fills a show, one run at a time on a service. What an add to
+"Add missing seasons" fills a show, one run at a time on a service. The adds of a service
+go one after another from every screen (`src/addRuns.ts`), one that somebody pressed next. A check
+takes out only what it added itself, and leaves a transfer it is not sure of (`src/addTurns.ts`). What an add to
 Real-Debrid, AllDebrid or Debrid-Link shows about its cache is told to DMM, as DMM web
 does, for Real-Debrid with the login it needs to look at the torrent
 (`src/availabilityReports.ts`); a DMM that does not take it from apps yet costs the add
@@ -501,7 +503,7 @@ without it gets a page that says so and opens DMM web.
 **Programs in a release.** A release with a program beside its video says "Contains a
 program" on its row. Premiumize's and Offcloud's cache checks name no files, so before an
 add to either the app lists the release's files (nothing is added by that, and after four
-seconds the add goes ahead without it): a program posing as the release is not added, and
+seconds the add goes ahead without it, but a service that refuses to say adds nothing): a program posing as the release is not added, and
 one beside a video is asked about. The library's Add does the same on every platform,
 except that it adds the latter and says so (`src/programGuard.ts`). An add of a whole
 hash list does not look, as on DMM web.
