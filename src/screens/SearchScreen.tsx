@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Image, Linking, Platform, SectionList, Text, 
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
-import { dmmPageUrl, imdbIdIn, kindOfImdbId, searchAnime, searchTitles, type SearchRow } from '../search';
+import { animeSlug, dmmPageUrl, imdbIdIn, kindOfImdbId, searchAnime, searchTitles, type SearchRow } from '../search';
 import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
 import { DMM_ORIGIN } from '../tvLink';
@@ -57,6 +57,7 @@ export function SearchScreen() {
 		}
 		// A TV has no browser: the plain page as a QR code, never with a sign-in code.
 		if (Platform.isTV) return setQr({ title: row.title, url: `${DMM_ORIGIN}${row.path}` });
+		if (row.anime) return navigation.navigate('Releases', { kind: 'anime', slug: animeSlug(row.path.replace('/anime/', '')), title: row.title });
 		setOpening(row.key);
 		try {
 			await Linking.openURL(await dmmPageUrl(row.path, await browserState()));

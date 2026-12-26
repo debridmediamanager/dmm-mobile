@@ -76,6 +76,9 @@ export function animePagePath(id: string): string | null {
 	return mal ? `/anime/mal-${mal}` : null;
 }
 
+/** The id DMM files an anime page under: /anime/17617 is anidb-17617 (a bare number its info route reads as Kitsu's), /anime/mal-1278 is itself. */
+export const animeSlug = (pageId: string): string => (/^\d+$/.test(pageId) ? `anidb-${pageId}` : pageId);
+
 const ANIME_TYPES: Record<string, string> = { TV: 'TV', OVA: 'OVA', ONA: 'ONA', MOVIE: 'Movie', SPECIAL: 'Special' };
 
 export async function searchAnime(query: string, fetcher: Fetch = defaultFetch): Promise<SearchRow[]> {

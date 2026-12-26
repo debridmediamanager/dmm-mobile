@@ -78,7 +78,10 @@ export function ReleasesScreen({ route, navigation }: Props) {
 		const info = await read<ShowFacts>(params.kind === 'anime' ? `/api/info/anime?animeid=${params.slug}` : `/api/info/${params.kind === 'tv' ? 'show' : 'movie'}?imdbid=${params.imdbId}`);
 		// Without this a show still searches; its names are only read less well.
 		const anime = params.kind === 'tv' ? await read<unknown>(`/api/anime/by-imdb?imdbids=${params.imdbId}`).then((body) => isAnimeShow(body, params.imdbId), () => false) : false;
-		return { info, anime };
+		// The same anime's other seasons and films, each with a page of its own.
+		const anidb = params.kind === 'anime' ? /^anidb-(\d+)$/.exec(params.slug)?.[1] : undefined;
+		const related = anidb ? await read<{ entries?: { anidbId: number; title: string; type: string }[] }>(`/api/anime/franchise?anidbid=${anidb}`).then((body) => body.entries ?? [], () => []) : [];
+		return { info, anime, related };
 	});
 	const target = useMemo<ReleaseTarget | null>(() => {
 		if (!facts.data) return null;
@@ -92,7 +95,11 @@ export function ReleasesScreen({ route, navigation }: Props) {
 	return (
 		<Screen edges={edges}>
 			<TvHeading title={params.title} />
-			{params.kind === 'anime' ? null : (
+			{params.kind === 'anime' ? ((facts.data?.related.length ?? 0) > 1 ? (
+				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
+					{facts.data!.related.map((entry) => <FilterButton key={entry.anidbId} label={entry.title} active={params.slug === `anidb-${entry.anidbId}`} onPress={() => navigation.setParams({ kind: 'anime', slug: `anidb-${entry.anidbId}`, title: entry.title })} />)}
+				</ScrollView>
+			) : null) : (
 				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
 					<FilterButton label={usenet ? 'Usenet' : 'Torrents'} accessibilityLabel={usenet ? 'Usenet, show torrents' : 'Torrents, show Usenet'} icon="swap-horizontal" active onPress={() => setUsenet(!usenet)} />
 					{seasons.length > 1 ? seasons.map((number) => <FilterButton key={number} label={`Season ${number}`} active={number === season} onPress={() => setSeason(number)} />) : null}
@@ -349,7 +356,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	};
 
 	if (unavailable) {
-		const path = target.kind === 'anime' ? `/anime/${target.slug}` : target.kind === 'season' ? `/show/${target.imdbId}/${target.season}` : `/movie/${target.imdbId}`;
+		const path = target.kind === 'anime' ? `/anime/${target.slug.replace(/^anidb-/, '')}` : target.kind === 'season' ? `/show/${target.imdbId}/${target.season}` : `/movie/${target.imdbId}`;
 		return (
 			<View>
 				<EmptyState title="Releases are on DMM web" detail={Platform.isTV ? `This DMM server does not offer its search to apps. Open ${DMM_ORIGIN.replace(/^https?:\/\//, '')}${path} on your phone.` : 'This DMM server does not offer its search to apps yet.'} />
@@ -415,7 +422,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				windowSize={9}
 				contentContainerStyle={{ paddingBottom: 24 }}
 				renderItem={({ item }) => <ReleaseRow row={item} line={sizeLine(item, target, facts.episodeCount)} audio={webPrefs.on('showAudioFlags') ? audio.get(item.hash.toLowerCase()) : undefined} subs={webPrefs.on('showSubtitleFlags') ? subs.get(item.hash.toLowerCase()) : undefined} providers={providers} held={held.get(item.hash.toLowerCase())} busy={busy[item.hash]} onOpen={openRow} />}
-				ListEmptyComponent={state.settled && !state.error ? <EmptyState title={state.rows.length ? 'No release matches' : 'No releases yet'} detail={state.rows.length ? 'Clear the filter, or pick another episode.' : 'DMM has been asked to look for this title. Come back in a while.'} /> : undefined}
+				ListEmptyComponent={state.settled && !state.error ? <EmptyState title={state.rows.length ? 'No release matches' : 'No releases yet'} detail={state.rows.length ? 'Clear the filter, or pick another episode.' : target.kind === 'anime' ? 'DMM has found none of this anime so far.' : 'DMM has been asked to look for this title. Come back in a while.'} /> : undefined}
 				ListFooterComponent={state.settled && state.hasMore ? (
 					<Pressable accessibilityRole="button" accessibilityLabel="Show more releases" onPress={() => void search.more(part)} style={[styles.outlineButton, { borderColor: theme.accent, margin: PADDING }]}><Text style={[styles.outlineButtonText, { color: theme.accent }]}>Show more</Text></Pressable>
 				) : undefined}

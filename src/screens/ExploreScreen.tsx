@@ -6,6 +6,7 @@ import { browseCard } from '../browse';
 import { fetchDetails, fetchRecentAnime, fetchShelves, GENRES, TOPICS, type Shelf, type ShelfSource, type TitleDetails } from '../explore';
 import type { ListEntry } from '../lists';
 import type { RootStackParamList } from '../navigation';
+import { animeSlug } from '../search';
 import { useAppTheme } from '../theme';
 import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, Screen, SearchField, styles, type IconName } from '../ui';
 import { useLibraryTitles } from './hooks';
@@ -160,7 +161,7 @@ export function AnimeScreen({ navigation }: NativeStackScreenProps<RootStackPara
 					refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} tintColor={theme.accent} />}
 					contentContainerStyle={{ paddingBottom: 24 }}
 					renderItem={({ item }) => (
-						<Pressable accessibilityRole="button" accessibilityLabel={`${item.title}, ${item.type || 'anime'}`} onPress={() => navigation.navigate('Releases', { kind: 'anime', slug: item.id, title: item.title })} style={({ pressed, focused }) => [styles.row, { gap: 12, minHeight: 76, paddingHorizontal: PADDING, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' }]}>
+						<Pressable accessibilityRole="button" accessibilityLabel={`${item.title}, ${item.type || 'anime'}`} onPress={() => navigation.navigate('Releases', { kind: 'anime', slug: animeSlug(item.id), title: item.title })} style={({ pressed, focused }) => [styles.row, { gap: 12, minHeight: 76, paddingHorizontal: PADDING, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' }]}>
 							{item.poster ? <Image source={{ uri: item.poster }} style={{ width: 44, height: 66, borderRadius: 4 }} accessibilityIgnoresInvertColors /> : <View style={{ width: 44 }} />}
 							<View style={{ flex: 1 }}>
 								<Text numberOfLines={2} style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}>{item.title}</Text>

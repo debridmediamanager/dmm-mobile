@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import anime from './test/fixtures/anime-search-baka-to-test-2026-11-09.json';
 import trakt from './test/fixtures/trakt-search-test-2026-11-09.json';
-import { animePagePath, dmmPageUrl, imdbIdIn, searchAnime, searchTitles } from './search';
+import { animePagePath, animeSlug, dmmPageUrl, imdbIdIn, searchAnime, searchTitles } from './search';
 
 const answer = (status: number, body: unknown) => async () => ({ status, json: async () => body });
 
@@ -85,4 +85,10 @@ describe('dmmPageUrl', () => {
 		expect(await dmmPageUrl('/movie/tt0111161', STATE, answer(503, {}))).toBe('https://debridmediamanager.com/movie/tt0111161');
 		expect(await dmmPageUrl('/movie/tt0111161', STATE, () => Promise.reject(new Error('offline')))).toBe('https://debridmediamanager.com/movie/tt0111161');
 	});
+});
+
+it('asks DMM about an AniDB page by its AniDB id, not as the Kitsu entry of that number', () => {
+	expect(animeSlug('20339')).toBe('anidb-20339');
+	expect(animeSlug('mal-1278')).toBe('mal-1278');
+	expect(animeSlug('anidb-20339')).toBe('anidb-20339');
 });
