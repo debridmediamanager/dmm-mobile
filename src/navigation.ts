@@ -26,6 +26,8 @@ export type RootStackParamList = {
 	Prefs: undefined;
 	/** Your shows' episodes: the last 7 days and the next 30. */
 	Calendar: undefined;
+	/** Every show's episodes, DMM web's /calendar: the last 7 days and the next 7. */
+	Schedule: undefined;
 	/** The built-in player: a resolved link to one file of `item`, whose files are listed. `at` (ms) starts there without asking (another version of what played); `sleep` is a running sleep timer's time. */
 	Player: { url: string; item: LibraryItem; fileId: string; resume?: boolean; at?: number; sleep?: number };
 };

@@ -12,6 +12,7 @@ import { BrowseScreen } from './BrowseScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
+import { ScheduleScreen } from './ScheduleScreen';
 import { SearchScreen } from './SearchScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
@@ -21,6 +22,7 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	ShelvesScreen,
 	AnimeScreen,
 	PrefsScreen,
+	ScheduleScreen,
 	TitleExtras,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,

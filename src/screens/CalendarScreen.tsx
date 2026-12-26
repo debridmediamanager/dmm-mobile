@@ -96,6 +96,7 @@ export function CalendarScreen({ navigation }: NativeStackScreenProps<RootStackP
 			<View style={[styles.row, { paddingHorizontal: PADDING, paddingTop: 8, paddingBottom: 4, gap: 8 }]}>
 				<FilterButton label="Upcoming" active={view === 'upcoming'} onPress={() => setView('upcoming')} />
 				<FilterButton label="Last 7 days" active={view === 'aired'} onPress={() => setView('aired')} />
+				{discovery ? <FilterButton label="All shows" active={false} onPress={() => navigation.navigate('Schedule')} /> : null}
 			</View>
 			{calendar.progress || calendar.error ? <Text style={{ color: calendar.error ? theme.danger : theme.accent, fontSize: 12.5, paddingHorizontal: PADDING, paddingBottom: 4 }}>{calendar.error || calendar.progress}</Text> : null}
 			<SectionList

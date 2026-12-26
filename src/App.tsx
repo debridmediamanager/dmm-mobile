@@ -192,6 +192,7 @@ export function AppNavigation() {
 						{discovery ? <Stack.Screen name="Shelves" component={discovery.ShelvesScreen} options={({ route }) => ({ title: route.params.title, headerShown: !Platform.isTV })} /> : null}
 						{discovery ? <Stack.Screen name="Anime" component={discovery.AnimeScreen} options={{ title: 'Anime', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Prefs" component={discovery.PrefsScreen} options={{ title: 'Search and results', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Schedule" component={discovery.ScheduleScreen} options={{ title: 'All shows', headerShown: !Platform.isTV }} /> : null}
 						<Stack.Screen name="Calendar" component={CalendarScreen} options={{ title: 'Calendar', headerShown: !Platform.isTV }} />
 						<Stack.Screen name="Player" component={PlayerScreen} options={PLAYER_SCREEN} />
 					</>
