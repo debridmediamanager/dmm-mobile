@@ -105,11 +105,24 @@ describe('adding from the listed releases', () => {
 		// Holding the partial one leaves the season to add.
 		expect(await adds(listedSeason([partial, doubled], 'rd', true, 1, 10, new Set([hash('4')])))).toEqual(['5', 1]);
 	});
+	it('puts a short pack nobody can read behind a whole one, and does not take it for the season', async () => {
+		const odd = Array.from({ length: 8 }, (_, fileId) => ({ fileId, filename: `chapter-${'abcdefgh'[fileId]}.mkv`, filesize: 1 }));
+		const short = row('7', 'Some.Show.S01.2160p', 8, { files: odd });
+		const whole = row('8', 'Some.Show.S01.1080p', 10, { files: files(...numbered(1, 10)) });
+		const plan = (rows: SearchResult[], has: string[] = []) => listedSeason(rows, 'rd', true, 1, 10, new Set(has.map(hash)));
+		expect(await adds(plan([short, whole]))).toEqual(['8', 1]);
+		expect(await adds(plan([short, whole]), (each) => (each === '8' ? 'uncached' : 'added'))).toEqual(['87', 1]);
+		expect(await adds(plan([short, whole], ['7']))).toEqual(['8', 1]);
+		expect(plan([short, whole], ['8'])).toBeNull();
+		// Alone it is still worth having, once.
+		expect(await adds(plan([short]))).toEqual(['7', 1]);
+		expect(plan([short], ['7'])).toBeNull();
+	});
 	it('takes one release for each episode of this season, in order', async () => {
 		expect(await adds(listedSeason(rows, 'rd', false, 1, 10, new Set()))).toEqual(['fe3', 3]);
 	});
 	it('offers nothing that the library has or the service lacks', async () => {
-		expect(listedSeason(rows, 'rd', true, 1, 10, new Set([hash('c')]))).toBeNull();
+		expect(listedSeason(rows, 'rd', true, 1, 10, new Set([hash('a')]))).toBeNull();
 		expect(await adds(listedSeason(rows, 'rd', false, 1, 10, new Set([hash('0')])))).toEqual(['e3', 2]);
 		expect(listedSeason(rows, 'ad', false, 1, 10, new Set())).toBeNull();
 	});

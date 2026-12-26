@@ -92,13 +92,18 @@ export async function planSeasons(show: ShowSeasons, provider: CachedProvider, i
 	return { provider, entries, summary: summarisePlan(entries) };
 }
 
-/** Whether a pack's own file names leave episodes of the season out: more of them than it has files nobody can place. */
-function lacksEpisodes(row: SearchResult, season: number, expected: number): boolean {
+/** How many episodes of the season a pack's own file names leave out, and how many of its videos nobody can place. */
+function gaps(row: SearchResult, season: number, expected: number): { missing: number; unplaced: number } {
 	const placed = row.files.filter((file) => !file.marker && isVideo({ path: file.filename })).flatMap((file) => episodeOf(file.filename, season) ?? []);
 	const has = new Set(placed.flatMap((at) => (at.season === season ? Array.from({ length: (at.end ?? at.episode) - at.episode + 1 }, (_, n) => at.episode + n) : [])));
-	const missing = Array.from({ length: expected }, (_, n) => n + 1).filter((episode) => !has.has(episode)).length;
-	return placed.length > 0 && missing > row.videoCount - placed.length;
+	return { missing: Array.from({ length: expected }, (_, n) => n + 1).filter((episode) => !has.has(episode)).length, unplaced: row.videoCount - placed.length };
 }
+/** More episodes missing than the files nobody can place could be. A pack with no readable name at all says nothing. */
+const lacksEpisodes = (row: SearchResult, season: number, expected: number): boolean => {
+	const { missing, unplaced } = gaps(row, season, expected);
+	return unplaced < row.videoCount && missing > unplaced;
+};
+const coversSeason = (row: SearchResult, season: number, expected: number): boolean => gaps(row, season, expected).missing === 0;
 
 /**
  * DMM web's "Whole season" and "Every episode": the same run over the releases listed on the season's page. Null when
@@ -106,7 +111,11 @@ function lacksEpisodes(row: SearchResult, season: number, expected: number): boo
  */
 export function listedSeason(rows: readonly SearchResult[], provider: CachedProvider, whole: boolean, season: number, expected: number, held: ReadonlySet<string>): SeasonPlan | null {
 	const cached = rows.filter((row) => availableOn(row, provider) && !isCyrillicLed(row.title));
-	const packs = cached.filter((row) => row.videoCount >= Math.max(1, expected - 2) && row.videoCount <= expected + 2 && row.videoCount > 1 && !lacksEpisodes(row, season, expected));
+	const all = cached.filter((row) => row.videoCount >= Math.max(1, expected - 2) && row.videoCount <= expected + 2 && row.videoCount > 1 && !lacksEpisodes(row, season, expected));
+	// Too few videos, and names that do not show them to hold every episode: only where nothing better is listed.
+	const doubtful = (row: SearchResult) => row.videoCount < expected && !coversSeason(row, season, expected);
+	const packs = [...all.filter((row) => !doubtful(row)), ...all.filter(doubtful)];
+	const there = packs.find((row) => held.has(lower(row.hash)));
 	const episodes = new Map<number, SearchResult[]>();
 	for (const row of whole ? [] : cached.filter(({ videoCount }) => videoCount === 1)) {
 		const at = episodeOf(row.title, season) ?? episodeOf(row.files[0]?.filename ?? '', season);
@@ -114,7 +123,7 @@ export function listedSeason(rows: readonly SearchResult[], provider: CachedProv
 	}
 	// An episode the library already has from this list needs no second copy.
 	for (const [episode, list] of episodes) if (list.some((row) => held.has(lower(row.hash)))) episodes.delete(episode);
-	if (whole ? !packs.length || packs.some((row) => held.has(lower(row.hash))) : !episodes.size) return null;
+	if (whole ? !packs.length || (there && (!doubtful(there) || doubtful(packs[0]))) : !episodes.size) return null;
 	const entry = { season, status: whole ? 'pack' : 'episodes', expectedEpisodeCount: expected, missingEpisodes: whole ? [] : [...episodes.keys()], packCandidates: whole ? packs : [], episodeCandidates: episodes, addCount: whole ? 1 : episodes.size } as unknown as SeasonPlanEntry;
 	return { provider, entries: [entry], summary: summarisePlan([entry]) };
 }
