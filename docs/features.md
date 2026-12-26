@@ -132,7 +132,8 @@ about 6 s, smooth scrolling, search under a second per keystroke).
   id, a provider prefix such as `rd:`, an info hash or a provider status.
 - **Filters**: provider, movies / TV / other, and the web's views (in
   progress, slow, failed, uncached, names Real-Debrid blocks, same hash, same
-  title, selected). Sort by newest, oldest, title, size or progress.
+  title, selected). Sort by newest, oldest, title, size, progress or status
+  (failed first, then waiting, downloading and finished).
 - **Rows** show the provider, size, type, date, progress and speed, and how many
   copies share the hash or title; a row's ⋯ menu opens just that group, and has
   the row's own actions.

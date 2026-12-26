@@ -2,7 +2,7 @@ export const PROVIDERS = ['rd', 'ad', 'tb', 'pm', 'oc', 'dl', 'pt'] as const;
 
 export type ProviderId = (typeof PROVIDERS)[number];
 export type LibraryStatus = 'waiting' | 'downloading' | 'finished' | 'error';
-export type SortMode = 'newest' | 'oldest' | 'title' | 'size' | 'progress';
+export type SortMode = 'newest' | 'oldest' | 'title' | 'size' | 'progress' | 'status';
 export type MediaType = 'movie' | 'tv' | 'other';
 
 export interface ProviderMeta {

@@ -74,7 +74,7 @@ const medias: Array<{ value: MediaType | 'all'; label: string }> = [
 	{ value: 'tv', label: 'TV' },
 	{ value: 'other', label: 'Other' },
 ];
-const sortModes: SortMode[] = ['newest', 'oldest', 'title', 'size', 'progress'];
+const sortModes: SortMode[] = ['newest', 'oldest', 'title', 'size', 'progress', 'status'];
 
 const TYPE_NAMES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', other: 'Other' };
 const typeFailed = (error: unknown) => Alert.alert('Could not save the type', error instanceof Error ? error.message : String(error));

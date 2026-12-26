@@ -52,6 +52,9 @@ describe('magnet and library boundaries', () => {
 		expect(ids({ sort: 'size' })).toEqual(['tb:2', 'pm:3', 'rd:1']);
 		expect(ids({ sort: 'progress' })).toEqual(['pm:3', 'tb:2', 'rd:1']);
 		expect(ids({ sort: 'oldest' })[0]).toBe('rd:1');
+		expect(ids({ sort: 'status' })).toEqual(['pm:3', 'tb:2', 'rd:1']);
+		const waiting = item({ id: 'rd:4', title: 'Able', status: 'waiting' });
+		expect(filterAndSortLibrary([...rows, waiting, item({ id: 'rd:5', title: 'Abel' })], { ...EMPTY_QUERY, sort: 'status' }).map((row) => row.id)).toEqual(['pm:3', 'rd:4', 'tb:2', 'rd:5', 'rd:1']);
 	});
 
 	it('matches every search word, as a regex, id, provider prefix, hash or provider status', () => {
