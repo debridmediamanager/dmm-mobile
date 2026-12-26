@@ -149,6 +149,8 @@ export class LibrarySession {
 	private readonly labels: Partial<Record<ProviderId, string>> = {};
 	private readonly failures = new Map<ProviderId, ProviderFailure>();
 	private readonly loading = new Set<ProviderId>();
+	/** Beside the login and not in it: the log knows a login by the id stored with it (accountOf), which has to be the same after a restart. */
+	private readonly foundIds = new WeakMap<StoredCredential, string>();
 	private readonly generations: Record<ProviderId, number> = {
 		rd: 0,
 		ad: 0,
@@ -363,9 +365,14 @@ export class LibrarySession {
 		const signedIn = (await this.providerToken(provider)) && this.credentials[provider];
 		if (!signedIn) return null;
 		// Installs from before accounts were told apart kept no id.
-		signedIn.id ??= (await this.api.validateCredential(provider, signedIn.token)).id;
-		return signedIn.id ? { id: signedIn.id, token: signedIn.token } : null;
+		if (!signedIn.id && !this.foundIds.has(signedIn)) {
+			const { id } = await this.api.validateCredential(provider, signedIn.token);
+			if (id) this.foundIds.set(signedIn, id);
+		}
+		const id = this.idOf(signedIn);
+		return id ? { id, token: signedIn.token } : null;
 	}
+	private idOf = (credential: StoredCredential | undefined): string | undefined => credential && (credential.id ?? this.foundIds.get(credential));
 
 	private currentToken(provider: ProviderId): string {
 		const token = this.tokens[provider];
@@ -680,7 +687,7 @@ export class LibrarySession {
 
 	/** The parked accounts of a provider, without the one signed in, which another device may have parked. */
 	savedAccounts(provider: ProviderId): SavedAccount[] {
-		return (this.accounts?.list(provider) ?? []).filter((account) => account.id !== this.credentials[provider]?.id);
+		return (this.accounts?.list(provider) ?? []).filter((account) => account.id !== this.idOf(this.credentials[provider]));
 	}
 
 	async forgetAccount(provider: ProviderId, id: string): Promise<void> {
@@ -731,7 +738,7 @@ export class LibrarySession {
 		} finally {
 			if (parking !== undefined) this.parking--;
 		}
-		const id = this.credentials[provider]?.id;
+		const id = this.idOf(this.credentials[provider]);
 		// Only its place in the list: what could not be written now is with the next change.
 		if (id) await this.accounts?.remove(provider, id).catch(() => undefined);
 		void this.restoreAfterLogin(provider);
@@ -753,7 +760,7 @@ export class LibrarySession {
 		await this.sponsor?.load();
 		for (const provider of Object.keys(this.credentials) as ProviderId[]) {
 			if (this.parking) return this.schedulePush();
-			await this.accounts?.remove(provider, this.credentials[provider]?.id ?? '');
+			await this.accounts?.remove(provider, this.idOf(this.credentials[provider]) ?? '');
 		}
 		const settings = await loadSettings();
 		// Signed out, in elsewhere or renewed meanwhile: this save would carry the wrong logins. No wait from here to the request.
@@ -880,7 +887,7 @@ export class LibrarySession {
 
 	/** `account`: the only one it is meant for. */
 	async add(provider: ProviderId, magnet: string, account?: string): Promise<void> {
-		if (account !== undefined && this.credentials[provider]?.id !== account) throw new Error('This was meant for another account. Switch to it first.');
+		if (account !== undefined && this.idOf(this.credentials[provider]) !== account) throw new Error('This was meant for another account. Switch to it first.');
 		await this.inLine(provider, (token, still) => this.api.addMagnet(provider, token, magnet, undefined, { still }));
 		await this.refreshAfterAdd(provider);
 	}

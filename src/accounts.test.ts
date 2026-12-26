@@ -906,6 +906,25 @@ describe('what was changed here', () => {
 		for (const row of [rows['ad:ann'], rows['tb:ann']]) expect(row[`settings:${PREF}`]).toBe('new');
 	});
 
+	it('does not win over DMM web after a restart where an older install’s login had its account looked up', async () => {
+		const { rows, sync } = dmm();
+		const kept = storage();
+		await kept.set('rd', 'ann-1');
+		const first = new LibrarySession(kept, api(), sync);
+		await first.loadCredentials();
+		await webPrefs.set(PREF, '1080p');
+		await first.providerAccount('rd');
+		await webPrefs.set('hideAnime', 'true');
+		first.schedulePush();
+		await settle();
+		rows['rd:ann'] = { ...rows['rd:ann'], [`settings:${PREF}`]: '2160p' };
+		const again = new LibrarySession(kept, api(), sync);
+		await again.loadCredentials();
+		again.schedulePush();
+		await settle();
+		expect([webPrefs.get(PREF), rows['rd:ann'][`settings:${PREF}`]]).toEqual(['2160p', '2160p']);
+	});
+
 	it('is not undone by what an earlier missed save held', async () => {
 		server();
 		const { rows, sync } = dmm();
