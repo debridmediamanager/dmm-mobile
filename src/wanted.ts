@@ -1,5 +1,6 @@
 import { callDmm, DmmError, errorText, type DmmFetch } from './dmmCall';
 import type { SeasonProgress } from './web/utils/wantedProgress';
+import { wantedUnread, type WantedSummary, type WantedUnread } from './web/utils/wantedUnread';
 
 /** DMM web's Wanted page and buttons (dmm src/pages/wanted.tsx, src/components/WantedButton.tsx): the titles a sponsor's zurg fetches. */
 export interface WantedItem {
@@ -75,6 +76,8 @@ export function wantedApi(token: () => Promise<string | null>, fetcher?: DmmFetc
 			const data = await call('');
 			return { items: Array.isArray(data.items) ? data.items : [], lastPolledAt: data.lastPolledAt ?? null };
 		},
+		/** The list in one row, without its titles. */
+		status: (): Promise<WantedSummary> => call('/status'),
 		async one(imdbId: string): Promise<WantedItem | null> {
 			const data = await call(id(imdbId));
 			return (Array.isArray(data.items) ? (data.items as WantedItem[]) : []).find((item) => item.imdbId === imdbId) ?? null;
@@ -211,6 +214,21 @@ export const simklListUrl = (owner: number, id: number): string => `https://simk
  * read again a list already followed, and a new one is refused with these words (dmm src/services/wantedLists.ts).
  */
 export const needsSimklOnDmm = (error: unknown): boolean => /Sign in to Simkl on DMM/.test(errorText(error));
+
+/** What keeps the Home warning closed after it was dismissed. */
+export interface BannerStore {
+	read(): Promise<string | null>;
+	write(text: string): Promise<void>;
+}
+/** As DMM web: long enough not to nag, short enough to remind. */
+const DISMISS_FOR_MS = 7 * 24 * 3600 * 1000;
+
+/** Whether Home warns that nothing on the wanted list is being fetched: DMM web's WantedUnreadBanner. Never an error of its own. */
+export async function unreadWarning(api: Pick<WantedApi, 'status'>, store: BannerStore, now = Date.now()): Promise<WantedUnread | null> {
+	const dismissed = Number(await store.read().catch(() => null));
+	if (dismissed && now - dismissed < DISMISS_FOR_MS) return null;
+	return api.status().then((summary) => wantedUnread(summary, now), () => null);
+}
 
 /** A file's bytes as the little of Blob that reading a zip needs: React Native's own Blob cannot be read. */
 export function bytesAsBlob(bytes: Uint8Array): Blob & { bytes: Uint8Array } {

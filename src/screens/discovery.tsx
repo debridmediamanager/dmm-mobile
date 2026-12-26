@@ -37,7 +37,7 @@ import { RequestButton, RequestsScreen } from './RequestsScreen';
 import { ScheduleScreen } from './ScheduleScreen';
 import { SearchScreen } from './SearchScreen';
 import { SEND_LABEL, SendToRd, TransfersScreen } from './TransfersScreen';
-import { WantedButton, WantedHistoryScreen, WantedListsScreen, WantedScreen } from './WantedScreen';
+import { WantedButton, WantedUnreadBanner, WantedHistoryScreen, WantedListsScreen, WantedScreen } from './WantedScreen';
 import { StatusScreen } from './StatusScreen';
 import { ToolsScreen } from './ToolsScreen';
 
@@ -84,6 +84,7 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	WantedListsScreen,
 	WantedHistoryScreen,
 	WantedButton,
+	WantedUnreadBanner,
 	ExportActions,
 	HashlistScreen,
 	HashlistsScreen,

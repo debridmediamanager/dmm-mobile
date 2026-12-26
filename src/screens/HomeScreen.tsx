@@ -300,6 +300,7 @@ export function HomeScreen() {
 			</TVFocusGuideView>
 			{startupError ? <ErrorBanner message={`Secure account storage: ${startupError}`} actionLabel="Retry secure account load" onAction={() => void retryStartup()} busy={!ready} /> : null}
 			{snapshot.failures.length > 0 ? <ErrorBanner message={snapshot.failures.map((failure) => `${PROVIDER_META[failure.provider].label}: ${failure.message}`).join('\n')} actionLabel="Retry library" onAction={() => void refreshAll()} busy={refreshing} /> : null}
+			{discovery ? <discovery.WantedUnreadBanner /> : null}
 			{!ready ? (
 				<EmptyState title="Unlocking secure accounts…" />
 			) : snapshot.items.length === 0 ? (

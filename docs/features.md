@@ -488,6 +488,9 @@ a queue, shuffle, repeat, liked songs and playlists shared with DMM web. It paus
 when the app is in the background. Phones and tablets can save tracks, albums,
 link lists and STRM files to a folder.
 
+**Wanted.** Home warns a sponsor whose wanted list no zurg has read for a day, as DMM web
+does; dismissing it lasts a week.
+
 **Calendar and lists.** Calendar's "All shows" lists every show's episodes, with
 search, a Wanted filter for sponsors and an .ics export. Lists adds the Trakt
 collection and Simkl custom lists. A Simkl list can be followed into Wanted; DMM reads it
