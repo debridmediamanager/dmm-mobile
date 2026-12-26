@@ -220,6 +220,60 @@ describe('saving across logins', () => {
 	});
 });
 
+describe('a login whose saved state was never read', () => {
+	it('has its state merged before the first save when it is a DMM key linked beside a provider', async () => {
+		server();
+		const { rows, sync } = dmm({ 'rd:ann': { 'rd:accessToken': '"ann-1"' }, 'dmm:key': { 'dmm:apiKey': '"key-1"', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await settle();
+		await session.sponsor!.link('key-1');
+		await settle();
+		expect(rows['dmm:key']).toEqual({ 'rd:accessToken': '"ann-1"', 'dmm:apiKey': '"key-1"', 'dmm:sponsorToken': expect.any(String), 'settings:unknown': '1' });
+	});
+
+	it('has it merged when the key or a provider came out of another saved state', async () => {
+		server();
+		const { rows, sync } = dmm({
+			'rd:ann': { 'rd:accessToken': '"ann-1"', 'ad:apiKey': '"ann-2"', 'dmm:apiKey': '"key-1"' },
+			'ad:ann': { 'ad:apiKey': '"ann-2"', 'settings:one': '1' },
+			'dmm:key': { 'dmm:apiKey': '"key-1"', 'settings:two': '2' },
+		});
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await settle();
+		expect(rows['ad:ann']).toMatchObject({ 'settings:one': '1', 'settings:two': '2' });
+		expect(rows['dmm:key']).toMatchObject({ 'settings:one': '1', 'settings:two': '2' });
+	});
+
+	it('is not taken as read by an answer for the account before it', async () => {
+		const { rows, refused, sync } = dmm({ 'ad:ann': { 'ad:apiKey': '"ann-1"' }, 'tb:bob': { 'tb:apiKey': '"bob-0"', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await settle();
+		refused.add('ann-2');
+		await session.connect('tb', 'ann-2');
+		await vi.advanceTimersByTimeAsync(10);
+		refused.clear();
+		// Ann's TorBox state is still on its way when Bob signs in to TorBox, whose own cannot be read yet.
+		let release = () => undefined as void;
+		const restore = vi.mocked(sync.restore).getMockImplementation()!;
+		vi.mocked(sync.restore).mockImplementation(async (identity) => {
+			if ('apiKey' in identity && identity.apiKey === 'ann-2') await new Promise<void>((resolve) => (release = resolve));
+			return restore(identity);
+		});
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		refused.add('bob-1');
+		await session.connect('tb', 'bob-1');
+		await vi.advanceTimersByTimeAsync(10);
+		release();
+		refused.clear();
+		await settle();
+		expect(rows['tb:bob']).toMatchObject({ 'tb:apiKey': '"bob-1"', 'settings:unknown': '1' });
+	});
+});
+
 describe('saves that overlap', () => {
 	it('leaves a login removed while a save was on its way out of the next one', async () => {
 		const { rows, sync } = dmm();

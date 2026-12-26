@@ -160,8 +160,8 @@ export class LibrarySession {
 	readonly accounts: SavedAccounts | null;
 	/** Saved state read behind a login just made or just left, whose row the next save may not read: it goes along. */
 	private carried: BrowserState = {};
-	/** Logins whose saved state could not be read when they were made: no save may overwrite it unread. */
-	private readonly unread = new Set<SyncIdentity['service']>();
+	/** Logins made here whose saved state was not read yet: no save may overwrite it unread. */
+	private readonly unread = new Set<ProviderId | 'dmm'>();
 	/** Counts the times everything was signed out: what DMM answers to a request from before is the last person's. */
 	private epoch = 0;
 	/** Set while `forgetAll` runs, or a key on its way out would make a guest of whoever just signed out. */
@@ -187,6 +187,7 @@ export class LibrarySession {
 
 	/** The DMM API key or the Easynews login changed: either may be all there is to being signed in. */
 	private keyChanged(linked = false): void {
+		if (linked) this.unread.add('dmm');
 		const alone = !Object.values(this.tokens).some(Boolean);
 		if (alone && !this.isGuest) void this.forgetAll();
 		// A DMM key alone brings back what is saved behind it, as a provider login does.
@@ -338,6 +339,7 @@ export class LibrarySession {
 		if (account.label) this.labels[provider] = account.label;
 		this.failures.delete(provider);
 		this.removedLogins.delete(provider);
+		this.unread.add(provider);
 		this.notify();
 	}
 
@@ -379,13 +381,15 @@ export class LibrarySession {
 		try {
 			const state = await this.sync.restore(identity);
 			// Signed out again, or in as someone else, while DMM answered.
-			if (state && identitiesFor(this.credentials, this.sponsor?.apiKey).some((own) => JSON.stringify(own) === JSON.stringify(identity))) {
-				this.carried = unionStates(this.carried, state);
-				await this.adoptState(state);
+			if (this.holds(identity)) {
+				this.unread.delete(identity.service);
+				if (state) {
+					this.carried = unionStates(this.carried, state);
+					await this.adoptState(state);
+				}
 			}
 		} catch {
 			// DMM unreachable or the login refused there: nothing to bring back this time.
-			this.unread.add(identity.service);
 		}
 		this.schedulePush();
 	}
@@ -423,11 +427,17 @@ export class LibrarySession {
 		return (Object.keys(restored) as ProviderId[]).filter((provider) => Boolean(this.tokens[provider]));
 	}
 
+	private holds(identity: SyncIdentity): boolean {
+		return identitiesFor(this.credentials, this.sponsor?.apiKey).some((own) => JSON.stringify(own) === JSON.stringify(identity));
+	}
+
 	/** Hands a saved state to what keeps a part of it here. False once everything was signed out: the rest is not handed over. */
 	private async adoptInto(keepers: ({ adopt(state: BrowserState): Promise<unknown> } | null)[], state: BrowserState, epoch: number): Promise<boolean> {
 		for (const keeper of keepers) {
 			if (epoch !== this.epoch) return false;
+			const key = this.sponsor?.apiKey;
 			await keeper?.adopt(state);
+			if (this.sponsor?.apiKey !== key) this.unread.add('dmm');
 		}
 		return epoch === this.epoch;
 	}
@@ -521,7 +531,7 @@ export class LibrarySession {
 				if (!state || this.unread.has(identity.service)) {
 					const found = await this.sync!.restore(identity);
 					if (found) state = unionStates(found, state ?? {});
-					this.unread.delete(identity.service);
+					if (this.holds(identity)) this.unread.delete(identity.service);
 				}
 				accepted.push(identity);
 			} catch (error) {
