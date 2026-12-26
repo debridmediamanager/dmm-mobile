@@ -472,7 +472,11 @@ put.io out of the Apple bundles, and `qa/check-store-bundle.mjs` checks both.
 **Finding and adding releases.** A title's page has "Find releases": the torrents
 DMM knows for a film, a season, an episode or an anime, with what each of your
 services has cached, filters for quality, size, codec, HDR, sound and subtitles,
-and a switch to Usenet postings. A release can be added, added and played, cast to
+and a switch to Usenet postings, which have the same episode chips, the filters a name and
+a size can answer, the title's words, and Best match with its own switch. A sponsor's Easynews
+files say whether zurg took them, or which release it took instead, and Send to zurg explains
+itself to a zurg without a Usenet account. Send to TorBox is offered on TorBox Pro, the plan
+that takes Usenet, or when TorBox does not say which plan it is. A release can be added, added and played, cast to
 Stremio, shared or reported. "Quick actions" acts on the whole list: play or cast
 the best one, add the season as a pack or as single episodes, or check every row.
 "Add missing seasons" fills a show, one run at a time on a service. What an add to

@@ -1,3 +1,4 @@
+import type { WantedItem } from './wanted';
 import { bestMatchScores, byBestMatch } from './web/utils/bestMatch';
 import { chosenRelease, countedReleaseOptions, withRelease, type ReleaseOption, type ReleaseTermKind } from './web/utils/releaseTokens';
 import { hasResolutionToken, RESOLUTIONS, toggleResolutionToken } from './web/utils/resolutionTokens';
@@ -53,3 +54,28 @@ export const markPacks = (postings: readonly UsenetResult[], read: EpisodeReader
 /** The releases behind an episode chip; all of them with none picked. */
 export const releasesOf = (rows: UsenetRelease[], part: TvEpisodeFilter | null, read: EpisodeReader | null): UsenetRelease[] =>
 	part === null || !read ? rows : rows.filter((row) => matchesTvEpisodeFilter(read(row.title), part));
+
+export interface ZurgState {
+	/** Under the release: what became of it. */
+	line: string;
+	/** On the button. */
+	label: string;
+	/** Why pressing it sends nothing; empty when it sends. */
+	refusal: string;
+}
+
+/** An NZB grab is named `<file>.nzb`. */
+const tookThePin = (took: string, release: string): boolean => took.toLowerCase().replace(/\.nzb$/, '') === release.toLowerCase();
+
+/** DMM web's Send to zurg button on an Easynews file (its EasynewsResults.tsx): sent, taken, or answered with another release. */
+export function zurgState(path: string, item: WantedItem | null, takes: readonly string[] | null, kind: 'movie' | 'show'): ZurgState {
+	const pin = item?.pins?.find(({ id }) => id === path.slice(0, path.indexOf('.')));
+	const took = item?.fulfilled?.release ?? '';
+	// Only a film is acknowledged as a whole; a show's pins are not.
+	const answered = Boolean(pin && kind === 'movie' && item?.fulfilledAt);
+	const taken = answered && Boolean(took) && tookThePin(took, pin!.release);
+	const line = taken ? 'zurg took it' : answered ? `zurg took another release${took ? `: ${took}` : ''}` : pin ? 'Sent to zurg' : '';
+	if (takes && !takes.includes('nzb')) return { line, label: 'Send to zurg (takes no NZB)', refusal: 'Your zurg has no Usenet account, so it cannot take an NZB.' };
+	if (taken) return { line, label: 'zurg took it', refusal: 'Your zurg grabbed this release.' };
+	return { line, label: pin ? 'Send to zurg again' : 'Send to zurg', refusal: '' };
+}

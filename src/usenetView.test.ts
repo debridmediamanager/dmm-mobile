@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android', isTV: false } }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined }));
 import { seasonChips } from './releaseView';
-import { markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm } from './usenetView';
+import { markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm, zurgState } from './usenetView';
+import type { WantedItem } from './wanted';
 import { createTvEpisodeReader, type TvEpisodeFilter } from './web/utils/tvEpisodes';
 import { filterReleases, mergeReleases, type UsenetRelease } from './web/utils/usenetMerge';
 
@@ -84,5 +85,40 @@ describe('episodes on the Usenet tab', () => {
 	});
 	it('leaves a film\'s postings as they came', () => {
 		expect(markPacks(postings, null)).toEqual(postings);
+	});
+});
+
+// The answers DMM web tests its button with (EasynewsResults.test.tsx).
+describe('Send to zurg on the Usenet tab', () => {
+	const HASH = '682d74c4d3e935f0dee9a945a6e1a1d8010fde2f543e8';
+	const PATH = `${HASH}.mkv/Cocaine.Bear.2023.mkv`;
+	const wanted = (change: Partial<WantedItem> = {}): WantedItem => ({ id: 'w', imdbId: 'tt14209916', kind: 'movie', title: 'Cocaine Bear', seasons: null, createdAt: '2026-11-07T10:00:00.000Z', fulfilledAt: null, fulfilled: null, lastPolledAt: null, pins: [{ id: HASH, release: 'Cocaine.Bear.2023.mkv' }], ...change });
+	const took = (release: string) => ({ fulfilledAt: '2026-11-23T22:04:13.000Z', fulfilled: { release, resolution: '' } });
+	const plain = { line: '', label: 'Send to zurg', refusal: '' };
+
+	it('sends a file nobody sent, whether or not the zurg said what it takes', () => {
+		expect(zurgState(PATH, null, null, 'movie')).toEqual(plain);
+		expect(zurgState(PATH, wanted({ pins: undefined }), ['nzb', 'torrent'], 'movie')).toEqual(plain);
+		expect(zurgState(`a${PATH}`, wanted(took('Cocaine.Bear.2023.mkv.nzb')), null, 'movie')).toEqual(plain);
+	});
+	it('shows a sent file, which can be sent again', () => {
+		expect(zurgState(PATH, wanted(), null, 'movie')).toEqual({ line: 'Sent to zurg', label: 'Send to zurg again', refusal: '' });
+	});
+	it('says zurg took the file, and does not send it twice', () => {
+		const state = zurgState(PATH, wanted(took('Cocaine.Bear.2023.mkv.nzb')), null, 'movie');
+		expect(state).toMatchObject({ line: 'zurg took it', label: 'zurg took it' });
+		expect(state.refusal).toContain('grabbed this release');
+	});
+	it('names the other release zurg took instead', () => {
+		const other = 'How the Grinch Stole Christmas 2000 2160p UHD Blu-ray Remux DV HDR HEVC TrueHD Atmos 7 1-CiNEPHiLES';
+		expect(zurgState(PATH, wanted(took(other)), null, 'movie')).toEqual({ line: `zurg took another release: ${other}`, label: 'Send to zurg again', refusal: '' });
+		expect(zurgState(PATH, wanted(took('')), null, 'movie').line).toBe('zurg took another release');
+	});
+	it('says of a show\'s episode only that it was sent', () => {
+		expect(zurgState(PATH, wanted({ kind: 'show', ...took('Cocaine.Bear.2023.mkv.nzb') }), null, 'show').line).toBe('Sent to zurg');
+	});
+	it('sends nothing to a zurg that takes no NZB, and says why', () => {
+		expect(zurgState(PATH, null, ['torrent'], 'movie').refusal).toContain('no Usenet account');
+		expect(zurgState(PATH, wanted(), ['torrent'], 'movie')).toMatchObject({ line: 'Sent to zurg', refusal: expect.stringContaining('no Usenet account') });
 	});
 });

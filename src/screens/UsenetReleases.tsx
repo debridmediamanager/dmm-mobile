@@ -16,11 +16,12 @@ import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Press
 import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, torBoxPlan, usenetTransfers, type UsenetResult } from '../usenet';
 import type { ReleaseTarget } from '../releaseSearch';
 import { seasonChips } from '../releaseView';
-import { hasTerm, markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm } from '../usenetView';
+import { hasTerm, markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm, zurgState } from '../usenetView';
 import { withRelease } from '../web/utils/releaseTokens';
 import { createTvEpisodeReader, firstUnairedEpisode, type TvEpisodeFilter } from '../web/utils/tvEpisodes';
 import { toggleResolutionToken } from '../web/utils/resolutionTokens';
 import { filterReleases, mergeReleases, type UsenetRelease } from '../web/utils/usenetMerge';
+import { onWantedChange, wantedApi, wantedChanged, type WantedItem } from '../wanted';
 import { webPrefs } from '../webPrefs';
 import { timeAgo } from '../web/utils/timeAgo';
 import { useCast } from './castParts';
@@ -70,6 +71,31 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 			current = false;
 		};
 	}, [data, read]);
+	const [wanted, setWanted] = useState<WantedItem | null>(null);
+	const [takes, setTakes] = useState<string[] | null>(null);
+	const showsZurg = isSponsor && Boolean(easynews?.sendsToZurg);
+	const asksZurg = showsZurg && Boolean(own.data?.length);
+	useEffect(() => {
+		if (!asksZurg) return;
+		let current = true;
+		let changed = false;
+		const stop = onWantedChange((imdbId, item) => {
+			if (imdbId !== target.imdbId) return;
+			changed = true;
+			setWanted(item);
+		});
+		// The whole list, as DMM web reads it: the answer for one title does not say what zurg takes. Unread, a send is still offered.
+		void wantedApi(sponsorToken).list().then((list) => {
+			if (!current) return;
+			setTakes(list.takes);
+			// A send made meanwhile is newer than this answer.
+			if (!changed) setWanted(list.items.find(({ imdbId }) => imdbId === target.imdbId) ?? null);
+		}, () => undefined);
+		return () => {
+			current = false;
+			stop();
+		};
+	}, [asksZurg, sponsorToken, target.imdbId]);
 	const [tbPlan, setTbPlan] = useState<number | null>(null);
 	// On focus: another TorBox account may have been switched to in Accounts meanwhile.
 	useFocusEffect(
@@ -132,8 +158,10 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 	const toZurg = async (file: EasynewsResult) => {
 		const token = await sponsorToken();
 		if (!token) throw new Error('Sending to zurg is for sponsors.');
-		await easynews!.sendToZurg(file, { imdbId: target.imdbId, kind, title: target.title }, token);
-		return 'Sent to zurg';
+		const item = await easynews!.sendToZurg(file, { imdbId: target.imdbId, kind, title: target.title }, token);
+		if (!item) return 'Sent to zurg';
+		wantedChanged(target.imdbId, item);
+		return '';
 	};
 	const save = async ({ indexer, easynews: file }: UsenetRelease) => {
 		const folder = await pickFolder();
@@ -143,7 +171,10 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 		return 'NZB saved';
 	};
 	const stateOf = (row: UsenetRelease): string => {
-		if (busy[row.key] || sent[row.key]) return busy[row.key] || sent[row.key];
+		if (busy[row.key]) return busy[row.key];
+		return [sent[row.key] || transferOf(row), row.easynews && showsZurg ? zurgState(row.easynews.path, wanted, takes, kind).line : ''].filter(Boolean).join(' · ');
+	};
+	const transferOf = (row: UsenetRelease): string => {
 		const transfer = row.indexer && known.get(row.indexer.id);
 		if (!transfer) return '';
 		if (transfer.status === 'completed') return 'Already fetched: sending adds it at once';
@@ -157,7 +188,11 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 		if (hasRd && indexer) actions.push({ label: 'Send to Real-Debrid', onPress: () => void working(row, 'Sending…', () => toRd(indexer)) });
 		if (hasTb && indexer && takesUsenet(tbPlan)) actions.push({ label: `Send to TorBox${tbPlan === null ? ' (Pro plan)' : ''}`, onPress: () => void working(row, 'Sending…', () => toTorBox(indexer)) });
 		if (file) actions.push({ label: 'Cast to Stremio', onPress: () => void working(row, 'Casting…', async () => { await cast({ easynews: { imdbId: target.imdbId, kind: kind === 'movie' ? 'movie' : 'tv', path: file.path, size: file.size } }); return ''; }) });
-		if (file && isSponsor && easynews?.sendsToZurg) actions.push({ label: 'Send to zurg', onPress: () => void working(row, 'Sending…', () => toZurg(file)) });
+		if (file && showsZurg) {
+			const { label, refusal } = zurgState(file.path, wanted, takes, kind);
+			// Explained when pressed: a remote cannot focus a button that is off.
+			actions.push({ label, onPress: () => (refusal ? Alert.alert('Send to zurg', refusal) : void working(row, 'Sending…', () => toZurg(file))) });
+		}
 		if (!Platform.isTV) actions.push({ label: 'Save the NZB', onPress: () => void working(row, 'Cleaning the NZB…', () => save(row)) });
 		if (hasRd && indexer) actions.push({ label: 'Open Transfers', onPress: onTransfers });
 		setSheet({ title: row.title, detail: formatBytes(row.size), actions });
