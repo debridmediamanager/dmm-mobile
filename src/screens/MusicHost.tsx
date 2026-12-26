@@ -2,20 +2,16 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Platform, View } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useApp } from '../AppContext';
+import { backgroundEngine, backgroundMusic } from '../backgroundMusic';
 import { LoginRefused } from '../music';
 import { musicLogin, musicPlayer, resetMusic } from '../musicStore';
 import Video, { type PlayerRef } from '../video';
+import { trackTitle } from '../web/components/music/utils';
 
-/**
- * Music's player view, over every page while a track is loaded. It is the films' player, which stops with the app in the
- * background, so the screen is kept on while music plays.
- */
+/** Music's player, over every page while a track is loaded: it hands the queue's track to the device and reports back. */
 export function MusicHost() {
 	const { snapshot, ready, loginForDmm } = useApp();
-	const engine = useRef<PlayerRef>(null);
 	const account = useRef<string | undefined>(undefined);
-	useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getVersion);
-	const { source, isPlaying } = musicPlayer;
 	const connected = snapshot.connected.rd;
 
 	musicLogin.current = async () => {
@@ -32,6 +28,60 @@ export function MusicHost() {
 		account.current = now;
 	}, [ready, connected, label]);
 
+	// The browser preview has no player of its own.
+	if (Platform.OS === 'web') return null;
+	return backgroundMusic ? <BackgroundPlayer native={backgroundMusic} /> : <ForegroundPlayer />;
+}
+
+/** Plays on with the app in the background or the screen off, with the system's media controls. */
+function BackgroundPlayer({ native }: { native: NonNullable<typeof backgroundMusic> }) {
+	useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getVersion);
+	const { source, isLoading } = musicPlayer;
+
+	useEffect(() => {
+		musicPlayer.engine = backgroundEngine(native);
+		const listeners = [
+			native.addListener('onPlaying', ({ id }) => musicPlayer.onPlaying(id)),
+			native.addListener('onPaused', ({ id }) => musicPlayer.onPaused(id)),
+			native.addListener('onBuffer', ({ id, isBuffering }) => musicPlayer.onBuffer(id, isBuffering)),
+			native.addListener('onProgress', ({ id, currentTime, duration }) => musicPlayer.onProgress(id, currentTime, duration)),
+			native.addListener('onEnd', ({ id }) => musicPlayer.onEnd(id)),
+			native.addListener('onError', ({ id, message }) => musicPlayer.onError(id, message)),
+			native.addListener('onNext', () => musicPlayer.next()),
+			native.addListener('onPrevious', () => musicPlayer.previous()),
+		];
+		return () => {
+			listeners.forEach((listener) => listener.remove());
+			musicPlayer.engine = null;
+			void native.stop().catch(() => undefined);
+		};
+	}, [native]);
+
+	const loaded = useRef(0);
+	useEffect(() => {
+		if (source) {
+			// Buffering turns `isLoading` as well: the same track is not loaded twice.
+			if (loaded.current === source.id) return;
+			const { now } = musicPlayer;
+			loaded.current = source.id;
+			void native
+				.load({ ...source, title: now ? trackTitle(now.track) : '', artist: now?.album.artist ?? '', album: now?.album.album ?? '', artwork: now?.album.coverUrl ?? undefined })
+				.catch((error: unknown) => musicPlayer.onError(source.id, error instanceof Error ? error.message : String(error)));
+		} else if (loaded.current) {
+			// The next track's link is on its way: only quiet, since a stopped service cannot start again in the background.
+			if (isLoading) return void native.pause().catch(() => undefined);
+			loaded.current = 0;
+			void native.stop().catch(() => undefined);
+		}
+	}, [native, source, isLoading]);
+	return null;
+}
+
+/** Installs without modules/dmm-music: the films' player, which stops with the app in the background, so the screen is kept on. */
+function ForegroundPlayer() {
+	const engine = useRef<PlayerRef>(null);
+	useSyncExternalStore(musicPlayer.subscribe, musicPlayer.getVersion);
+	const { source, isPlaying } = musicPlayer;
 	useEffect(() => {
 		musicPlayer.engine = { play: () => engine.current?.play(), pause: () => engine.current?.pause(), seek: (seconds) => engine.current?.seek(seconds) };
 		return () => void (musicPlayer.engine = null);
@@ -42,8 +92,7 @@ export function MusicHost() {
 		return () => void deactivateKeepAwake('music').catch(() => undefined);
 	}, [isPlaying]);
 
-	// The browser preview has no player of its own.
-	if (!source || Platform.OS === 'web') return null;
+	if (!source) return null;
 	const { id } = source;
 	return (
 		<View pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}>

@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.debridmediamanager'
+version = '1.0.0'
+
+android {
+  namespace "com.debridmediamanager.music"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // The versions of modules/dmm-player.
+  def media3 = '1.11.1'
+  implementation "androidx.media3:media3-exoplayer:$media3"
+  implementation "androidx.media3:media3-session:$media3"
+  implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1'
+}
