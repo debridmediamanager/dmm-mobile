@@ -12,6 +12,7 @@ describe('searchTitles', () => {
 
 		expect(rows[0]).toEqual({
 			key: 'show-tt22003362',
+		imdbId: 'tt22003362',
 			title: "Special Forces: World's Toughest Test",
 			year: 2023,
 			badge: 'Show',

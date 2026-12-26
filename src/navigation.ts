@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { ShelfSource } from './explore';
 import type { LibraryItem } from './model';
 import type { PickedFile } from './providerApi';
 import type { Tracker } from './watched';
@@ -15,6 +16,12 @@ export type RootStackParamList = {
 	List: { tracker: Tracker; id: string };
 	/** DMM web's Movies or Shows page: Trakt's public lists as posters. */
 	Browse: { kind: 'movies' | 'shows' };
+	/** DMM web's browse hub: genres, topics, recently updated, anime. */
+	Explore: undefined;
+	/** One of its pages, search results, a person's credits or related titles, as poster shelves. */
+	Shelves: { source: ShelfSource; title: string };
+	/** Recently updated anime entries. */
+	Anime: undefined;
 	/** Your shows' episodes: the last 7 days and the next 30. */
 	Calendar: undefined;
 	/** The built-in player: a resolved link to one file of `item`, whose files are listed. `at` (ms) starts there without asking (another version of what played); `sleep` is a running sleep timer's time. */

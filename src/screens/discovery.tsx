@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Linking, Modal, Platform, Pressable as RNPressable, Text, View } from 'react-native';
+import { Alert, Linking, Platform, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
 import type { CalendarEpisode } from '../calendar';
 import { DMM_PAGE_LINK, showsSearchTab } from '../dmmPages';
@@ -7,13 +7,19 @@ import { dmmPageUrl } from '../search';
 import type { BrowserState } from '../sync';
 import { useAppTheme } from '../theme';
 import { DMM_ORIGIN } from '../tvLink';
-import { Pressable, QrCode, styles, TvScale, useSheetStyles } from '../ui';
+import { Pressable, QrCode, styles } from '../ui';
 import { BrowseScreen } from './BrowseScreen';
+import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
+import { QrSheet } from './QrSheet';
 import { SearchScreen } from './SearchScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
 export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	BrowseScreen,
+	ExploreScreen,
+	ShelvesScreen,
+	AnimeScreen,
+	TitleExtras,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,
 	QrSheet,
@@ -64,27 +70,5 @@ function OnDmm({ imdbId, kind }: { imdbId: string; kind: 'movie' | 'tv' }) {
 				<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>{opening ? 'Opening…' : 'Open on DMM'}</Text>
 			</Pressable>
 		</View>
-	);
-}
-
-/** A TV's way to a DMM page: a QR code for a phone to open it. */
-function QrSheet({ title, url, onClose }: { title: string; url: string; onClose: () => void }) {
-	const theme = useAppTheme();
-	const sheet = useSheetStyles();
-	return (
-		<Modal visible animationType="fade" transparent onRequestClose={onClose}>
-			<TvScale>
-				<RNPressable focusable={false} style={sheet.backdrop} onPress={onClose}>
-					<View style={[sheet.sheet, { backgroundColor: theme.surface, alignItems: 'center', gap: 12 }]}>
-						<Text style={[styles.modalTitle, { color: theme.text, textAlign: 'center' }]}>{title}</Text>
-						<QrCode value={url} size={220} />
-						<Text style={{ color: theme.muted, fontSize: 13.5, textAlign: 'center' }}>Scan to open it on DMM with your phone; what you add there shows up here.</Text>
-						<Pressable hasTVPreferredFocus accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[styles.outlineButton, { borderColor: theme.accent, alignSelf: 'stretch', alignItems: 'center' }]}>
-							<Text style={[styles.outlineButtonText, { color: theme.accent }]}>Close</Text>
-						</Pressable>
-					</View>
-				</RNPressable>
-			</TvScale>
-		</Modal>
 	);
 }

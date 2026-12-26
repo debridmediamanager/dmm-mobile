@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, SectionList, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Platform, SectionList, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
-import { dmmPageUrl, imdbIdIn, searchAnime, searchTitles, type SearchRow } from '../search';
+import { dmmPageUrl, imdbIdIn, kindOfImdbId, searchAnime, searchTitles, type SearchRow } from '../search';
+import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
+import { DMM_ORIGIN } from '../tvLink';
+import { QrSheet } from './QrSheet';
 import { EmptyState, ErrorBanner, Pressable, Screen, SearchField, styles } from '../ui';
 
 const ROW = 64;
@@ -15,10 +20,12 @@ interface Results {
 	error?: string;
 }
 
-/** DMM's quick search; a row opens its DMM page in the browser, signed in as the app is. */
+/** DMM's quick search; a film or show opens its page here, an anime entry its DMM page. */
 export function SearchScreen() {
 	const theme = useAppTheme();
 	const { browserState } = useApp();
+	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+	const [qr, setQr] = useState<{ title: string; url: string } | null>(null);
 	const [query, setQuery] = useState('');
 	const [results, setResults] = useState<Results>({ query: '', titles: [], anime: [] });
 	const [opening, setOpening] = useState<string | null>(null);
@@ -41,6 +48,15 @@ export function SearchScreen() {
 	}, [typed]);
 
 	const open = async (row: SearchRow) => {
+		if (row.imdbId) {
+			if (row.badge !== 'IMDb') return navigation.navigate('Title', { imdbId: row.imdbId, kind: row.badge === 'Show' ? 'tv' : 'movie', title: row.title, year: row.year });
+			setOpening(row.key);
+			const kind = await kindOfImdbId(row.imdbId).catch(() => 'movie' as const);
+			setOpening(null);
+			return navigation.navigate('Title', { imdbId: row.imdbId, kind });
+		}
+		// A TV has no browser: the plain page as a QR code, never with a sign-in code.
+		if (Platform.isTV) return setQr({ title: row.title, url: `${DMM_ORIGIN}${row.path}` });
 		setOpening(row.key);
 		try {
 			await Linking.openURL(await dmmPageUrl(row.path, await browserState()));
@@ -53,7 +69,7 @@ export function SearchScreen() {
 
 	const imdb = imdbIdIn(typed);
 	const sections = imdb
-		? [{ title: '', data: [{ key: imdb, title: `Open ${imdb}`, badge: 'IMDb', anime: false, path: `/x/${imdb}/` }] }]
+		? [{ title: '', data: [{ key: imdb, title: `Open ${imdb}`, badge: 'IMDb', anime: false, path: `/x/${imdb}/`, imdbId: imdb }] }]
 		: results.query === typed
 			? [{ title: '', data: results.titles }, ...(results.anime.length ? [{ title: 'Anime', data: results.anime }] : [])]
 			: [];
@@ -67,7 +83,7 @@ export function SearchScreen() {
 			</View>
 			{results.error && results.query === typed ? <ErrorBanner message={results.error} /> : null}
 			{!typed ? (
-				<EmptyState title="Search DMM" detail="Results open on DMM in your browser, signed in as this app is." />
+				<EmptyState title="Search DMM" detail="Find a film or show by name, or paste an IMDb id." />
 			) : loading ? (
 				<ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />
 			) : sections.every((section) => !section.data.length) ? (
@@ -82,10 +98,15 @@ export function SearchScreen() {
 					renderSectionHeader={({ section }) =>
 						section.title ? <Text style={{ color: '#e879f9', fontSize: 12, fontWeight: '700', letterSpacing: 0.8, paddingHorizontal: 12, paddingVertical: 6 }}>{section.title.toUpperCase()}</Text> : null
 					}
+					ListFooterComponent={imdb ? undefined : (
+						<Pressable accessibilityRole="button" onPress={() => navigation.navigate('Shelves', { source: { type: 'search', query: typed }, title: typed })} style={({ pressed, focused }) => ({ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, backgroundColor: pressed || focused ? theme.surface : 'transparent' })}>
+							<Text style={{ color: theme.accent, fontSize: 14.5, fontWeight: '700' }}>All results</Text>
+						</Pressable>
+					)}
 					renderItem={({ item: row }) => (
 						<Pressable
-							accessibilityRole="link"
-							accessibilityLabel={`Open ${row.title}${row.year ? ` (${row.year})` : ''} on DMM`}
+							accessibilityRole="button"
+							accessibilityLabel={`${row.title}${row.year ? ` (${row.year})` : ''}, ${row.badge}`}
 							onPress={() => void open(row)}
 							disabled={opening !== null}
 							style={({ pressed, focused }) => [styles.row, { height: ROW, paddingLeft: 12, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' }]}
@@ -104,6 +125,7 @@ export function SearchScreen() {
 					)}
 				/>
 			)}
+			{qr ? <QrSheet {...qr} onClose={() => setQr(null)} /> : null}
 		</Screen>
 	);
 }

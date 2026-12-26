@@ -17,5 +17,5 @@ export function dmmPageLink(os: string, tv: boolean): DmmPageLink {
 /** This device's way to DMM's title pages. */
 export const DMM_PAGE_LINK: DmmPageLink = dmmPageLink(Platform.OS, Boolean(Platform.isTV));
 
-/** The Search tab: its rows open DMM pages in the browser, so only where the browser link is. */
-export const showsSearchTab = (link: DmmPageLink): boolean => link === 'browser';
+/** The Search tab: its films and shows open in the app, so everywhere but Apple's platforms (App Review). */
+export const showsSearchTab = (link: DmmPageLink): boolean => link !== 'none';

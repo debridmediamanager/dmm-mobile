@@ -267,6 +267,7 @@ export function TitleScreen({ route, navigation }: Props) {
 						</View>
 					)}
 
+					{discovery ? <discovery.TitleExtras imdbId={imdbId} kind={kind} /> : null}
 					{held ? <View style={styles.detailSection}>
 						<Text style={[styles.accountTitle, { color: theme.text, marginBottom: 4 }]}>Releases</Text>
 						{copies.map((item) => (

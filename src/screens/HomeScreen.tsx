@@ -291,6 +291,7 @@ export function HomeScreen() {
 						{titles.progress || (continueCards.length || nextCards.length ? 'Press and hold a poster for more' : 'What you play shows up here to continue, and the next episode of each show')}
 					</Text>
 				</View>
+				{discovery ? <IconButton icon="compass-outline" label="Browse" color={theme.accent} onPress={() => navigation.navigate('Explore')} /> : null}
 				{discovery ? <IconButton icon="movie-open-outline" label="Movies" color={theme.accent} onPress={() => navigation.navigate('Browse', { kind: 'movies' })} /> : null}
 				{discovery ? <IconButton icon="television-classic" label="Shows" color={theme.accent} onPress={() => navigation.navigate('Browse', { kind: 'shows' })} /> : null}
 				<IconButton icon="calendar-month" label="Calendar" color={theme.accent} onPress={() => navigation.navigate('Calendar')} />

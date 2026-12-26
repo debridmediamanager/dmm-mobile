@@ -2,8 +2,8 @@ import type { BrowserState } from './sync';
 import { DMM_ORIGIN } from './tvLink';
 
 /**
- * The Search tab: DMM web's quick search (its header dropdown), whose rows open DMM's own
- * pages in the browser, signed in as the app is.
+ * The Search tab: DMM web's quick search (its header dropdown). Films and shows open in the app; anime entries
+ * open DMM's own pages in the browser, signed in as the app is.
  */
 export interface SearchRow {
 	key: string;
@@ -15,6 +15,8 @@ export interface SearchRow {
 	poster?: string;
 	/** The DMM page, e.g. /movie/tt0111161. */
 	path: string;
+	/** A film or show with an IMDb id opens its page in the app; an anime entry has only its DMM page. */
+	imdbId?: string;
 }
 
 type Fetch = (url: string, init?: { method: 'POST'; headers: Record<string, string>; body: string }) => Promise<{ status: number; json(): Promise<unknown> }>;
@@ -28,6 +30,12 @@ export const TITLE_LIMIT = 6;
 
 /** A typed IMDb id goes straight to its page, as on DMM web. */
 export const imdbIdIn = (query: string): string | null => /(tt\d{7,})/.exec(query)?.[1] ?? null;
+
+/** Whether an IMDb id is a film or a show, as DMM web's /x/<id> finds out; an id DMM does not know is taken as a film. */
+export async function kindOfImdbId(imdbId: string, fetcher: Fetch = defaultFetch): Promise<'movie' | 'tv'> {
+	const res = await fetcher(`${DMM_ORIGIN}/api/info/show-details?imdbId=${imdbId}`);
+	return res.status === 200 ? 'tv' : 'movie';
+}
 
 interface TraktMedia {
 	title?: string;
@@ -54,6 +62,7 @@ export async function searchTitles(query: string, fetcher: Fetch = defaultFetch)
 			badge: type === 'show' ? 'Show' : 'Movie',
 			anime: false,
 			poster: poster ? `https://${poster}` : undefined,
+			imdbId: imdb,
 			path: imdb ? `/${type}/${imdb}` : `/search?query=${encodeURIComponent(media.title)}`,
 		}];
 	});

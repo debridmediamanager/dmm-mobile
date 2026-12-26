@@ -19,6 +19,6 @@ describe('links to DMM title pages', () => {
 		expect(dmmPageLink('android', false)).toBe('browser');
 		expect(dmmPageLink('android', true)).toBe('qr');
 		expect(showsSearchTab('browser')).toBe(true);
-		expect(showsSearchTab('qr')).toBe(false);
+		expect(showsSearchTab('qr')).toBe(true);
 	});
 });
