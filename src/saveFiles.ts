@@ -14,12 +14,16 @@ export async function pickFolder(): Promise<Directory | null> {
 	}
 }
 
+const split = (name: string): [base: string, extension: string] => {
+	const dot = name.lastIndexOf('.');
+	const at = dot > 0 && name.length - dot <= 10 ? dot : name.length;
+	return [name.slice(0, at), name.slice(at)];
+};
 /** A file name every Android folder takes. */
 export const safeName = (name: string): string => {
 	const clean = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '');
-	const dot = clean.lastIndexOf('.');
-	const extension = dot > 0 && clean.length - dot <= 10 ? clean.slice(dot) : '';
-	return `${clean.slice(0, clean.length - extension.length).slice(0, 150).trim() || 'file'}${extension}`;
+	const [base, extension] = split(clean);
+	return `${base.slice(0, 150).trim() || 'file'}${extension}`;
 };
 
 let works = 0;
@@ -36,9 +40,22 @@ export async function withCacheFile(name: string, write: (file: File) => Promise
 	}
 }
 
-/** Written in the cache first, under its final name: a folder never holds half a file, and one of the same name is replaced. */
+/**
+ * Written in the cache first, so a download that fails leaves nothing in the folder. A taken name gets a number: Android
+ * would delete whatever has it, a whole folder too, to overwrite it.
+ */
 export const saveInto = (folder: Directory, name: string, write: (file: File) => Promise<void>): Promise<void> =>
-	withCacheFile(name, write, (file) => file.copy(folder, { overwrite: true }));
+	withCacheFile(name, write, async (file) => {
+		const [base, extension] = split(safeName(name));
+		for (let copy = 2; ; copy++) {
+			try {
+				return await file.copy(folder);
+			} catch (error) {
+				if (copy > 999 || !/already exists/i.test(error instanceof Error ? error.message : String(error))) throw error;
+				file.rename(`${base} (${copy})${extension}`);
+			}
+		}
+	});
 
 export const saveText = (folder: Directory, name: string, text: string): Promise<void> => saveInto(folder, name, async (file) => file.write(text));
 
