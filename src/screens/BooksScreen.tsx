@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
-import { collectionName, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, type AudioBookResult, type BookKind, type BookProvider, type BookResult, type BookSource } from '../books';
+import { bookOutcome, collectionName, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, type AudioBookResult, type BookKind, type BookProvider, type BookResult, type BookSource } from '../books';
 import { formatBytes } from '../core';
 import { PROVIDER_META } from '../model';
 import type { RootStackParamList } from '../navigation';
@@ -90,7 +90,7 @@ export function BooksScreen({ navigation }: NativeStackScreenProps<RootStackPara
 			if (!sponsorToken) throw new Error('This sponsorship is not active right now.');
 			setStatus('Preparing…');
 			const left: BookProvider[] = [];
-			const { name, refusals } = await downloadBook(sources, chosen, (provider) => snapshot.connected[provider], {
+			const saving = downloadBook(sources, chosen, (provider) => snapshot.connected[provider], {
 				sponsorToken,
 				token: async (provider) => (await loginForDmm(provider)).token,
 				signal: controller.signal,
@@ -104,8 +104,8 @@ export function BooksScreen({ navigation }: NativeStackScreenProps<RootStackPara
 					setStatus(previous ? `${sourceName(previous)} failed, trying ${sourceName(source)}…` : 'Preparing…');
 				},
 			});
-			const notes = [...refusals, ...left.map((provider) => `Check your ${PROVIDER_META[provider].label} library: this book’s collection may still be there.`)];
-			Alert.alert('Saved', [name, ...notes].join('\n'));
+			const outcome = await bookOutcome(saving, left, controller.signal);
+			if (outcome) Alert.alert(...outcome);
 		} catch (caught) {
 			if (!controller.signal.aborted) Alert.alert('Not saved', messageOf(caught));
 		} finally {

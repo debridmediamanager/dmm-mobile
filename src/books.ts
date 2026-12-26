@@ -1,4 +1,4 @@
-import { openBook, type OpenBook } from './bookProviders';
+import { openBook, unlessStopped, type OpenBook } from './bookProviders';
 import { PROVIDER_META, type ProviderId } from './model';
 import { ProviderApiError, RD_REFUSED } from './providerApi';
 import type { BookRecord } from './webStubs/services/books/catalog';
@@ -182,12 +182,13 @@ async function downloadFrom({ copy, provider }: BookSource, deps: BookDownload):
 		if (size !== copy.size || md5.toLowerCase() !== copy.md5) throw new BookMismatch();
 	};
 	const answer = (await (await ask(false)).json()) as { kind?: string; ranges?: ByteRange[]; filename?: string; book?: BookRecord };
+	unlessStopped(deps.signal);
 	if (local) {
 		const book = answer.book;
 		if (answer.kind !== 'local' || !book || book.md5 !== copy.md5 || book.size !== copy.size) throw new NoSourceHelps('Search for this book again.');
 		let opened: OpenBook;
 		try {
-			opened = await (deps.open ?? openBook)(provider, token, book, deps.read, () => deps.warn(provider));
+			opened = await (deps.open ?? openBook)(provider, token, book, deps.read, () => deps.warn(provider), undefined, deps.signal);
 		} catch (error) {
 			const refusal = refusedLogin(error);
 			throw refusal ? new AccountRefused(refusal) : error;
@@ -223,6 +224,18 @@ async function downloadFrom({ copy, provider }: BookSource, deps: BookDownload):
 		const filename = filenameOf(streamed.headers.get('content-disposition'));
 		await deps.save(filename, (write) => write.body(streamed), check);
 		return filename;
+	}
+}
+
+/** What to tell the person at the end; null when they stopped it and nothing is left. A collection in `left` is named however it ended. */
+export async function bookOutcome(download: Promise<{ name: string; refusals: string[] }>, left: readonly BookProvider[], signal: AbortSignal): Promise<[title: string, text: string] | null> {
+	const say = (title: string, ...lines: string[]): [string, string] => [title, [...lines, ...[...new Set(left)].map((provider) => `Check your ${PROVIDER_META[provider].label} library: this book’s collection may still be there.`)].join('\n')];
+	try {
+		const { name, refusals } = await download;
+		return say('Saved', name, ...refusals);
+	} catch (error) {
+		if (!signal.aborted) return say('Not saved', error instanceof Error ? error.message : String(error));
+		return left.length ? say('Stopped') : null;
 	}
 }
 
