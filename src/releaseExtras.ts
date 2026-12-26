@@ -172,7 +172,7 @@ export function releaseSections(row: SearchResult, size: string, notes: string, 
 			title: files.length ? `${videos.length ? 'Videos' : 'Files'} (${files.length})` : 'Files',
 			rows: files.length
 				? [...files.map((file) => ({ text: name(file.filename), note: file.filesize > 0 ? formatBytes(file.filesize) : undefined })), ...(others > 0 ? [{ text: `and ${others} other ${others === 1 ? 'file' : 'files'}` }] : [])]
-				: [{ text: 'No service has listed its files. One does once the release is cached there.' }],
+				: [{ text: 'None of your services sent its file list.' }],
 		},
 		...(probe ? copyDetails(probe, row.title).map((section) => (section.title === 'File' ? { ...section, title: (probes?.length ?? 0) > 1 ? 'Media info of the largest file' : 'Media info' } : section)) : [{ title: 'Media info', rows: [{ text: probes ? 'DMM has none for this release yet.' : probes === null ? 'Asking DMM…' : 'DMM did not answer. Try again later.' }] }]),
 	];
