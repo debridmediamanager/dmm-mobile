@@ -3,12 +3,12 @@ import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'r
 import type { StoredCredential } from '../auth';
 import { useApp } from '../AppContext';
 import { DEMO_KEY } from '../demo';
-import { discovery } from './discovery';
 import { PROVIDERS, PROVIDER_META, type ProviderId } from '../model';
 import { saveDmmOrigin } from '../settings';
 import { useAppTheme } from '../theme';
 import { checkDmmServer, DMM_ORIGIN, normalizeDmmOrigin, OFFICIAL_DMM_ORIGIN } from '../tvLink';
 import { CredentialInput, ErrorBanner, Pressable, Screen, styles, TextField, TvLinkPanel, useLayout } from '../ui';
+import { discovery } from './discovery';
 
 export function AccountsScreen() {
 	const theme = useAppTheme();

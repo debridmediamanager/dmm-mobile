@@ -215,6 +215,7 @@ export function DetailScreen({ route, navigation }: Props) {
 					{/* A put.io link carries the account's own lasting token: fit for a player here, not for sending on. */}
 					{item.files.length > 0 && !Platform.isTV && item.provider !== 'pt' ? actionButton('link-variant', action.startsWith('links:') ? `Links ${action.slice(6)}…` : 'Links', 'Share all file links', () => void shareAllLinks(), Boolean(action)) : null}
 					{discovery?.canSendToRd(item, PROVIDERS.filter((provider) => snapshot.connected[provider])) ? actionButton('send-outline', discovery.SEND_LABEL, discovery.SEND_LABEL, () => setSending(true)) : null}
+					{discovery ? <discovery.CastButton target={{ item }} /> : null}
 					{item.reinsertable ? actionButton('restore', action === 'reinsert' ? 'Reinserting…' : 'Reinsert', 'Reinsert item', confirmReinsert, Boolean(action)) : null}
 					{actionButton('delete-outline', action === 'delete' ? 'Deleting…' : 'Delete', 'Delete item', confirmDelete, action === 'delete', theme.danger)}
 				</View>

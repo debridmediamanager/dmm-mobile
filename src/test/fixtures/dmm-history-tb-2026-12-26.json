@@ -1,0 +1,277 @@
+{
+  "type": "torbox-api",
+  "granularity": "daily",
+  "range": "30d",
+  "data": [
+    {
+      "date": "2026-11-26T00:00:00.000Z",
+      "totalCount": 125919,
+      "successCount": 124042,
+      "failureCount": 658,
+      "avgSuccessRate": 0.9947233360064154,
+      "minSuccessRate": 0,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-11-27T00:00:00.000Z",
+      "totalCount": 121532,
+      "successCount": 119270,
+      "failureCount": 717,
+      "avgSuccessRate": 0.9940243526382024,
+      "minSuccessRate": 0.7032967032967034,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-11-28T00:00:00.000Z",
+      "totalCount": 118805,
+      "successCount": 116391,
+      "failureCount": 698,
+      "avgSuccessRate": 0.9940387226810375,
+      "minSuccessRate": 0.7671232876712328,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-11-29T00:00:00.000Z",
+      "totalCount": 221390,
+      "successCount": 213929,
+      "failureCount": 2541,
+      "avgSuccessRate": 0.9882616528849263,
+      "minSuccessRate": 0.1412151067323481,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-11-30T00:00:00.000Z",
+      "totalCount": 120740,
+      "successCount": 117309,
+      "failureCount": 576,
+      "avgSuccessRate": 0.9951138821733045,
+      "minSuccessRate": 0.75,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-01T00:00:00.000Z",
+      "totalCount": 107078,
+      "successCount": 104143,
+      "failureCount": 601,
+      "avgSuccessRate": 0.994262201176201,
+      "minSuccessRate": 0.7076923076923077,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-02T00:00:00.000Z",
+      "totalCount": 110052,
+      "successCount": 107103,
+      "failureCount": 575,
+      "avgSuccessRate": 0.994660004829213,
+      "minSuccessRate": 0.688,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-03T00:00:00.000Z",
+      "totalCount": 119017,
+      "successCount": 115634,
+      "failureCount": 774,
+      "avgSuccessRate": 0.9933509724417566,
+      "minSuccessRate": 0.7297297297297297,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-04T00:00:00.000Z",
+      "totalCount": 107736,
+      "successCount": 104482,
+      "failureCount": 790,
+      "avgSuccessRate": 0.9924956303670491,
+      "minSuccessRate": 0.6857142857142857,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-05T00:00:00.000Z",
+      "totalCount": 119223,
+      "successCount": 115830,
+      "failureCount": 731,
+      "avgSuccessRate": 0.993728605622807,
+      "minSuccessRate": 0.42,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-06T00:00:00.000Z",
+      "totalCount": 128373,
+      "successCount": 108362,
+      "failureCount": 766,
+      "avgSuccessRate": 0.9929807198885712,
+      "minSuccessRate": 0.7322834645669292,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-07T00:00:00.000Z",
+      "totalCount": 108907,
+      "successCount": 90509,
+      "failureCount": 608,
+      "avgSuccessRate": 0.9933272605551104,
+      "minSuccessRate": 0.3333333333333333,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-08T00:00:00.000Z",
+      "totalCount": 99132,
+      "successCount": 80737,
+      "failureCount": 694,
+      "avgSuccessRate": 0.9914774471638566,
+      "minSuccessRate": 0.7123287671232876,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-09T00:00:00.000Z",
+      "totalCount": 117339,
+      "successCount": 91167,
+      "failureCount": 633,
+      "avgSuccessRate": 0.9931045751633987,
+      "minSuccessRate": 0.6875,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-10T00:00:00.000Z",
+      "totalCount": 128777,
+      "successCount": 87757,
+      "failureCount": 763,
+      "avgSuccessRate": 0.9913804789877994,
+      "minSuccessRate": 0.7307692307692307,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-11T00:00:00.000Z",
+      "totalCount": 111368,
+      "successCount": 90663,
+      "failureCount": 676,
+      "avgSuccessRate": 0.9925989993321582,
+      "minSuccessRate": 0.6972477064220184,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-12T00:00:00.000Z",
+      "totalCount": 120828,
+      "successCount": 101559,
+      "failureCount": 820,
+      "avgSuccessRate": 0.9919905449359732,
+      "minSuccessRate": 0.7714285714285715,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-13T00:00:00.000Z",
+      "totalCount": 143799,
+      "successCount": 93579,
+      "failureCount": 775,
+      "avgSuccessRate": 0.9917862517752295,
+      "minSuccessRate": 0.7473684210526316,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-14T00:00:00.000Z",
+      "totalCount": 120881,
+      "successCount": 103052,
+      "failureCount": 536,
+      "avgSuccessRate": 0.9948256554813298,
+      "minSuccessRate": 0.7603686635944701,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-15T00:00:00.000Z",
+      "totalCount": 110665,
+      "successCount": 93362,
+      "failureCount": 459,
+      "avgSuccessRate": 0.9951077050980057,
+      "minSuccessRate": 0.7608695652173914,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-16T00:00:00.000Z",
+      "totalCount": 111492,
+      "successCount": 93310,
+      "failureCount": 508,
+      "avgSuccessRate": 0.9945852608241489,
+      "minSuccessRate": 0.7703349282296651,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-17T00:00:00.000Z",
+      "totalCount": 123963,
+      "successCount": 90415,
+      "failureCount": 600,
+      "avgSuccessRate": 0.9934076800527386,
+      "minSuccessRate": 0.723404255319149,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-18T00:00:00.000Z",
+      "totalCount": 104388,
+      "successCount": 86017,
+      "failureCount": 678,
+      "avgSuccessRate": 0.9921794797854547,
+      "minSuccessRate": 0.7559055118110236,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-19T00:00:00.000Z",
+      "totalCount": 119788,
+      "successCount": 100306,
+      "failureCount": 574,
+      "avgSuccessRate": 0.9943100713719271,
+      "minSuccessRate": 0.7731958762886598,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-20T00:00:00.000Z",
+      "totalCount": 146349,
+      "successCount": 113508,
+      "failureCount": 589,
+      "avgSuccessRate": 0.9948377257947185,
+      "minSuccessRate": 0.797979797979798,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-21T00:00:00.000Z",
+      "totalCount": 115645,
+      "successCount": 98123,
+      "failureCount": 648,
+      "avgSuccessRate": 0.9934393698555244,
+      "minSuccessRate": 0.7142857142857143,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-22T00:00:00.000Z",
+      "totalCount": 113119,
+      "successCount": 95615,
+      "failureCount": 499,
+      "avgSuccessRate": 0.9948082485381943,
+      "minSuccessRate": 0.768595041322314,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-23T00:00:00.000Z",
+      "totalCount": 115596,
+      "successCount": 97399,
+      "failureCount": 626,
+      "avgSuccessRate": 0.9936138740117317,
+      "minSuccessRate": 0.78125,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-24T00:00:00.000Z",
+      "totalCount": 154161,
+      "successCount": 119417,
+      "failureCount": 683,
+      "avgSuccessRate": 0.9943130724396336,
+      "minSuccessRate": 0.7755102040816326,
+      "maxSuccessRate": 1
+    },
+    {
+      "date": "2026-12-25T00:00:00.000Z",
+      "totalCount": 206828,
+      "successCount": 182844,
+      "failureCount": 2766,
+      "avgSuccessRate": 0.9850977856796509,
+      "minSuccessRate": 0.8494516450648056,
+      "maxSuccessRate": 1
+    }
+  ]
+}

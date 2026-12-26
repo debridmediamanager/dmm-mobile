@@ -216,6 +216,7 @@ export function SettingsScreen() {
 				{row('Open videos with', `Built-in plays videos in the app. A player app chosen here is used on DMM web too.${Platform.isTV ? '' : ' Subtitle and other files open in the browser.'}`, <DropdownChip label={player.label} active={player.id !== players[0].id} onPress={() => setPicking('player')} />)}
 				{row('Add to', 'The provider the Add screen and magnet links from other apps start on.', <DropdownChip label={addProvider ? PROVIDER_META[addProvider].label : 'First connected'} active={Boolean(addProvider)} onPress={() => setPicking('addProvider')} />)}
 				{discovery ? row('Search and results', 'Filters, best match, outside sources, casting limits and the DMM API key, shared with DMM web.', <FilterButton label="Open" accessibilityLabel="Open search and results settings" active={false} onPress={() => navigation.navigate('Prefs')} />) : null}
+				{discovery ? row('Tools', 'DMM Cast, other apps, linking a TV or Kodi, setup help and status.', <FilterButton label="Open" accessibilityLabel="Open tools" active={false} onPress={() => navigation.navigate('Tools')} />) : null}
 				{demoOnly ? row(
 					'Trakt and Simkl',
 					'Add a provider in Accounts to link a tracker here. A linked tracker syncs watch history and adds Lists to Home. Demo playback stays on this device.',

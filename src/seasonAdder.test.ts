@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('./providerApi', () => ({ cacheRequest: async () => ({}) }));
 import type { LibraryItem } from './model';
-import { describePlan, planSeasons, RD_SPACING_MS, runSeasonPlan, type AddOutcome, type AskSeasons, type ShowSeasons } from './seasonAdder';
+import type { SearchResult } from './web/services/mediasearch';
+import { describePlan, listedSeason, planSeasons, RD_SPACING_MS, runSeasonPlan, type AddOutcome, type AskSeasons, type ShowSeasons } from './seasonAdder';
 
 const hash = (letter: string) => letter.repeat(40);
 const show: ShowSeasons = { imdbId: 'tt1', title: 'Some Show', episodeCounts: { 0: 2, 1: 4, 2: 4, 3: 4 } };
@@ -63,5 +64,38 @@ describe('adding every season', () => {
 		const run = await runSeasonPlan(plan, async () => ((stop = true), 'added'), () => undefined, () => stop, nowait);
 		expect(run.added).toBe(1);
 		expect(run.missing).toContain(2);
+	});
+});
+
+describe('adding from the listed releases', () => {
+	const row = (letter: string, title: string, videoCount: number, more = {}) => ({ hash: hash(letter), title, videoCount, rdAvailable: true, files: [], ...more }) as unknown as SearchResult;
+	const rows = [
+		row('a', 'Some.Show.S01.1080p', 10),
+		row('b', 'Какое-то шоу S01', 10),
+		row('c', 'Some.Show.S01.720p', 9),
+		row('d', 'Some.Show.S01.COMPLETE.Series', 40),
+		row('e', 'Some.Show.S01E02.1080p', 1),
+		row('f', 'Some.Show.S01E01.1080p', 1),
+		row('0', 'Some.Show.S01E01.720p', 1),
+		row('1', 'Some.Show.S02E03.1080p', 1),
+		row('2', 'Some.Show.S01E04.1080p', 1, { rdAvailable: false }),
+		row('3', 'release', 1, { files: [{ fileId: 1, filename: 'Some.Show.S01E05.mkv', filesize: 1 }] }),
+	];
+	const adds = async (plan: ReturnType<typeof listedSeason>, outcome: (each: string) => AddOutcome = () => 'added') => {
+		const tried: string[] = [];
+		const run = await runSeasonPlan(plan!, async (each) => (tried.push(each[0]), outcome(each[0])), () => undefined, () => false, nowait);
+		return [tried.join(''), run.added];
+	};
+	it('takes the first whole season that is really cached, and no dub', async () => {
+		expect(await adds(listedSeason(rows, 'rd', true, 1, 10, new Set()))).toEqual(['a', 1]);
+		expect(await adds(listedSeason(rows, 'rd', true, 1, 10, new Set()), (each) => (each === 'a' ? 'uncached' : 'added'))).toEqual(['ac', 1]);
+	});
+	it('takes one release for each episode of this season, in order', async () => {
+		expect(await adds(listedSeason(rows, 'rd', false, 1, 10, new Set()))).toEqual(['fe3', 3]);
+	});
+	it('offers nothing that the library has or the service lacks', async () => {
+		expect(listedSeason(rows, 'rd', true, 1, 10, new Set([hash('c')]))).toBeNull();
+		expect(await adds(listedSeason(rows, 'rd', false, 1, 10, new Set([hash('0')])))).toEqual(['e3', 2]);
+		expect(listedSeason(rows, 'ad', false, 1, 10, new Set())).toBeNull();
 	});
 });

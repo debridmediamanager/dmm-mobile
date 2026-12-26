@@ -11,9 +11,12 @@ const MODULES = [
 	'utils/hashlistGrouping', 'utils/contentRequest', 'utils/wantedProgress', 'utils/nzbSanitize', 'services/putio', 'utils/putioRow',
 	'utils/searchAvailability', 'utils/subtitleLanguageCache', 'utils/trackerStats', 'utils/seasonPaging', 'utils/searchNotice', 'utils/rdFilenameFilter', 'utils/originalAudio', 'utils/availabilityTokens', 'utils/episodeUtils', 'utils/reporterId', 'utils/nzbName', 'hooks/useExternalSources',
 	'utils/transferPhase', 'utils/transfers', 'utils/wantedUnread', 'utils/timeAgo', 'utils/zipEntry',
+	'utils/setupQuestionnaire', 'utils/rexCompose', 'utils/rexComposeLink', 'utils/sponsorProviders', 'utils/stremioLinks', 'services/sabnzbdProxy', 'services/rateLimit/configs',
 ];
 /** Tests worth carrying: those that need only the modules here and their fixtures. */
-const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/putioRow'];
+const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/putioRow', 'utils/rexComposeLink'];
+/** The helpers a rex + zurg Compose project carries, read as text by DMM's /rex-zurg. */
+const SCRIPTS = ['setup', 'plex', 'webdav'];
 /** Written by hand for the app in src/webStubs: these reach the network, the DOM or web-only packages. */
 const STUBS = [
 	'services/allDebrid', 'services/easynews', 'services/nzb2rd', 'services/torbox', 'services/premiumize', 'services/offcloud',
@@ -78,6 +81,8 @@ while (todo.length) {
 	mkdirSync(dirname(join(out, file)), { recursive: true });
 	writeFileSync(join(out, file), text);
 }
+const scripts = Object.fromEntries(SCRIPTS.map((name) => [name, readFileSync(join(web, 'scripts/rex-zurg', `${name}.py`), 'utf8')]));
+writeFileSync(join(out, 'rexZurgScripts.ts'), `// Copied from dmm scripts/rex-zurg by tools/vendor-web.mjs. Do not edit here.\nexport const rexZurgScripts = ${JSON.stringify(scripts, null, '\t')};\n`);
 const revision = execFileSync('git', ['-C', web, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 writeFileSync(join(out, 'REVISION'), `${revision}\n`);
 console.log(`${done.size} files from dmm ${revision.slice(0, 8)}`);

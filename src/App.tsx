@@ -166,6 +166,9 @@ export function AppNavigation() {
 	const { ready, startupError, snapshot } = useApp();
 	// Sign-in comes first, with a debrid login or, on Android, the DMM API key or Easynews alone (a guest); a storage error stays on the tabs so its Retry banner is reachable.
 	const needsSignIn = ready && !startupError && !snapshot.guest && !PROVIDERS.some((provider) => snapshot.connected[provider]);
+	useEffect(() => {
+		if (needsSignIn) void discovery?.forgetCast().catch(() => undefined);
+	}, [needsSignIn]);
 	const navigationTheme = theme.dark ? NavigationDarkTheme : NavigationDefaultTheme;
 	return (
 		<TvScale>
@@ -200,6 +203,15 @@ export function AppNavigation() {
 						{discovery ? <Stack.Screen name="WantedHistory" component={discovery.WantedHistoryScreen} options={({ route }) => ({ title: route.params.title, headerShown: !Platform.isTV })} /> : null}
 						{discovery ? <Stack.Screen name="Schedule" component={discovery.ScheduleScreen} options={{ title: 'All shows', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="OtherList" component={discovery.OtherListScreen} options={{ title: '', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Tools" component={discovery.ToolsScreen} options={{ title: 'Tools', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Cast" component={discovery.CastScreen} options={{ title: 'DMM Cast', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="CastLinks" component={discovery.CastLinksScreen} options={{ title: 'Cast links', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="ConnectApps" component={discovery.ConnectScreen} options={{ title: 'Connect other apps', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="LinkDevice" component={discovery.LinkDeviceScreen} options={({ route }) => ({ title: route.params.kind === 'tv' ? 'Link a TV' : 'Link Kodi', headerShown: !Platform.isTV })} /> : null}
+						{discovery ? <Stack.Screen name="CleanNzb" component={discovery.CleanNzbScreen} options={{ title: 'Clean an NZB', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="ChooseSetup" component={discovery.ChooseSetupScreen} options={{ title: 'Choose your setup', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="ComposeSetup" component={discovery.ComposeScreen} options={{ title: 'zurg with rex or Plex', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="ServiceStatus" component={discovery.StatusScreen} options={({ route }) => ({ title: route.params.service === 'rd' ? 'Real-Debrid status' : 'TorBox status', headerShown: !Platform.isTV })} /> : null}
 						<Stack.Screen name="Calendar" component={CalendarScreen} options={{ title: 'Calendar', headerShown: !Platform.isTV }} />
 						<Stack.Screen name="Player" component={PlayerScreen} options={PLAYER_SCREEN} />
 					</>

@@ -32,6 +32,14 @@ describe('DMM web settings in the app', () => {
 		expect([prefs.get('defaultTorrentsFilter'), prefs.pending()]).toEqual(['', {}]);
 	});
 
+	it('lists every setting that was ever set, for a TV linked from here', async () => {
+		const prefs = new WebPrefs(memory());
+		await prefs.adopt(WEB);
+		await prefs.set('hide4k:tb', 'true');
+		expect(prefs.get('hide4k:rd')).toBe('');
+		expect(prefs.state()).toEqual({ 'settings:onlyTrustedTorrents': 'true', 'settings:movieMaxSize': '30', 'settings:episodeMaxSize': '3', 'settings:defaultTorrentsFilter': '1080p', 'settings:hide4k:tb': 'true' });
+	});
+
 	it('keeps a change made while a save was on its way, over a restart too', async () => {
 		const store = memory();
 		const prefs = new WebPrefs(store);

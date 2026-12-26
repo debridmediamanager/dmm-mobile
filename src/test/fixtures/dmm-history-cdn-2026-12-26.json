@@ -1,0 +1,290 @@
+{
+  "type": "torbox-cdn",
+  "granularity": "hourly",
+  "range": "24h",
+  "data": [
+    {
+      "time": "2026-12-25T09:00:00.000Z",
+      "okCount": 1680,
+      "failCount": 48,
+      "rate": 0.9722222222222222,
+      "avgLatencyMs": 751.6736309532205
+    },
+    {
+      "time": "2026-12-25T10:00:00.000Z",
+      "okCount": 1473,
+      "failCount": 31,
+      "rate": 0.9793882978723404,
+      "avgLatencyMs": 770.071011540224
+    },
+    {
+      "time": "2026-12-25T11:00:00.000Z",
+      "okCount": 1559,
+      "failCount": 41,
+      "rate": 0.974375,
+      "avgLatencyMs": 691.9689136145913
+    },
+    {
+      "time": "2026-12-25T12:00:00.000Z",
+      "okCount": 1301,
+      "failCount": 27,
+      "rate": 0.9796686746987951,
+      "avgLatencyMs": 852.2415065335208
+    },
+    {
+      "time": "2026-12-25T13:00:00.000Z",
+      "okCount": 1592,
+      "failCount": 24,
+      "rate": 0.9851485148514851,
+      "avgLatencyMs": 820.0549114317613
+    },
+    {
+      "time": "2026-12-25T14:00:00.000Z",
+      "okCount": 1938,
+      "failCount": 46,
+      "rate": 0.9768145161290323,
+      "avgLatencyMs": 816.3291021654657
+    },
+    {
+      "time": "2026-12-25T15:00:00.000Z",
+      "okCount": 2239,
+      "failCount": 49,
+      "rate": 0.978583916083916,
+      "avgLatencyMs": 789.0613666809836
+    },
+    {
+      "time": "2026-12-25T16:00:00.000Z",
+      "okCount": 1915,
+      "failCount": 37,
+      "rate": 0.9810450819672131,
+      "avgLatencyMs": 797.1961879881798
+    },
+    {
+      "time": "2026-12-25T17:00:00.000Z",
+      "okCount": 1910,
+      "failCount": 58,
+      "rate": 0.9705284552845529,
+      "avgLatencyMs": 857.7110994771359
+    },
+    {
+      "time": "2026-12-25T18:00:00.000Z",
+      "okCount": 1760,
+      "failCount": 48,
+      "rate": 0.9734513274336283,
+      "avgLatencyMs": 738.0265909085153
+    },
+    {
+      "time": "2026-12-25T19:00:00.000Z",
+      "okCount": 1912,
+      "failCount": 67,
+      "rate": 0.966144517433047,
+      "avgLatencyMs": 696.9520920501387
+    },
+    {
+      "time": "2026-12-25T20:00:00.000Z",
+      "okCount": 1785,
+      "failCount": 45,
+      "rate": 0.9754098360655737,
+      "avgLatencyMs": 699.1940056023659
+    },
+    {
+      "time": "2026-12-25T21:00:00.000Z",
+      "okCount": 1447,
+      "failCount": 41,
+      "rate": 0.9724462365591398,
+      "avgLatencyMs": 791.6205038385594
+    },
+    {
+      "time": "2026-12-25T22:00:00.000Z",
+      "okCount": 1852,
+      "failCount": 20,
+      "rate": 0.9893162393162394,
+      "avgLatencyMs": 710.6542116630645
+    },
+    {
+      "time": "2026-12-25T23:00:00.000Z",
+      "okCount": 1169,
+      "failCount": 31,
+      "rate": 0.9741666666666666,
+      "avgLatencyMs": 714.2266039349389
+    },
+    {
+      "time": "2026-12-26T00:00:00.000Z",
+      "okCount": 1326,
+      "failCount": 34,
+      "rate": 0.975,
+      "avgLatencyMs": 762.8613876320961
+    },
+    {
+      "time": "2026-12-26T01:00:00.000Z",
+      "okCount": 1659,
+      "failCount": 37,
+      "rate": 0.9781839622641509,
+      "avgLatencyMs": 721.445746834788
+    },
+    {
+      "time": "2026-12-26T02:00:00.000Z",
+      "okCount": 1110,
+      "failCount": 42,
+      "rate": 0.9635416666666666,
+      "avgLatencyMs": 876.7288288291704
+    },
+    {
+      "time": "2026-12-26T03:00:00.000Z",
+      "okCount": 1008,
+      "failCount": 32,
+      "rate": 0.9692307692307692,
+      "avgLatencyMs": 794.6872777783295
+    },
+    {
+      "time": "2026-12-26T04:00:00.000Z",
+      "okCount": 1237,
+      "failCount": 43,
+      "rate": 0.96640625,
+      "avgLatencyMs": 831.424409054085
+    },
+    {
+      "time": "2026-12-26T05:00:00.000Z",
+      "okCount": 1183,
+      "failCount": 33,
+      "rate": 0.9728618421052632,
+      "avgLatencyMs": 840.4508875737663
+    },
+    {
+      "time": "2026-12-26T06:00:00.000Z",
+      "okCount": 1167,
+      "failCount": 17,
+      "rate": 0.9856418918918919,
+      "avgLatencyMs": 774.6619537264538
+    },
+    {
+      "time": "2026-12-26T07:00:00.000Z",
+      "okCount": 1015,
+      "failCount": 9,
+      "rate": 0.9912109375,
+      "avgLatencyMs": 866.8285517252365
+    },
+    {
+      "time": "2026-12-26T08:00:00.000Z",
+      "okCount": 1178,
+      "failCount": 38,
+      "rate": 0.96875,
+      "avgLatencyMs": 803.3942444822015
+    }
+  ],
+  "regions": [
+    {
+      "region": "erth",
+      "okCount": 2131,
+      "failCount": 218,
+      "rate": 0.9071945508727118,
+      "avgLatencyMs": 410.76838497522795
+    },
+    {
+      "region": "hare",
+      "okCount": 2208,
+      "failCount": 141,
+      "rate": 0.9399744572158365,
+      "avgLatencyMs": 577.8944276644662
+    },
+    {
+      "region": "indi",
+      "okCount": 2275,
+      "failCount": 74,
+      "rate": 0.968497232865049,
+      "avgLatencyMs": 972.8262161101659
+    },
+    {
+      "region": "seur",
+      "okCount": 2021,
+      "failCount": 57,
+      "rate": 0.9725697786333013,
+      "avgLatencyMs": 766.8012233776053
+    },
+    {
+      "region": "apac",
+      "okCount": 2286,
+      "failCount": 63,
+      "rate": 0.9731800766283525,
+      "avgLatencyMs": 973.3260429254121
+    },
+    {
+      "region": "japn",
+      "okCount": 2291,
+      "failCount": 58,
+      "rate": 0.9753086419753086,
+      "avgLatencyMs": 990.8240472010428
+    },
+    {
+      "region": "ecan",
+      "okCount": 2310,
+      "failCount": 39,
+      "rate": 0.9833971902937421,
+      "avgLatencyMs": 738.7279804947299
+    },
+    {
+      "region": "ceur",
+      "okCount": 2313,
+      "failCount": 36,
+      "rate": 0.9846743295019157,
+      "avgLatencyMs": 705.0378675303714
+    },
+    {
+      "region": "latm",
+      "okCount": 2319,
+      "failCount": 30,
+      "rate": 0.9872286079182631,
+      "avgLatencyMs": 1099.3009654580862
+    },
+    {
+      "region": "enam",
+      "okCount": 2320,
+      "failCount": 29,
+      "rate": 0.9876543209876543,
+      "avgLatencyMs": 746.9198601658135
+    },
+    {
+      "region": "nord",
+      "okCount": 2321,
+      "failCount": 28,
+      "rate": 0.9880800340570456,
+      "avgLatencyMs": 728.4149098351023
+    },
+    {
+      "region": "weur",
+      "okCount": 2323,
+      "failCount": 26,
+      "rate": 0.988931460195828,
+      "avgLatencyMs": 708.6397077579905
+    },
+    {
+      "region": "cnam",
+      "okCount": 2324,
+      "failCount": 25,
+      "rate": 0.9893571732652192,
+      "avgLatencyMs": 713.3963576057596
+    },
+    {
+      "region": "neur",
+      "okCount": 2324,
+      "failCount": 25,
+      "rate": 0.9893571732652192,
+      "avgLatencyMs": 701.201570012969
+    },
+    {
+      "region": "wnam",
+      "okCount": 2324,
+      "failCount": 25,
+      "rate": 0.9893571732652192,
+      "avgLatencyMs": 826.2020909085377
+    },
+    {
+      "region": "snam",
+      "okCount": 2325,
+      "failCount": 24,
+      "rate": 0.9897828863346104,
+      "avgLatencyMs": 750.8135142130094
+    }
+  ],
+  "regionWindowHours": 24
+}

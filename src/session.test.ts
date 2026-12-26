@@ -285,3 +285,19 @@ describe('secure session lifecycle', () => {
 		expect([await session.providerToken('rd'), await session.providerToken('tb'), await session.providerToken('ad')]).toEqual(['token', null, null]);
 	});
 });
+
+describe('what DMM tools take from the session', () => {
+	it('gives one login with its account name, never the demo one', async () => {
+		const session = new LibrarySession(storage(), api(vi.fn(async () => [])));
+		await session.connect('rd', { token: 'rd-token' });
+		expect(await session.login('rd')).toMatchObject({ token: 'rd-token', label: 'account' });
+		await expect(session.login('tb')).rejects.toThrow();
+	});
+
+	it('holds this device\'s logins for a TV linked from it', async () => {
+		const session = new LibrarySession(storage(), api(vi.fn(async () => [])));
+		await session.connect('tb', { token: 'tb-token' });
+		expect(JSON.stringify(await session.deviceState())).toContain('tb-token');
+		expect(await session.easynewsLogin()).toBeNull();
+	});
+});

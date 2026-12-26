@@ -6,17 +6,18 @@ import { hasResolutionToken, RESOLUTIONS, toggleResolutionToken } from '../web/u
 import { useAppTheme } from '../theme';
 import { ActionSheet, DropdownChip, Pressable, Screen, styles, TextField, useLayout, type SheetAction } from '../ui';
 import { webPrefs, type PrefName } from '../webPrefs';
+import { useCastSettingsSync } from './castParts';
 import { TvHeading } from './ListsScreen';
 
-type Choice = readonly [value: string, label: string];
-const MOVIE_SIZES: Choice[] = [['1', '1 GB'], ['3', '3 GB'], ['5', '5 GB'], ['15', '15 GB'], ['30', '30 GB'], ['60', '60 GB'], ['0', 'Biggest available']];
-const EPISODE_SIZES: Choice[] = [['0.1', '100 MB'], ['0.3', '300 MB'], ['0.5', '500 MB'], ['1', '1 GB'], ['3', '3 GB'], ['5', '5 GB'], ['0', 'Biggest available']];
+export type Choice = readonly [value: string, label: string];
+export const MOVIE_SIZES: Choice[] = [['1', '1 GB'], ['3', '3 GB'], ['5', '5 GB'], ['15', '15 GB'], ['30', '30 GB'], ['60', '60 GB'], ['0', 'Biggest available']];
+export const EPISODE_SIZES: Choice[] = [['0.1', '100 MB'], ['0.3', '300 MB'], ['0.5', '500 MB'], ['1', '1 GB'], ['3', '3 GB'], ['5', '5 GB'], ['0', 'Biggest available']];
 const YEARS: Choice[] = [['off', 'Off'], ['0', 'Exact year'], ['1', '±1 year'], ['2', '±2 years']];
 const TABS: Choice[] = [['torrents', 'Torrents'], ['usenet', 'Usenet']];
 const KINDS: [ReleaseTermKind, string][] = [['size', 'Size'], ['quality', 'Quality'], ['codec', 'Codec'], ['hdr', 'HDR']];
 const SOURCES: [name: string, on: PrefName, tor: PrefName][] = [['Torrentio', 'enableTorrentio', 'enableTorrentioTor'], ['Peerflix', 'enablePeerflix', 'enablePeerflixTor'], ['MediaFusion', 'enableMediaFusion', 'enableMediaFusionTor']];
 /** DMM's ceilings (its src/utils/sponsorLimits.ts). */
-const otherStreams = (sponsor: boolean): Choice[] => Array.from({ length: (sponsor ? 10 : 5) + 1 }, (_, value) => [String(value), value === 0 ? 'None' : `${value}`]);
+export const otherStreams = (sponsor: boolean): Choice[] => Array.from({ length: (sponsor ? 10 : 5) + 1 }, (_, value) => [String(value), value === 0 ? 'None' : `${value}`]);
 
 const failed = (caught: unknown) => Alert.alert('Could not save the setting', caught instanceof Error ? caught.message : String(caught));
 const save = (name: PrefName, value: string) => void webPrefs.set(name, value).catch(failed);
@@ -27,6 +28,7 @@ export function PrefsScreen() {
 	const { wide } = useLayout();
 	const { sponsor } = useApp();
 	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
+	useCastSettingsSync();
 	const [sheet, setSheet] = useState<{ title: string; actions: SheetAction[] } | null>(null);
 
 	const heading = (text: string) => <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 16, fontWeight: '700', marginTop: 14 }}>{text}</Text>;

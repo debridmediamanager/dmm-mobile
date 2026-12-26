@@ -60,6 +60,10 @@ interface AppContextValue {
 	searchLogins: { identities(): SyncIdentity[]; keys(): Promise<ProviderTokens> };
 	/** A connected provider's key, for DMM's transfers and requests; null without one, and for the demo. */
 	providerToken(provider: ProviderId): Promise<string | null>;
+	/** One provider's login, renewed if due, for DMM Cast; everything this device would hand a linked TV; the Easynews login to cast with. */
+	login(provider: ProviderId): Promise<StoredCredential>;
+	deviceState(): Promise<BrowserState>;
+	easynewsLogin(): Promise<{ username: string; password: string } | null>;
 	/** The library by title (Library's Titles view and the title page). */
 	titles: TitleIndex;
 	/** Trakt (scrobbling, watched history, resume points); null where nothing syncs (the QA build). */
@@ -201,6 +205,9 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	}), [run, session]);
 	const browserState = useCallback(() => session.browserState(), [session]);
 	const providerToken = useCallback((provider: ProviderId) => session.providerToken(provider), [session]);
+	const login = useCallback((provider: ProviderId) => session.login(provider), [session]);
+	const deviceState = useCallback(() => session.deviceState(), [session]);
+	const easynewsLogin = useCallback(() => session.easynewsLogin(), [session]);
 	const bulk = useCallback((action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void) => run(() => session.bulk(action, items, onProgress)), [run, session]);
 
 	const searchLogins = useMemo(() => ({ identities: () => session.titleIdentities(), keys: () => session.providerKeys() }), [session]);
@@ -228,6 +235,9 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			browserState,
 			searchLogins,
 			providerToken,
+			login,
+			deviceState,
+			easynewsLogin,
 			titles,
 			trakt,
 			simkl,
@@ -242,7 +252,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			trackersAvailable: session.hasRealLogin,
 			syncs: session.titleIdentities().length > 0,
 		}),
-		[searchLogins, providerToken, savedAccounts, addAccount, switchAccount, forgetAccount, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[searchLogins, login, deviceState, easynewsLogin, providerToken, savedAccounts, addAccount, switchAccount, forgetAccount, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -1,0 +1,199 @@
+{
+  "success": true,
+  "detail": "Successfully retrieved test files for speed test.",
+  "error": null,
+  "data": [
+    {
+      "region": "ceur",
+      "name": "nexus-326",
+      "domain": "https://nexus-326.ceur.tb-cdn.st",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-326.ceur.tb-cdn.st/dld/100MB.bin",
+      "closest": true,
+      "coordinates": {
+        "lat": 48.5833,
+        "lng": 7.75
+      }
+    },
+    {
+      "region": "weur",
+      "name": "wormhole-001",
+      "domain": "https://wormhole-001.weur.tb-cdn.st",
+      "path": "/dld/100MB.bin",
+      "url": "https://wormhole-001.weur.tb-cdn.st/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 52.374,
+        "lng": 4.8897
+      }
+    },
+    {
+      "region": "neur",
+      "name": "nexus-354",
+      "domain": "https://nexus-354.neur.tb-cdn.st",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-354.neur.tb-cdn.st/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 51.5074,
+        "lng": -0.1278
+      }
+    },
+    {
+      "region": "nord",
+      "name": "nexus-383",
+      "domain": "https://nexus-383.nord.tb-cdn.st",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-383.nord.tb-cdn.st/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 59.9139,
+        "lng": 10.7522
+      }
+    },
+    {
+      "region": "seur",
+      "name": "nexus-140",
+      "domain": "https://nexus-140.seur.tb-cdn.st",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-140.seur.tb-cdn.st/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 38.7167,
+        "lng": -9.1333
+      }
+    },
+    {
+      "region": "hare",
+      "name": "bunnycdn",
+      "domain": "https://nexus.hare.tb-cdn.earth",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus.hare.tb-cdn.earth/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 0,
+        "lng": 0
+      }
+    },
+    {
+      "region": "erth",
+      "name": "cloudflare",
+      "domain": "https://nexus.erth.tb-cdn.earth",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus.erth.tb-cdn.earth/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 0,
+        "lng": 0
+      }
+    },
+    {
+      "region": "enam",
+      "name": "nexus-087",
+      "domain": "https://nexus-087.enam.tb-cdn.io",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-087.enam.tb-cdn.io/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 40.7128,
+        "lng": -74.006
+      }
+    },
+    {
+      "region": "ecan",
+      "name": "nexus-410",
+      "domain": "https://nexus-410.ecan.tb-cdn.io",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-410.ecan.tb-cdn.io/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 43.6532,
+        "lng": -79.3832
+      }
+    },
+    {
+      "region": "indi",
+      "name": "nexus-078",
+      "domain": "https://nexus-078.indi.tb-cdn.pw",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-078.indi.tb-cdn.pw/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 19.076,
+        "lng": 72.8777
+      }
+    },
+    {
+      "region": "cnam",
+      "name": "nexus-090",
+      "domain": "https://nexus-090.cnam.tb-cdn.io",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-090.cnam.tb-cdn.io/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 41.8781,
+        "lng": -87.6298
+      }
+    },
+    {
+      "region": "snam",
+      "name": "nexus-191",
+      "domain": "https://nexus-191.snam.tb-cdn.io",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-191.snam.tb-cdn.io/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 25.7617,
+        "lng": -80.1918
+      }
+    },
+    {
+      "region": "latm",
+      "name": "nexus-268",
+      "domain": "https://nexus-268.latm.tb-cdn.cx",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-268.latm.tb-cdn.cx/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": -23.5505,
+        "lng": -46.6333
+      }
+    },
+    {
+      "region": "wnam",
+      "name": "wormhole-004",
+      "domain": "https://wormhole-004.wnam.tb-cdn.io",
+      "path": "/dld/100MB.bin",
+      "url": "https://wormhole-004.wnam.tb-cdn.io/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 34.0522,
+        "lng": -118.2437
+      }
+    },
+    {
+      "region": "apac",
+      "name": "nexus-390",
+      "domain": "https://nexus-390.apac.tb-cdn.pw",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-390.apac.tb-cdn.pw/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 1.3521,
+        "lng": 103.8198
+      }
+    },
+    {
+      "region": "japn",
+      "name": "nexus-115",
+      "domain": "https://nexus-115.japn.tb-cdn.pw",
+      "path": "/dld/100MB.bin",
+      "url": "https://nexus-115.japn.tb-cdn.pw/dld/100MB.bin",
+      "closest": false,
+      "coordinates": {
+        "lat": 35.6895,
+        "lng": 139.6917
+      }
+    }
+  ]
+}

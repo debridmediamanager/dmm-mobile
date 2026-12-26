@@ -76,6 +76,9 @@ export class EasynewsAccount {
 		return this.loaded;
 	}
 
+	get login(): EasynewsLogin | null {
+		return this.stored.login ?? null;
+	}
 	get username(): string | null {
 		return this.stored.login?.username ?? null;
 	}

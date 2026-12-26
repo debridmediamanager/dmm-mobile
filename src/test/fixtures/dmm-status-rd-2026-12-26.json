@@ -1,0 +1,237 @@
+{
+  "workingStream": {
+    "total": 24,
+    "working": 24,
+    "rate": 1,
+    "lastChecked": 1798275301363,
+    "failedServers": [],
+    "workingServers": [
+      {
+        "server": "sgpo1-4.download.real-debrid.com",
+        "latencyMs": 151.7367099970579
+      },
+      {
+        "server": "rbx-4.download.real-debrid.com",
+        "latencyMs": 152.7838900014758
+      },
+      {
+        "server": "dal1-4.download.real-debrid.com",
+        "latencyMs": 153.1895780004561
+      },
+      {
+        "server": "fjr1-4.download.real-debrid.com",
+        "latencyMs": 156.5576050020754
+      },
+      {
+        "server": "syd1-4.download.real-debrid.com",
+        "latencyMs": 174.5849599987268
+      },
+      {
+        "server": "sgpl1-4.download.real-debrid.com",
+        "latencyMs": 177.7680220007896
+      },
+      {
+        "server": "tlv1-4.download.real-debrid.com",
+        "latencyMs": 537.498789999634
+      },
+      {
+        "server": "nyk1-4.download.real-debrid.com",
+        "latencyMs": 636.0674919970334
+      },
+      {
+        "server": "chi1-4.download.real-debrid.com",
+        "latencyMs": 676.2152029983699
+      },
+      {
+        "server": "mia1-4.download.real-debrid.com",
+        "latencyMs": 740.2110239975154
+      },
+      {
+        "server": "mum1-4.download.real-debrid.com",
+        "latencyMs": 777.8329249992967
+      },
+      {
+        "server": "den1-4.download.real-debrid.com",
+        "latencyMs": 836.6996849998832
+      },
+      {
+        "server": "qro1-4.download.real-debrid.com",
+        "latencyMs": 909.055911000818
+      },
+      {
+        "server": "lax1-4.download.real-debrid.com",
+        "latencyMs": 941.0832609981298
+      },
+      {
+        "server": "sea1-4.download.real-debrid.com",
+        "latencyMs": 1014.981718000025
+      },
+      {
+        "server": "kul1-4.download.real-debrid.com",
+        "latencyMs": 1033.144635997713
+      },
+      {
+        "server": "bgt1-4.download.real-debrid.com",
+        "latencyMs": 1038.124733999372
+      },
+      {
+        "server": "jnb1-4.download.real-debrid.com",
+        "latencyMs": 1149.067639000714
+      },
+      {
+        "server": "sgp1-4.download.real-debrid.com",
+        "latencyMs": 1158.840192999691
+      },
+      {
+        "server": "hkg1-4.download.real-debrid.com",
+        "latencyMs": 1409.714255001396
+      },
+      {
+        "server": "scl1-4.download.real-debrid.com",
+        "latencyMs": 1433.600886002183
+      },
+      {
+        "server": "sao1-4.download.real-debrid.com",
+        "latencyMs": 1458.09644800052
+      },
+      {
+        "server": "tyo1-4.download.real-debrid.com",
+        "latencyMs": 1549.516968999058
+      },
+      {
+        "server": "akl1-4.download.real-debrid.com",
+        "latencyMs": 1759.211461000144
+      }
+    ],
+    "lastError": null,
+    "inProgress": false,
+    "avgLatencyMs": 834.3993331246699,
+    "fastestServer": "sgpo1-4.download.real-debrid.com",
+    "recentChecks": [
+      {
+        "ok": true,
+        "latencyMs": 1759.211461000144,
+        "server": "akl1-4.download.real-debrid.com",
+        "checkedAt": 1798275303711
+      },
+      {
+        "ok": true,
+        "latencyMs": 1751.10790200159,
+        "server": "akl1-4.download.real-debrid.com",
+        "checkedAt": 1798275004472
+      },
+      {
+        "ok": true,
+        "latencyMs": 1837.227559000254,
+        "server": "akl1-4.download.real-debrid.com",
+        "checkedAt": 1798274704533
+      },
+      {
+        "ok": true,
+        "latencyMs": 1743.696156997234,
+        "server": "akl1-4.download.real-debrid.com",
+        "checkedAt": 1798274403671
+      },
+      {
+        "ok": true,
+        "latencyMs": 1866.255372997373,
+        "server": "akl1-4.download.real-debrid.com",
+        "checkedAt": 1798274104160
+      }
+    ]
+  },
+  "rdApi": {
+    "totalCount": 10122,
+    "successCount": 9917,
+    "failureCount": 29,
+    "successRate": 0.9970842549768751,
+    "isDown": false,
+    "byOperation": {
+      "GET /user": {
+        "operation": "GET /user",
+        "totalCount": 960,
+        "successCount": 959,
+        "failureCount": 1,
+        "successRate": 0.9989583333333333
+      },
+      "GET /torrents": {
+        "operation": "GET /torrents",
+        "totalCount": 888,
+        "successCount": 885,
+        "failureCount": 1,
+        "successRate": 0.9988713318284425
+      },
+      "GET /torrents/info/{id}": {
+        "operation": "GET /torrents/info/{id}",
+        "totalCount": 2987,
+        "successCount": 2940,
+        "failureCount": 5,
+        "successRate": 0.99830220713073
+      },
+      "POST /torrents/addMagnet": {
+        "operation": "POST /torrents/addMagnet",
+        "totalCount": 1307,
+        "successCount": 1193,
+        "failureCount": 1,
+        "successRate": 0.9991624790619765
+      },
+      "POST /torrents/selectFiles/{id}": {
+        "operation": "POST /torrents/selectFiles/{id}",
+        "totalCount": 1238,
+        "successCount": 1233,
+        "failureCount": 3,
+        "successRate": 0.9975728155339806
+      },
+      "DELETE /torrents/delete/{id}": {
+        "operation": "DELETE /torrents/delete/{id}",
+        "totalCount": 1183,
+        "successCount": 1165,
+        "failureCount": 1,
+        "successRate": 0.9991423670668954
+      },
+      "POST /unrestrict/link": {
+        "operation": "POST /unrestrict/link",
+        "totalCount": 1559,
+        "successCount": 1542,
+        "failureCount": 17,
+        "successRate": 0.9890955740859525
+      }
+    },
+    "lastHour": "2026-12-26T08:00:00.000Z"
+  },
+  "torrentio": {
+    "inProgress": false,
+    "recentChecks": [
+      {
+        "ok": true,
+        "latencyMs": 407.0587999994556,
+        "error": null,
+        "checkedAt": 1798275304279
+      },
+      {
+        "ok": true,
+        "latencyMs": 494.8557170002411,
+        "error": null,
+        "checkedAt": 1798275005615
+      },
+      {
+        "ok": false,
+        "latencyMs": 2134.412434500332,
+        "error": "Timeout",
+        "checkedAt": 1798274715298
+      },
+      {
+        "ok": true,
+        "latencyMs": 527.9894298352301,
+        "error": null,
+        "checkedAt": 1798274405029
+      },
+      {
+        "ok": true,
+        "latencyMs": 503.2460358329117,
+        "error": null,
+        "checkedAt": 1798274105273
+      }
+    ]
+  }
+}

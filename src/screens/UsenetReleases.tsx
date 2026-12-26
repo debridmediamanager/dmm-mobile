@@ -19,6 +19,7 @@ import { bestMatchScores, byBestMatch } from '../web/utils/bestMatch';
 import { filterReleases, mergeReleases, type UsenetRelease } from '../web/utils/usenetMerge';
 import { webPrefs } from '../webPrefs';
 import { timeAgo } from '../web/utils/timeAgo';
+import { useCast } from './castParts';
 import { PADDING, useKeys } from './dmmParts';
 import { useRead } from './ExploreScreen';
 
@@ -37,6 +38,7 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 	const [sent, setSent] = useState<Record<string, string>>({});
 	const [sheet, setSheet] = useState<{ title: string; detail: string; actions: SheetAction[] } | null>(null);
 	const { data, error, loading, reload } = useRead(`usenet:${target.imdbId}:${target.season ?? ''}`, () => searchUsenet(target, appTokenHeaders));
+	const { cast } = useCast();
 	const kind = target.season === undefined ? 'movie' as const : 'show' as const;
 	// The person's own Easynews, beside DMM's indexers: one failing leaves the other's rows.
 	const own = useRead(`easynews:${easynews?.username ?? ''}:${target.imdbId}:${target.season ?? ''}`, async () => (easynews?.username ? easynews.search({ title: target.title, year: target.year, seasonNum: target.season, countries: target.countries }) : []));
@@ -126,6 +128,7 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 		if (file) actions.push({ label: 'Play from Easynews', onPress: () => void working(row, 'Opening…', () => play(file)) });
 		if (hasRd && indexer) actions.push({ label: 'Send to Real-Debrid', onPress: () => void working(row, 'Sending…', () => toRd(indexer)) });
 		if (hasTb && indexer) actions.push({ label: 'Send to TorBox (Pro plan)', onPress: () => void working(row, 'Sending…', () => toTorBox(indexer)) });
+		if (file) actions.push({ label: 'Cast to Stremio', onPress: () => void working(row, 'Casting…', async () => { await cast({ easynews: { imdbId: target.imdbId, kind: kind === 'movie' ? 'movie' : 'tv', path: file.path, size: file.size } }); return ''; }) });
 		if (file && isSponsor) actions.push({ label: 'Send to zurg', onPress: () => void working(row, 'Sending…', () => toZurg(file)) });
 		if (!Platform.isTV) actions.push({ label: 'Save the NZB', onPress: () => void working(row, 'Cleaning the NZB…', () => save(row)) });
 		if (hasRd && indexer) actions.push({ label: 'Open Transfers', onPress: onTransfers });

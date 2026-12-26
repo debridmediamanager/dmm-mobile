@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import type { CalendarEpisode } from '../calendar';
+import { castStore } from '../castStore';
 import { DMM_PAGE_LINK, showsSearchTab } from '../dmmPages';
 import type { RootStackParamList } from '../navigation';
 import { dmmPageUrl } from '../search';
@@ -13,9 +14,17 @@ import { canSendToRd } from '../transfers';
 import { DMM_ORIGIN } from '../tvLink';
 import { Pressable, QrCode, styles } from '../ui';
 import { BrowseScreen } from './BrowseScreen';
+import { CastButton } from './castParts';
+import { CastLinksScreen } from './CastLinksScreen';
+import { CastScreen } from './CastScreen';
+import { ChooseSetupScreen } from './ChooseSetupScreen';
+import { CleanNzbScreen } from './CleanNzbScreen';
+import { ComposeScreen } from './ComposeScreen';
+import { ConnectScreen } from './ConnectScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
 import { AccountSwitcher, OtherSignIns } from './MoreAccounts';
 import { ListButton, MoreLists, OtherListScreen } from './OtherListScreen';
+import { LinkDeviceScreen } from './LinkDeviceScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
 import { ReleasesScreen } from './ReleasesScreen';
@@ -24,6 +33,8 @@ import { ScheduleScreen } from './ScheduleScreen';
 import { SearchScreen } from './SearchScreen';
 import { SEND_LABEL, SendToRd, TransfersScreen } from './TransfersScreen';
 import { WantedButton, WantedHistoryScreen, WantedListsScreen, WantedScreen } from './WantedScreen';
+import { StatusScreen } from './StatusScreen';
+import { ToolsScreen } from './ToolsScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
 export const discovery = DMM_PAGE_LINK === 'none' ? null : {
@@ -41,6 +52,17 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	MoreLists,
 	/** For a title's page: which of the user's Trakt and Simkl lists it is on, and changing that. */
 	ListButton,
+	ToolsScreen,
+	CastScreen,
+	CastLinksScreen,
+	ConnectScreen,
+	LinkDeviceScreen,
+	CleanNzbScreen,
+	ChooseSetupScreen,
+	ComposeScreen,
+	StatusScreen,
+	CastButton,
+	forgetCast: () => castStore.clear(),
 	TitleExtras,
 	TransfersScreen,
 	SendToRd,

@@ -1,6 +1,9 @@
 import type { LibraryItem, ProviderId, ProviderTokens } from './model';
 import { cachedOnOffcloud, cachedOnPremiumize, cachedOnTorBox } from './releaseProviders';
-import type { CachedProvider } from './releaseView';
+import { availableOn, type CachedProvider } from './releaseView';
+import { episodeOf } from './titles';
+import type { SearchResult } from './web/services/mediasearch';
+import { isCyrillicLed } from './web/utils/cyrillicLed';
 import type { UserTorrent } from './web/torrent/userTorrent';
 import { isVideo } from './web/utils/selectable';
 import { isRdBlockedName } from './web/utils/deInfringe';
@@ -86,6 +89,25 @@ export async function planSeasons(show: ShowSeasons, provider: CachedProvider, i
 	}
 	entries = preferSharedPacks(entries.sort((a, b) => a.season - b.season));
 	return { provider, entries, summary: summarisePlan(entries) };
+}
+
+/**
+ * DMM web's "Whole season" and "Every episode": the same run over the releases listed on the season's page. Null when
+ * the list has nothing for it. A name led by Cyrillic is a dub nobody picked, so it is passed over.
+ */
+export function listedSeason(rows: readonly SearchResult[], provider: CachedProvider, whole: boolean, season: number, expected: number, held: ReadonlySet<string>): SeasonPlan | null {
+	const cached = rows.filter((row) => availableOn(row, provider) && !isCyrillicLed(row.title));
+	const packs = cached.filter((row) => row.videoCount >= Math.max(1, expected - 2) && row.videoCount <= expected + 2 && row.videoCount > 1);
+	const episodes = new Map<number, SearchResult[]>();
+	for (const row of whole ? [] : cached.filter(({ videoCount }) => videoCount === 1)) {
+		const at = episodeOf(row.title, season) ?? episodeOf(row.files[0]?.filename ?? '', season);
+		if (at?.season === season && !at.end) episodes.set(at.episode, [...(episodes.get(at.episode) ?? []), row]);
+	}
+	// An episode the library already has from this list needs no second copy.
+	for (const [episode, list] of episodes) if (list.some((row) => held.has(lower(row.hash)))) episodes.delete(episode);
+	if (whole ? !packs.length || packs.some((row) => held.has(lower(row.hash))) : !episodes.size) return null;
+	const entry = { season, status: whole ? 'pack' : 'episodes', expectedEpisodeCount: expected, missingEpisodes: whole ? [] : [...episodes.keys()], packCandidates: whole ? packs : [], episodeCandidates: episodes, addCount: whole ? 1 : episodes.size } as unknown as SeasonPlanEntry;
+	return { provider, entries: [entry], summary: summarisePlan([entry]) };
 }
 
 const range = (seasons: number[]) => seasons.map((season) => `S${String(season).padStart(2, '0')}`).join(', ');
