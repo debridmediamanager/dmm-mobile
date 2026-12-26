@@ -33,17 +33,20 @@ function outcomeOf(error: unknown): AddOutcome {
 /** Whether a transfer just added is ready within the time a cached one takes. Asks the provider itself, one request in two seconds on Real-Debrid. */
 export async function becomesReady(provider: ProviderId, token: string, id: string, wait: Wait = sleep): Promise<boolean> {
 	const every = provider === 'rd' ? 2_000 : 1_000;
-	let unanswered: unknown = null;
+	// Premiumize's detail is its whole list anyway, and Offcloud's cannot be read for a single file.
+	const look = async () => (provider === 'pm' || provider === 'oc' ? (await listLibrary(provider, token)).find((item) => item.id === id) : await getLibraryDetail(provider, token, id));
+	let answered = false;
+	let failure: unknown = null;
 	for (let waited = 0; waited < READY_WITHIN_MS; waited += every) {
 		await wait(every);
 		try {
-			if ((await getLibraryDetail(provider, token, id)).status === 'finished') return true;
-			unanswered = null;
+			if ((await look())?.status === 'finished') return true;
+			answered = true;
 		} catch (error) {
-			unanswered = error;
+			failure = error;
 		}
 	}
-	if (unanswered) throw unanswered;
+	if (!answered) throw failure;
 	return false;
 }
 

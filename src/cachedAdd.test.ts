@@ -110,6 +110,36 @@ describe('an instant add', () => {
 		expect(service.rows).toEqual([]);
 	});
 
+	it('goes by the answers it got, when the last look failed', async () => {
+		const service = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked === 7 ? [429, { error: 'too_many_requests' }] : null));
+		expect(await add('rd')).toBe('uncached');
+		expect(service.rows).toEqual([]);
+	});
+
+	it.each([
+		['tb', { mylist: { success: true, data: [] }, createtorrent: { success: true, data: { hash: HASH, torrent_id: 1 } } }, 'tb:1'],
+		['dl', { 'seedbox/list': { success: true, value: [], pagination: { next: -1 } }, 'seedbox/add': { success: true, value: { id: 'x1', downloadPercent: 100, status: 100 } } }, 'dl:x1'],
+		['pm', { 'transfer/list': { status: 'success', transfers: [] }, 'folder/list': { status: 'success', content: [] }, 'item/listall': { status: 'success', files: [] }, 'transfer/create': { status: 'success', id: 't1' } }, 'pm:t:t1'],
+		['oc', { 'cloud/history': [], cloud: { requestId: 'r1' } }, 'oc:r1'],
+	] as const)('keeps what %s has cached, and removes nothing', async (id, answers: Record<string, unknown>, made) => {
+		const asked: string[] = [];
+		let added = false;
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			const path = Object.keys(answers).find((each) => new URL(url).pathname.endsWith(`/${each}`));
+			asked.push(path ?? url);
+			if (path === 'transfer/create' || path === 'cloud') added = true;
+			// Finished: Premiumize moves it to a folder, Offcloud cannot open a single file as an archive.
+			if (added && path === 'transfer/list') return new Response(JSON.stringify({ status: 'success', transfers: [{ id: 't1', name: 'x', status: 'finished', folder_id: 'f1' }] }));
+			if (added && path === 'folder/list') return new Response(JSON.stringify({ status: 'success', content: [{ id: 'f1', name: 'x', type: 'folder' }] }));
+			if (added && path === 'cloud/history') return new Response(JSON.stringify([{ requestId: 'r1', fileName: 'x', status: 'downloaded', originalLink: `magnet:?xt=urn:btih:${HASH}` }]));
+			return path ? new Response(JSON.stringify(answers[path])) : new Response(JSON.stringify({ error: 'Bad archive' }));
+		}));
+		const kept: string[] = [];
+		expect(await cachedAdd({ provider: id, hash: HASH }, 'token', { onKept: (each) => kept.push(each) }, nowait)).toBe('added');
+		expect(kept).toEqual([made]);
+		expect(asked.filter((each) => /delete|remove|control/.test(each))).toEqual([]);
+	});
+
 	it('calls only a miss a miss', async () => {
 		const miss = (id: ProviderId, status: number, body: unknown) => {
 			provider([], false, (path) => (/createtorrent|seedbox\/add|upload|addMagnet/.test(path) ? [status, body] : /mylist/.test(path) ? [200, { success: true, data: [] }] : /seedbox\/list/.test(path) ? [200, { success: true, value: [], pagination: { next: -1 } }] : null));
