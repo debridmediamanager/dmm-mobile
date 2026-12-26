@@ -370,4 +370,15 @@ describe('adding many', () => {
 		expect(add).toHaveBeenCalledTimes(1);
 		expect(result.failed).toHaveLength(3);
 	});
+	it.each([
+		['a refused login', new ProviderApiError('tb', 'Bad token', 'bad_token', 403)],
+		['an AllDebrid key that is no longer valid', new ProviderApiError('ad', 'The auth apikey is invalid', 'provider_error', undefined, 'AUTH_BAD_APIKEY')],
+	])('stops at %s', async (_what, refusal) => {
+		const add = vi.fn(async () => Promise.reject(refusal));
+		const many = Array.from({ length: 30 }, (_, n) => ({ kind: 'hash' as const, hash: String(n).padStart(40, '0') }));
+		const result = await (await setup(refusal.provider, add)).addMany(refusal.provider, many);
+		// The four that were on their way.
+		expect(add.mock.calls.length).toBeLessThanOrEqual(4);
+		expect(result.failed).toHaveLength(30);
+	});
 });

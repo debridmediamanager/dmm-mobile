@@ -427,10 +427,17 @@ describe('adds, reinserts and the cached-only paths', () => {
 		await addMagnet('tb', 'token', HASH, undefined, { cachedOnly: true });
 		expect(new URLSearchParams(tb[0].body).get('add_only_if_cached')).toBe('true');
 
-		const ad = record((url) => url.endsWith('/magnet/upload') ? { status: 'success', data: { magnets: [{ id: 77, hash: HASH, ready: false }] } } : { status: 'success', data: {} });
+		const ad = record((url) => url.endsWith('/magnet/upload') ? { status: 'success', data: { magnets: [{ id: 77, hash: HASH, ready: false }] } } : { status: 'success', data: { magnets: [] } });
 		await expect(addMagnet('ad', 'token', HASH, undefined, { cachedOnly: true })).rejects.toMatchObject({ code: 'not_cached' });
-		expect(ad[1].url).toMatch(/\/magnet\/delete$/);
-		expect(new URLSearchParams(ad[1].body).get('id')).toBe('77');
+		expect(ad[2].url).toMatch(/\/magnet\/delete$/);
+		expect(new URLSearchParams(ad[2].body).get('id')).toBe('77');
+	});
+
+	it('leaves a magnet AllDebrid was already downloading alone when a cached-only add meets it', async () => {
+		const row = { id: 77, hash: HASH, filename: 'x', size: 1, status: 'Downloading', statusCode: 1, uploadDate: 1 };
+		const ad = record((url) => ({ status: 'success', data: { magnets: [url.endsWith('/magnet/upload') ? { id: 77, hash: HASH, ready: false } : row] } }));
+		await expect(addMagnet('ad', 'token', HASH, undefined, { cachedOnly: true })).rejects.toMatchObject({ code: 'not_cached' });
+		expect(ad.filter(({ url }) => url.endsWith('/magnet/delete'))).toEqual([]);
 	});
 
 	it('reinserts on Real-Debrid with the old file selection, then deletes the old torrent', async () => {
