@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import { confirmNativeAction } from '../confirmAction';
@@ -13,7 +13,7 @@ import type { AddEntry } from '../share';
 import { useAppTheme } from '../theme';
 import { askDmm, type Identification } from '../titles';
 import { magnetForHash } from '../validation';
-import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Icon, IconButton, Pressable, Screen, SearchField, styles, TextField, type SheetAction } from '../ui';
+import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FillList, FilterButton, Icon, IconButton, Pressable, Screen, SearchField, styles, TextField, type SheetAction } from '../ui';
 import { useRead } from './ExploreScreen';
 import { TvHeading } from './ListsScreen';
 
@@ -40,7 +40,8 @@ export function HashlistsScreen({ navigation }: NativeStackScreenProps<RootStack
 			<TvHeading title="Hash lists" />
 			{error ? <ErrorBanner message={error} actionLabel="Retry" onAction={reload} busy={loading} /> : null}
 			<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: PADDING, gap: 12 }}>
-				<Pressable hasTVPreferredFocus={Platform.isTV} accessibilityRole="button" accessibilityLabel="Random list" disabled={!data?.length} onPress={() => navigation.navigate('Hashlist', { page: data![other(data!.length, -1)] })} style={[styles.primaryButton, { backgroundColor: theme.accent, flexDirection: 'row', gap: 6, alignSelf: 'flex-start', opacity: data?.length ? 1 : 0.55 }]}>
+				{/* Not `disabled` while the names load, nor said to be (Android then disables the view): a remote's focus would go to the text field below. */}
+				<Pressable hasTVPreferredFocus={Platform.isTV} accessibilityRole="button" accessibilityLabel="Random list" onPress={() => data?.length && navigation.navigate('Hashlist', { page: data[other(data.length, -1)] })} style={[styles.primaryButton, { backgroundColor: theme.accent, flexDirection: 'row', gap: 6, alignSelf: 'flex-start', opacity: data?.length ? 1 : 0.55 }]}>
 					<Icon name="shuffle-variant" size={18} color={theme.onAccent} />
 					<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>Random list</Text>
 				</Pressable>
@@ -297,8 +298,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 			{!list ? (
 				error ? null : <ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />
 			) : (
-				<FlatList
-					style={{ flex: 1 }}
+				<FillList
 					data={shown}
 					keyExtractor={(row) => row.hash}
 					initialNumToRender={14}

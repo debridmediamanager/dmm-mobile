@@ -1,6 +1,6 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, I18nManager, Keyboard, Linking, Modal, Platform, Pressable as RNPressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type PressableProps, type StyleProp, type TextInputInstance, type TextInputProps, type TextStyle } from 'react-native';
+import { ActivityIndicator, FlatList, I18nManager, Keyboard, Linking, Modal, Platform, Pressable as RNPressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type FlatListProps, type PressableProps, type StyleProp, type TextInputInstance, type TextInputProps, type TextStyle } from 'react-native';
 import qrcode from 'qrcode-generator';
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -34,6 +34,20 @@ export function useLayout(): { tv: boolean; wide: boolean } {
 export function Pressable({ style, ...props }: PressableProps) {
 	const theme = useAppTheme();
 	return <RNPressable {...props} style={(state) => [typeof style === 'function' ? style(state) : style, state.focused ? { outlineWidth: 3, outlineStyle: 'solid', outlineOffset: -3, outlineColor: theme.focus } : null]} />;
+}
+
+/**
+ * A list that fills what its page leaves it. On a TV, react-native-tvos puts every FlatList in a focus guide that has no
+ * height of its own, in which `flex: 1` comes to nothing and no row shows: there the list gets the measured height.
+ */
+export function FillList<T>(props: Omit<FlatListProps<T>, 'style'>) {
+	const [height, setHeight] = useState(0);
+	if (!Platform.isTV) return <FlatList {...props} style={{ flex: 1 }} />;
+	return (
+		<View style={{ flex: 1 }} onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}>
+			{height ? <FlatList {...props} style={{ height }} /> : null}
+		</View>
+	);
 }
 
 const ANDROID_TV = Platform.OS === 'android' && Platform.isTV;
@@ -381,6 +395,8 @@ export function ActionSheet({ title, detail, actions, onClose, landscape = false
 	const sheetStyles = useSheetStyles();
 	// A phone in landscape (the player) is about 410 points tall: the list scrolls below the title rather than pushing it off screen.
 	const listHeight = Math.min(460, useWindowDimensions().height / TV_SCALE - 190);
+	// Where a remote starts: the current choice, or the first action that deletes nothing.
+	const first = actions.find((action) => action.checked) ?? actions.find((action) => !action.destructive);
 	return (
 		// iOS presents a Modal in portrait unless told otherwise, turning the landscape player behind it sideways.
 		<Modal visible animationType="slide" transparent onRequestClose={onClose} supportedOrientations={landscape ? ['landscape'] : undefined}>
@@ -395,7 +411,7 @@ export function ActionSheet({ title, detail, actions, onClose, landscape = false
 					{detail ? <Text style={[styles.subheading, { color: theme.muted }]}>{detail}</Text> : null}
 					<ScrollView style={{ maxHeight: listHeight }} contentContainerStyle={{ gap: 8 }}>
 						{actions.map((action) => (
-							<Pressable key={action.label} accessibilityRole="button" accessibilityState={action.checked === undefined ? undefined : { selected: action.checked }} accessibilityLabel={action.label} onPress={() => { onClose(); action.onPress(); }} style={[styles.outlineButton, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderColor: action.checked ? theme.accent : action.destructive ? theme.danger : theme.border, minHeight: 46 }]}>
+							<Pressable key={action.label} hasTVPreferredFocus={Platform.isTV && action === first} accessibilityRole="button" accessibilityState={action.checked === undefined ? undefined : { selected: action.checked }} accessibilityLabel={action.label} onPress={() => { onClose(); action.onPress(); }} style={[styles.outlineButton, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderColor: action.checked ? theme.accent : action.destructive ? theme.danger : theme.border, minHeight: 46 }]}>
 								<Text style={[styles.outlineButtonText, { flex: 1, color: action.destructive ? theme.danger : action.checked ? theme.accent : theme.text, fontSize: 15 }]}>{action.label}</Text>
 								{action.checked ? <Icon name="check" size={20} color={theme.accent} /> : null}
 							</Pressable>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Platform, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import { collectionName, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, type AudioBookResult, type BookKind, type BookProvider, type BookResult, type BookSource } from '../books';
@@ -8,7 +8,7 @@ import { PROVIDER_META } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { canSaveFiles, pickFolder, rangeBytes, saveChecked } from '../saveFiles';
 import { useAppTheme } from '../theme';
-import { EmptyState, ErrorBanner, FilterButton, Icon, IconButton, Pressable, Screen, styles, TextField, type IconName } from '../ui';
+import { EmptyState, ErrorBanner, FillList, FilterButton, Icon, IconButton, Pressable, Screen, styles, TextField, type IconName } from '../ui';
 import { audioBookMagnet } from '../web/services/books/audiobookMagnet';
 import { findOpenPdf, parseDoi } from '../web/services/books/doi';
 import { webPrefs } from '../webPrefs';
@@ -184,8 +184,7 @@ export function BooksScreen({ navigation }: NativeStackScreenProps<RootStackPara
 			) : null}
 			{loading && !found ? <ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} /> : null}
 			{found ? (
-				<FlatList<ReturnType<typeof groupCopies>[number] | AudioBookResult>
-					style={{ flex: 1 }}
+				<FillList<ReturnType<typeof groupCopies>[number] | AudioBookResult>
 					data={kind === 'audio' ? found.audio : groupCopies(found.books)}
 					keyExtractor={(item) => ('book' in item ? `b${item.book.id}` : `a${item.id}`)}
 					keyboardShouldPersistTaps="handled"

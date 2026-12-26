@@ -11,7 +11,7 @@ import type { MusicPage, RootStackParamList } from '../navigation';
 import { confirmNativeAction } from '../confirmAction';
 import { canSaveFiles, pickFolder } from '../saveFiles';
 import { useAppTheme } from '../theme';
-import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Icon, IconButton, Pressable, Screen, SearchField, styles, TextField, type IconName, type SheetAction } from '../ui';
+import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FillList, FilterButton, Icon, IconButton, Pressable, Screen, SearchField, styles, TextField, type IconName, type SheetAction } from '../ui';
 import type { MusicAlbum, MusicTrack } from '../webStubs/pages/api/music/library';
 import { artistRoute, contextRoute } from '../web/components/music/routes';
 import type { QueuedTrack } from '../web/components/music/types';
@@ -384,8 +384,7 @@ function AlbumPageView({ hash, open, show }: PageProps & { hash: string }) {
 	const discs = new Set(album.tracks.map(({ disc }) => disc ?? 1)).size > 1;
 	const saved = account.isSaved(album.mbid);
 	return (
-		<FlatList
-			style={{ flex: 1 }}
+		<FillList
 			data={items}
 			keyExtractor={({ track }) => track.id}
 			contentContainerStyle={{ paddingBottom: 24 }}
@@ -474,8 +473,7 @@ function LikedPageView({ open, show }: PageProps) {
 	const items = pages.rows.flatMap((row) => (account.liked.has(`${row.hash}-${row.fileId}`) ? (rowItem(row) ?? []) : []));
 	const gone = pages.rows.filter((row) => !row.track).length;
 	return (
-		<FlatList
-			style={{ flex: 1 }}
+		<FillList
 			data={items}
 			keyExtractor={({ track }) => track.id}
 			onEndReachedThreshold={1}
@@ -534,8 +532,7 @@ function PlaylistPage({ id, open, show, leave }: PageProps & { id: string; leave
 		],
 	};
 	return (
-		<FlatList
-			style={{ flex: 1 }}
+		<FillList
 			data={entries}
 			keyExtractor={(entry) => entry.id}
 			keyboardShouldPersistTaps="handled"
@@ -586,8 +583,7 @@ function LibraryPage({ open }: PageProps) {
 	if (byName) rows.sort((a, b) => a.title.localeCompare(b.title));
 	const theme = useAppTheme();
 	return (
-		<FlatList
-			style={{ flex: 1 }}
+		<FillList
 			data={rows}
 			keyExtractor={(row) => row.key}
 			keyboardShouldPersistTaps="handled"
@@ -653,8 +649,7 @@ function PlayingPage({ open, show }: PageProps) {
 		],
 	});
 	return (
-		<FlatList
-			style={{ flex: 1 }}
+		<FillList
 			data={upNext}
 			keyExtractor={(item, index) => `${index}:${item.track.id}`}
 			contentContainerStyle={{ paddingBottom: 24 }}
