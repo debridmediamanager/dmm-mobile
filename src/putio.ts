@@ -72,6 +72,8 @@ export const addPutio = (token: string, magnet: string): Promise<void> => putioC
 
 export const uploadPutio = (token: string, torrent: Blob): Promise<void> => putioCall(async () => void (await putio.uploadPutioTorrentFile(token, torrent)));
 
+export const readPutioAccount = (token: string): Promise<Record<string, any>> => putioCall(async () => ({ ...(await putio.getPutioAccountInfo(token)) }));
+
 export const checkPutio = (token: string): Promise<{ id?: string; label?: string }> =>
 	putioCall(async () => {
 		// No plan is no obstacle to signing in, as on DMM web: put.io says so on each add.

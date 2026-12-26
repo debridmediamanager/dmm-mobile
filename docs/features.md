@@ -34,6 +34,10 @@ Every credential is checked with a read-only account request before it is
 saved, and free or lapsed accounts are refused the way DMM web refuses them
 (TorBox free plan, non-premium Premiumize, Offcloud and Debrid-Link).
 
+**Plan and usage** under a connected provider reads its account when tapped: the plan,
+when premium ends, points, and Premiumize's fair use or put.io's storage. Home says once a
+day that Real-Debrid's premium ends within a week, as DMM web does.
+
 Credentials are kept only in the platform secure store. Disconnecting a
 provider deletes its secure-store item and invalidates outstanding requests
 before clearing that provider's library rows.
@@ -508,8 +512,9 @@ everything but the library.
 **Tools.** Settings › Tools holds DMM Cast for seven services (Stremio addon,
 limits, cast links), addresses and keys for Radarr, Sonarr, Prowlarr, Jellyfin,
 Emby and AI apps, linking a TV or Kodi by code, an NZB cleaner that works on the
-device, setup help with a Docker Compose generator, and Real-Debrid and TorBox
-status. The NZB cleaner and the generator are not on a TV.
+device, setup help with a Docker Compose generator, Real-Debrid and TorBox
+status, the providers' speed tests and Reddit. The NZB cleaner, the generator and the
+speed tests are not on a TV.
 
 **Code shared with DMM web.** `tools/vendor-web.mjs` copies DMM web's own parsers,
 filters and rules into `src/web`, so both name, sort and filter alike. Never edit

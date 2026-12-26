@@ -7,7 +7,7 @@ import type {
 	ProviderId,
 } from './model';
 import { ProviderApiError } from './providerError';
-import { addPutio, checkPutio, deletePutio, detailPutio, listPutio, putioFileUrl, uploadPutio } from './putio';
+import { addPutio, checkPutio, deletePutio, detailPutio, listPutio, putioFileUrl, readPutioAccount, uploadPutio } from './putio';
 import { displayName, isBtih, normalizePercent, safeDate, safeNumber } from './validation';
 
 export { ProviderApiError };
@@ -898,54 +898,55 @@ export async function listLibrary(
 /** The account behind a login, by the field DMM web tells accounts apart with (its ServiceCard's accountIdentity). */
 const accountId = (value: unknown): string | undefined => (typeof value === 'number' || (typeof value === 'string' && value) ? String(value) : undefined);
 
+/** A provider's own answer about the account behind a login, out of its envelope. Read-only. */
+export async function readAccount(provider: ProviderId, token: string, signal?: AbortSignal): Promise<Record<string, any>> {
+	const get = (url: string) => request<Record<string, unknown>>(provider, url, { headers: authHeaders(token) }, signal).then(({ body }) => body);
+	switch (provider) {
+		case 'rd':
+			return get(`${RD_BASE}/user`);
+		case 'ad':
+			return (assertObject(assertAd(await get(`${AD_BASE}/user`)).data, 'ad').user as Record<string, unknown> | undefined) ?? {};
+		case 'tb':
+			return assertObject(assertTorBox(await get(`${TB_BASE}/user/me`)).data, 'tb');
+		case 'pm':
+			return assertPremiumize((await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/account/info`, token, {}, signal)).body);
+		case 'oc':
+			return assertOffcloud(await get(`${OC_BASE}/account/info`));
+		case 'dl':
+			return assertObject(assertDebridLink(await get(`${DL_BASE}/account/infos`)).value, 'dl');
+		case 'pt':
+			return readPutioAccount(token);
+	}
+}
+
 export async function validateCredential(
 	provider: ProviderId,
 	token: string,
 	signal?: AbortSignal
 ): Promise<{ label?: string; id?: string }> {
 	if (!token.trim()) throw new ProviderApiError(provider, 'Enter an API key or token.', 'bad_token');
+	if (provider === 'pt') return checkPutio(token);
+	const user = await readAccount(provider, token, signal);
 	switch (provider) {
-		case 'rd': {
-			const result = await request<Record<string, unknown>>('rd', `${RD_BASE}/user`, { headers: authHeaders(token) }, signal);
-			return { id: accountId(result.body.id), label: typeof result.body.username === 'string' ? result.body.username : undefined };
-		}
-		case 'ad': {
-			const result = await request<Record<string, unknown>>('ad', `${AD_BASE}/user`, { headers: authHeaders(token) }, signal);
-			const body = assertAd(result.body);
-			const user = assertObject(body.data, 'ad').user as Record<string, unknown> | undefined;
-			return { id: accountId(user?.username), label: typeof user?.email === 'string' ? user.email : undefined };
-		}
-		case 'tb': {
-			const result = await request<unknown>('tb', `${TB_BASE}/user/me`, { headers: authHeaders(token) }, signal);
-			const body = assertTorBox(result.body);
-			const user = assertObject(body.data, 'tb');
+		case 'rd':
+			return { id: accountId(user.id), label: typeof user.username === 'string' ? user.username : undefined };
+		case 'ad':
+			return { id: accountId(user.username), label: typeof user.email === 'string' ? user.email : undefined };
+		case 'tb':
 			// TorBox plans: 0 Free, 1 Essential, 2 Pro, 3 Standard. Free has no API access.
 			if (user.plan === 0) throw new ProviderApiError('tb', 'This TorBox account is on the free plan, which has no API access. A paid plan is needed.', 'not_premium');
 			return { id: accountId(user.id ?? user.email), label: typeof user.email === 'string' ? user.email : undefined };
-		}
-		case 'pm': {
-			const result = await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/account/info`, token, {}, signal);
-			const body = assertPremiumize(result.body);
-			if (!(typeof body.premium_until === 'number' && body.premium_until * 1000 > Date.now())) {
+		case 'pm':
+			if (!(typeof user.premium_until === 'number' && user.premium_until * 1000 > Date.now())) {
 				throw new ProviderApiError('pm', 'That sign-in works, but the Premiumize account is not premium.', 'not_premium');
 			}
-			return { id: accountId(body.customer_id), label: body.customer_id === undefined ? undefined : String(body.customer_id) };
-		}
-		case 'oc': {
-			const result = await request<Record<string, unknown>>('oc', `${OC_BASE}/account/info`, { headers: authHeaders(token) }, signal);
-			const body = assertOffcloud(result.body);
-			if (body.is_premium !== true) throw new ProviderApiError('oc', 'That key works, but the Offcloud account is not premium.', 'not_premium');
-			return { id: accountId(body.user_id), label: typeof body.email === 'string' ? body.email : undefined };
-		}
-		case 'dl': {
-			const result = await request<unknown>('dl', `${DL_BASE}/account/infos`, { headers: authHeaders(token) }, signal);
-			const body = assertDebridLink(result.body);
-			const account = assertObject(body.value, 'dl');
-			if (account.accountType !== 1) throw new ProviderApiError('dl', 'That sign-in works, but the Debrid-Link account is not premium.', 'not_premium');
-			return { id: accountId(account.username), label: typeof account.username === 'string' ? account.username : undefined };
-		}
-		case 'pt':
-			return checkPutio(token);
+			return { id: accountId(user.customer_id), label: user.customer_id === undefined ? undefined : String(user.customer_id) };
+		case 'oc':
+			if (user.is_premium !== true) throw new ProviderApiError('oc', 'That key works, but the Offcloud account is not premium.', 'not_premium');
+			return { id: accountId(user.user_id), label: typeof user.email === 'string' ? user.email : undefined };
+		case 'dl':
+			if (user.accountType !== 1) throw new ProviderApiError('dl', 'That sign-in works, but the Debrid-Link account is not premium.', 'not_premium');
+			return { id: accountId(user.username), label: typeof user.username === 'string' ? user.username : undefined };
 	}
 }
 

@@ -15,6 +15,7 @@ import { ActionSheet, EmptyState, ErrorBanner, IconButton, Pressable, Screen, st
 import { watchlist } from '../lists';
 import { continueWatching, historyFor, libraryHistory, nextUp, releaseFinder, remoteResumes, resumable, rowRefs, titleStates, watched, watchKey, type NextUp, type RemotePlayback, type WatchRef } from '../watched';
 import { useCalendar, useOpenCopy, useTrackerLists, useWatch } from './hooks';
+import { useExpiryWarning } from './AccountPlan';
 import { entryCard } from './ListsScreen';
 import { PosterCard } from './TitlesView';
 
@@ -60,6 +61,7 @@ export function HomeScreen() {
 	const trackerLists = useTrackerLists();
 	const { episodes } = useCalendar();
 	const openCopy = useOpenCopy();
+	useExpiryWarning();
 	const [opening, setOpening] = useState('');
 	const [menu, setMenu] = useState<Card | null>(null);
 	// A remote moving up into a row shows its title too: the platform scrolls only the focused card into view.
