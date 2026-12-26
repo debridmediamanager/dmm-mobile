@@ -31,14 +31,14 @@ const nameOf = (release: string): string => {
 
 /** Sends a release TorBox has to Real-Debrid, or joins the transfer of it already running. */
 export function useSend() {
-	const { add } = useApp();
+	const { add, providerAccount } = useApp();
 	const { read, sponsorToken } = useKeys();
-	const addToRd = useCallback((hash: string) => add('rd', hash), [add]);
+	const addToRd = useCallback((hash: string, account: string) => add('rd', hash, account), [add]);
 	const send = useCallback(async (input: Parameters<TransferTracker['send']>[0]) => {
-		const keys = await read();
-		if (!keys.rd || !keys.tb) throw new Error('Connect Real-Debrid and TorBox in Accounts first.');
-		return tracker.send(input, { rd: keys.rd, tb: keys.tb, sponsor: await sponsorToken() }, addToRd);
-	}, [addToRd, read, sponsorToken]);
+		const [rd, { tb }] = await Promise.all([providerAccount('rd'), read()]);
+		if (!rd || !tb) throw new Error('Connect Real-Debrid and TorBox in Accounts first.');
+		return tracker.send(input, { rd: rd.token, account: rd.id, tb, sponsor: await sponsorToken() }, addToRd);
+	}, [addToRd, providerAccount, read, sponsorToken]);
 	return { send, addToRd };
 }
 
@@ -48,6 +48,7 @@ const FIRST: Page = { cursor: null, start: 0 };
 /** DMM web's /transfers: every job on the Real-Debrid account, whichever device started it. */
 export function TransfersScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'Transfers'>) {
 	const theme = useAppTheme();
+	const { snapshot, providerAccount } = useApp();
 	const { read, hasRd, hasTb } = useKeys();
 	const { send, addToRd } = useSend();
 	const [rows, setRows] = useState<TransferRow[] | null>(null);
@@ -86,8 +87,9 @@ export function TransfersScreen({ navigation }: NativeStackScreenProps<RootStack
 		return () => clearInterval(timer);
 	}, [hasRd, refresh]));
 	useEffect(() => {
-		if (hasRd) void tracker.deliverOwed(addToRd);
-	}, [addToRd, hasRd]);
+		if (hasRd) void providerAccount('rd').then((rd) => rd && tracker.deliverOwed(rd.id, addToRd)).catch(() => undefined);
+		// The name stands for the account: another one signed in has its own to be given.
+	}, [addToRd, hasRd, providerAccount, snapshot.labels.rd]);
 
 	const turn = (stack: Page[]) => {
 		setRows(null);

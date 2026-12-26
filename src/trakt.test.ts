@@ -11,9 +11,9 @@ vi.mock('expo-secure-store', () => ({
 import type { ProviderId } from './model';
 import { LibrarySession, type SessionApi } from './session';
 import { _resetSettingsCache } from './settings';
-import type { CredentialStorage } from './storage';
+import type { CredentialStorage, SecretStore } from './storage';
 import type { BrowserStateApi } from './sync';
-import { loginFromState, pollTraktLink, renewTraktLogin, startTraktLink, stateFromLogin, TraktAccount, type SecretStore, type TraktLogin } from './trakt';
+import { loginFromState, pollTraktLink, renewTraktLogin, startTraktLink, stateFromLogin, TraktAccount, type TraktLogin } from './trakt';
 import start from './test/fixtures/dmm-trakt-start-2026-11-12.json';
 import pending from './test/fixtures/dmm-trakt-poll-pending-2026-11-12.json';
 import linked from './test/fixtures/dmm-trakt-poll-linked-2026-11-12.json';
@@ -124,6 +124,20 @@ describe('TraktAccount', () => {
 		await account.connect(login(NOW + 60_000));
 		expect(await account.token()).toBe('AT-ELSEWHERE');
 		expect(post).not.toHaveBeenCalled();
+	});
+
+	it('stays signed out when that happened during a renewal', async () => {
+		let answer = () => undefined as void;
+		const store = memory();
+		const post = vi.fn(async () => (await new Promise<void>((resolve) => (answer = resolve)), reply(renewed)()));
+		const account = new TraktAccount(hooks(), post as never, store, () => NOW);
+		await account.connect(login(NOW + 60_000));
+		const token = account.token();
+		await vi.waitFor(() => expect(post).toHaveBeenCalled());
+		await account.forget();
+		answer();
+		expect(await token).toBeNull();
+		expect([account.login, store.text()]).toEqual([null, '{}']);
 	});
 
 	it('looks again after Trakt refuses the refresh token, and asks to connect again when nothing newer is saved', async () => {

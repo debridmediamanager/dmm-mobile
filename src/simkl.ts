@@ -1,7 +1,6 @@
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 // Not app.json itself: importing it put the whole app config, update URL included, into every bundle.
 import Constants from 'expo-constants';
+import { secureText, type SecretStore } from './storage';
 import type { TraktHttp, TraktReply } from './trackerSync';
 
 /**
@@ -111,18 +110,7 @@ export async function renewSimklLogin(login: SimklLogin, call: Call = simklCall,
 	return { ...tokensOf(data, now), ...(login.name ? { name: login.name } : {}) };
 }
 
-export interface SecretStore {
-	read(): Promise<string | null>;
-	write(text: string): Promise<void>;
-}
-
-const STORE_KEY = 'dmm.library.simkl';
-const secureStore: SecretStore = {
-	read: async () => (Platform.OS === 'web' ? null : SecureStore.getItemAsync(STORE_KEY)),
-	write: async (value) => {
-		if (Platform.OS !== 'web') await SecureStore.setItemAsync(STORE_KEY, value);
-	},
-};
+const secureStore = secureText('dmm.library.simkl');
 
 const RENEW_WITHIN_MS = 3600_000;
 
@@ -201,6 +189,8 @@ export class SimklAccount {
 
 	private async renew(login: SimklLogin): Promise<SimklLogin | null> {
 		const renewed = await renewSimklLogin(login, this.call, this.now());
+		// Disconnected, or connected again, meanwhile: that stands.
+		if (this.stored.login !== login) return this.login;
 		if (renewed === 'relink') {
 			this.refused = true;
 			this.notify();

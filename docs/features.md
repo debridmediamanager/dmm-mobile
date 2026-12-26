@@ -139,7 +139,8 @@ about 6 s, smooth scrolling, search under a second per keystroke).
 - **Selection and bulk actions**: long press selects. Actions take the
   selection, or everything shown when nothing is selected: reinsert, delete,
   share a hash list, back up, delete duplicates (keep the bigger, smaller,
-  newer or older) and merge copies of one hash.
+  newer or older) and merge copies of one hash. On Real-Debrid the copy kept has
+  every file selected in any of them; when it cannot have them at once, all stay.
 - **Add** magnets, info hashes (Debrid-Link only when cached), `.torrent` files
   and, on TorBox, web links. `magnet:` links and `.torrent` files opened from
   other apps (Open with, a browser download) land in Add, on the provider used last.

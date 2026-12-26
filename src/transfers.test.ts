@@ -4,6 +4,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 
 import type { DmmFetch } from './dmmCall';
+import { DMM_ORIGIN, OFFICIAL_DMM_ORIGIN, setDmmOrigin } from './tvLink';
 import { canRemove, canRetry, canSendToRd, deleteTransfer, fetchTransfers, pageOf, TransferTracker, uploadNzb, type TransferRow } from './transfers';
 import { describeTransfer } from './web/utils/transferPhase';
 
@@ -29,7 +30,8 @@ function server(answer: (call: Call) => [status: number, body: unknown]) {
 	return { calls, fetcher };
 }
 const memory = (text: string | null = null) => ({ text, read: async () => text, write: async function (next: string) { this.text = next; } });
-const keys = { rd: 'rd-key', tb: 'tb-key', sponsor: null };
+const keys = { rd: 'rd-key', account: '7', tb: 'tb-key', sponsor: null };
+const owner = `${DMM_ORIGIN} 7`;
 const input = { hash: HASH.toUpperCase(), imdbId: 'tt0133093', title: 'The Matrix' };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -104,7 +106,7 @@ describe('sending to Real-Debrid', () => {
 		expect(await new TransferTracker(memory(), server(() => [200, { ...duplicate, addedToRd: true }]).fetcher).send(input, keys, add)).toBe('done');
 		expect(add).not.toHaveBeenCalled();
 		expect(await new TransferTracker(memory(), server(() => [200, { ...duplicate, addedToRd: false }]).fetcher).send(input, keys, add)).toBe('done');
-		expect(add).toHaveBeenCalledWith(REWRITTEN);
+		expect(add).toHaveBeenCalledWith(REWRITTEN, '7');
 	});
 
 	it('waits for a joined transfer and adds it once, however many callers see it finish', async () => {
@@ -120,16 +122,16 @@ describe('sending to Real-Debrid', () => {
 		expect(add).not.toHaveBeenCalled();
 		status = 'completed';
 		ticks.shift()!();
-		const owed = tracker.deliverOwed(add);
+		const owed = tracker.deliverOwed('7', add);
 		await settled();
 		added();
 		await owed;
-		await tracker.deliverOwed(add);
+		await tracker.deliverOwed('7', add);
 		expect(add).toHaveBeenCalledTimes(1);
 	});
 
 	it('joins the transfer this device already started, and sends again one that failed or is gone', async () => {
-		const stored = JSON.stringify([{ id: 'job-1', hash: HASH, createdAt: 1, adopted: false }]);
+		const stored = JSON.stringify([{ id: 'job-1', hash: HASH, createdAt: 1, adopted: false, owner }]);
 		const run = async (status: string, code = 200) => {
 			const { calls, fetcher } = server(({ method }) => (method === 'POST' ? [200, { id: 'job-2', status: 'pending' }] : [code, { id: 'job-1', status }]));
 			const outcome = await new TransferTracker(memory(stored), fetcher).send(input, keys, async () => undefined);
@@ -146,9 +148,75 @@ describe('sending to Real-Debrid', () => {
 		const jobs = [{ id: 'mine', adopted: false, createdAt: now }, { id: 'joined', adopted: true, createdAt: now - 3600_000 }, { id: 'old', adopted: true, createdAt: now - 30 * 24 * 3600_000 }, { id: 'had', adopted: true, rdAdded: true, createdAt: now }];
 		const { calls, fetcher } = server(() => [200, { status: 'completed', info_hash: REWRITTEN }]);
 		const add = vi.fn(async () => undefined);
-		await new TransferTracker(memory(JSON.stringify(jobs.map((job) => ({ ...job, hash: HASH })))), fetcher, undefined, () => now).deliverOwed(add);
+		await new TransferTracker(memory(JSON.stringify(jobs.map((job) => ({ ...job, hash: HASH, owner })))), fetcher, undefined, () => now).deliverOwed('7', add);
 		expect(calls.map((call) => call.url)).toEqual(['/api/debrid-uploader/jobs/joined']);
 		expect(add).toHaveBeenCalledTimes(1);
+	});
+
+	describe('for the Real-Debrid account it was asked for', () => {
+		const joined = { duplicate: 'in_progress', rewrittenHash: null, jobId: 'job-3' };
+		const done = () => server(({ method }) => (method === 'POST' ? [200, joined] : [200, { id: 'job-3', status: 'completed', info_hash: REWRITTEN }]));
+		/** Real-Debrid as signed in now: it takes nothing meant for another account. */
+		const library = () => {
+			const rd = { account: '7', added: [] as string[] };
+			return { rd, add: async (hash: string, account: string) => {
+				if (account !== rd.account) throw new Error('another account');
+				rd.added.push(`${rd.account} ${hash}`);
+			} };
+		};
+
+		it('waits for that account when another is signed in as it finishes, after a restart too', async () => {
+			const { rd, add } = library();
+			const store = memory();
+			const ticks: (() => void)[] = [];
+			const tracker = new TransferTracker(store, done().fetcher, () => new Promise<void>((resolve) => ticks.push(resolve)));
+			await tracker.send(input, keys, add);
+			rd.account = '8';
+			ticks.shift()!();
+			await settled();
+			await tracker.deliverOwed('8', add);
+			const { calls, fetcher } = done();
+			const again = new TransferTracker(memory(store.text), fetcher);
+			await again.deliverOwed('8', add);
+			expect([rd.added, calls]).toEqual([[], []]);
+			rd.account = '7';
+			await again.deliverOwed('7', add);
+			await again.deliverOwed('7', add);
+			expect(rd.added).toEqual([`7 ${REWRITTEN}`]);
+		});
+
+		it('gives each account its own when both join the same transfer', async () => {
+			const { rd, add } = library();
+			const { calls, fetcher } = done();
+			const tracker = new TransferTracker(memory(), fetcher, () => new Promise(() => undefined));
+			await tracker.send(input, keys, add);
+			rd.account = '8';
+			await tracker.send(input, { ...keys, rd: 'other-key', account: '8' }, add);
+			expect(calls.filter((call) => call.method === 'POST').map((call) => call.body.rdKey)).toEqual(['rd-key', 'other-key']);
+			await tracker.deliverOwed('8', add);
+			rd.account = '7';
+			await tracker.deliverOwed('7', add);
+			expect(rd.added).toEqual([`8 ${REWRITTEN}`, `7 ${REWRITTEN}`]);
+		});
+
+		it('leaves the jobs of one DMM server alone on another', async () => {
+			const { rd, add } = library();
+			const { calls, fetcher } = done();
+			const ticks: (() => void)[] = [];
+			const tracker = new TransferTracker(memory(), fetcher, () => new Promise<void>((resolve) => ticks.push(resolve)));
+			await tracker.send(input, keys, add);
+			setDmmOrigin('http://192.168.1.5:3000');
+			try {
+				ticks.shift()!();
+				await settled();
+				await tracker.deliverOwed('7', add);
+				expect([rd.added, calls.length]).toEqual([[], 1]);
+			} finally {
+				setDmmOrigin(OFFICIAL_DMM_ORIGIN);
+			}
+			await tracker.deliverOwed('7', add);
+			expect(rd.added).toHaveLength(1);
+		});
 	});
 
 	it('passes on why DMM would not start it', async () => {

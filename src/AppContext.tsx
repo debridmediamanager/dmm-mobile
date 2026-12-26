@@ -49,7 +49,8 @@ interface AppContextValue {
 	refreshAll(): Promise<void>;
 	detail(provider: ProviderId, itemId: string): Promise<LibraryItem>;
 	openFile(provider: ProviderId, item: LibraryItem, fileId: string): Promise<string>;
-	add(provider: ProviderId, magnet: string): Promise<void>;
+	/** `account`: fails unless that one is signed in (providerAccount). */
+	add(provider: ProviderId, magnet: string, account?: string): Promise<void>;
 	remove(provider: ProviderId, itemId: string): Promise<void>;
 	selectFiles(item: LibraryItem, files: LibraryFile[]): Promise<void>;
 	addMany(provider: ProviderId, entries: readonly AddEntry[], options?: AddManyOptions, onProgress?: (finished: number, total: number) => void): Promise<BulkResult>;
@@ -74,6 +75,8 @@ interface AppContextValue {
 	searchLogins: { identities(): SyncIdentity[]; keys(): Promise<ProviderTokens> };
 	/** A connected provider's key, for DMM's transfers and requests; null without one, and for the demo. */
 	providerToken(provider: ProviderId): Promise<string | null>;
+	/** The same with the account it belongs to. */
+	providerAccount(provider: ProviderId): Promise<{ id: string; token: string } | null>;
 	/** One provider's login, renewed if due, for DMM Cast; everything this device would hand a linked TV; the Easynews login to cast with. */
 	login(provider: ProviderId): Promise<StoredCredential>;
 	deviceState(): Promise<BrowserState>;
@@ -205,7 +208,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	}), [run, session, trackers]);
 	const detail = useCallback((provider: ProviderId, itemId: string) => run(() => session.detail(provider, itemId)), [run, session]);
 	const openFile = useCallback((provider: ProviderId, item: LibraryItem, fileId: string) => session.openFile(provider, item, fileId), [session]);
-	const add = useCallback((provider: ProviderId, magnet: string) => run(() => session.add(provider, magnet)), [run, session]);
+	const add = useCallback((provider: ProviderId, magnet: string, account?: string) => run(() => session.add(provider, magnet, account)), [run, session]);
 	const remove = useCallback((provider: ProviderId, itemId: string) => run(() => session.remove(provider, itemId)), [run, session]);
 	const selectFiles = useCallback((item: LibraryItem, files: LibraryFile[]) => run(() => session.selectFiles(item, files)), [run, session]);
 	const addMany = useCallback((provider: ProviderId, entries: readonly AddEntry[], options?: AddManyOptions, onProgress?: (finished: number, total: number) => void) => run(() => session.addMany(provider, entries, options, onProgress)), [run, session]);
@@ -219,6 +222,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	}), [run, session]);
 	const browserState = useCallback(() => session.browserState(), [session]);
 	const providerToken = useCallback((provider: ProviderId) => session.providerToken(provider), [session]);
+	const providerAccount = useCallback((provider: ProviderId) => session.providerAccount(provider), [session]);
 	const login = useCallback((provider: ProviderId) => session.login(provider), [session]);
 	const deviceState = useCallback(() => session.deviceState(), [session]);
 	const easynewsLogin = useCallback(() => session.easynewsLogin(), [session]);
@@ -259,6 +263,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			browserState,
 			searchLogins,
 			providerToken,
+			providerAccount,
 			login,
 			deviceState,
 			easynewsLogin,
@@ -276,7 +281,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			trackersAvailable: session.hasRealLogin,
 			syncs: session.titleIdentities().length > 0,
 		}),
-		[searchLogins, merge, heldLinks, cachedHashes, titleIdentity, loginForDmm, login, deviceState, easynewsLogin, providerToken, savedAccounts, addAccount, switchAccount, forgetAccount, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[searchLogins, merge, heldLinks, cachedHashes, titleIdentity, loginForDmm, login, deviceState, easynewsLogin, providerToken, providerAccount, savedAccounts, addAccount, switchAccount, forgetAccount, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

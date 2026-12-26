@@ -1,5 +1,4 @@
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { secureText } from './storage';
 import { readValue, type BrowserState } from './sync';
 import { DMM_ORIGIN } from './tvLink';
 
@@ -34,13 +33,7 @@ const dmmSend: SponsorSend = async (path, init) => {
 	return { status: res.status, data: (await res.json().catch(() => null)) as Answer | null };
 };
 
-const STORE_KEY = 'dmm.library.sponsor';
-const secureStore = {
-	read: async (): Promise<string | null> => (Platform.OS === 'web' ? null : SecureStore.getItemAsync(STORE_KEY)),
-	write: async (text: string): Promise<void> => {
-		if (Platform.OS !== 'web') await SecureStore.setItemAsync(STORE_KEY, text);
-	},
-};
+const secureStore = secureText('dmm.library.sponsor');
 
 export class SponsorAccount {
 	private stored: Stored = {};

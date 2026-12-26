@@ -111,6 +111,22 @@ describe('linking Simkl (device code, live answers 2026-11-12)', () => {
 		expect(account.refused).toBe(true);
 	});
 
+	it('stays signed out when that happened during a renewal', async () => {
+		let answer = () => undefined as void;
+		const call = vi.fn(async (_method: string, path: string) => {
+			if (path === '/oauth2/token') await new Promise<void>((resolve) => (answer = resolve));
+			return reply(refreshReadOnly);
+		});
+		const account = new SimklAccount(call, memory(), () => NOW);
+		await account.connect(login());
+		const token = account.token(true);
+		await vi.waitFor(() => expect(call).toHaveBeenCalled());
+		await account.disconnect();
+		answer();
+		expect(await token).toBeNull();
+		expect(account.login).toBeNull();
+	});
+
 	it('takes a read-only grant (DMM\'s Kodi link asks for media:read) as read-only', async () => {
 		const account = new SimklAccount(vi.fn(), memory(), () => NOW);
 		await account.connect({ ...login(), scope: refreshReadOnly.body.scope });

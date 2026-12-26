@@ -1452,9 +1452,10 @@ export async function addTorrentFile(provider: ProviderId, token: string, file: 
 
 /**
  * Real-Debrid re-adds the hash with the same (or the given) files and deletes the old row;
- * TorBox reannounces an active torrent; AllDebrid restarts a failed magnet.
+ * TorBox reannounces an active torrent; AllDebrid restarts a failed magnet. `whole`: the old Real-Debrid row goes only
+ * for a new one that is finished at once with every one of the files.
  */
-export async function reinsertItem(token: string, item: LibraryItem, fileIds?: string[], signal?: AbortSignal): Promise<void> {
+export async function reinsertItem(token: string, item: LibraryItem, fileIds?: string[], signal?: AbortSignal, whole = false): Promise<void> {
 	if (item.provider === 'tb') {
 		const result = await jsonRequest<unknown>('tb', `${TB_BASE}/torrents/controltorrent`, token, { torrent_id: Number(torboxDetailPath(item.id).id), operation: 'reannounce' }, signal);
 		assertTorBox(result.body);
@@ -1476,11 +1477,13 @@ export async function reinsertItem(token: string, item: LibraryItem, fileIds?: s
 	const newId = rdAddedId(added.body);
 	if (selection.length > 0) await formRequest('rd', `${RD_BASE}/torrents/selectFiles/${encodeURIComponent(newId)}`, token, { files: selection.join(',') }, signal);
 	else await selectRdDefault(token, newId, signal);
-	if (fileIds && fileIds.length > 0 && old.progress === 100) {
+	if (whole || (fileIds && fileIds.length > 0 && old.progress === 100)) {
 		// RD caches a torrent's whole file set, not each subset: narrowing a finished one can start a fresh download.
 		const fresh = await info(newId);
-		const narrows = fileIds.length < oldSelection.length && fileIds.every((id) => oldSelection.includes(id));
-		if (fresh.progress !== 100 && narrows) {
+		const narrows = selection.length < oldSelection.length && selection.every((id) => oldSelection.includes(id));
+		const held = new Set(rdFiles(fresh, false).filter((file) => file.selected).map((file) => file.id));
+		const short = rdStatus(fresh.status) !== 'finished' || asArray(fresh.links).length === 0 || !selection.every((id) => held.has(id));
+		if (whole ? short : fresh.progress !== 100 && narrows) {
 			await request('rd', `${RD_BASE}/torrents/delete/${encodeURIComponent(newId)}`, { method: 'DELETE', headers: authHeaders(token) }, signal);
 			throw new ProviderApiError('rd', 'Real-Debrid has not cached this selection and would download it again; your torrent was left as it was.', 'not_cached');
 		}

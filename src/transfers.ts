@@ -1,5 +1,6 @@
 import { callDmm, DmmError, errorText, type DmmFetch } from './dmmCall';
 import type { CacheStore } from './titleIndex';
+import { DMM_ORIGIN } from './tvLink';
 import type { TransferRow, TransfersResponse } from './web/utils/transfers';
 
 /** DMM web's Transfers page (dmm src/pages/transfers.tsx, src/utils/debridUploader.ts): the jobs that put a release into Real-Debrid. */
@@ -49,6 +50,8 @@ export interface TrackedJob {
 	createdAt: number;
 	/** Joined rather than started: it lands in the starter's Real-Debrid, so this device adds the result to the user's own. */
 	adopted: boolean;
+	/** The DMM server it runs on and the Real-Debrid account it is for (`ownerOf`): it is delivered to no other. */
+	owner: string;
 	rdAdded?: boolean;
 }
 
@@ -66,6 +69,9 @@ export interface SendInput {
 	sizeBytes?: number;
 	returnPath?: string;
 }
+/** Adds to the Real-Debrid account named, and fails when another one is signed in. */
+export type AddToRd = (hash: string, account: string) => Promise<void>;
+const ownerOf = (account: string): string => `${DMM_ORIGIN} ${account}`;
 /** `started`: follow it on Transfers. `done`: it is in the user's Real-Debrid. */
 export type SendOutcome = 'started' | 'done';
 
@@ -91,23 +97,23 @@ export class TransferTracker {
 	}
 
 	private async track(job: TrackedJob): Promise<void> {
-		this.jobs = [job, ...this.jobs.filter((other) => other.id !== job.id)].slice(0, MAX_TRACKED);
+		this.jobs = [job, ...this.jobs.filter((other) => !(other.id === job.id && other.owner === job.owner))].slice(0, MAX_TRACKED);
 		await this.store.write(JSON.stringify(this.jobs)).catch(() => undefined);
 	}
-	private find = (id: string): TrackedJob | undefined => this.jobs.find((job) => job.id === id);
 	private read = (id: string): Promise<Job> => callDmm(`/api/debrid-uploader/jobs/${encodeURIComponent(id)}`, {}, this.fetcher);
 
 	/** Puts a joined job's finished torrent into the user's Real-Debrid, once however many callers notice it finished. */
-	private deliver(id: string, infoHash: string | null | undefined, addToRd: (hash: string) => Promise<void>): Promise<void> {
-		const job = this.find(id);
+	private deliver({ id, owner }: TrackedJob, infoHash: string | null | undefined, account: string, addToRd: AddToRd): Promise<void> {
+		const job = this.jobs.find((other) => other.id === id && other.owner === owner);
 		if (!job || !job.adopted || job.rdAdded) return Promise.resolve();
 		if (!infoHash) return Promise.reject(new Error('The transfer finished but its torrent hash is missing. Try again.'));
-		const running = this.delivering.get(id);
+		const key = `${owner} ${id}`;
+		const running = this.delivering.get(key);
 		if (running) return running;
-		const run = addToRd(infoHash)
+		const run = addToRd(infoHash, account)
 			.then(() => this.track({ ...job, rdAdded: true }))
-			.finally(() => this.delivering.delete(id));
-		this.delivering.set(id, run);
+			.finally(() => this.delivering.delete(key));
+		this.delivering.set(key, run);
 		return run;
 	}
 
@@ -115,18 +121,20 @@ export class TransferTracker {
 	 * Sends a release TorBox has to the user's Real-Debrid. One transfer per release: one this device already knows, or
 	 * one DMM knows from anybody, is joined rather than started again, and still ends in this user's Real-Debrid.
 	 */
-	async send(input: SendInput, keys: { rd: string; tb: string; sponsor: string | null }, addToRd: (hash: string) => Promise<void>): Promise<SendOutcome> {
+	async send(input: SendInput, keys: { rd: string; account: string; tb: string; sponsor: string | null }, addToRd: AddToRd): Promise<SendOutcome> {
 		await this.load();
-		const known = this.jobs.find((job) => job.hash === input.hash.toLowerCase());
+		const { account } = keys;
+		const owner = ownerOf(account);
+		const known = this.jobs.find((job) => job.hash === input.hash.toLowerCase() && job.owner === owner);
 		if (known) {
 			// Failed, or gone from the service: sent again.
 			const job = await this.read(known.id).catch(() => null);
 			if (job && job.status !== 'failed') {
 				if (job.status === 'completed') {
-					await this.deliver(known.id, job.info_hash, addToRd);
+					await this.deliver(known, job.info_hash, account, addToRd);
 					return 'done';
 				}
-				if (known.adopted) void this.follow(known.id, addToRd);
+				if (known.adopted) void this.follow(known, account, addToRd);
 				return 'started';
 			}
 		}
@@ -138,40 +146,44 @@ export class TransferTracker {
 		const joined = Boolean(answer.duplicate);
 		const id = String((joined ? answer.jobId : answer.id) ?? '');
 		if (!id) throw new Error('DMM started no transfer. Try again.');
-		await this.track({ id, hash: input.hash.toLowerCase(), createdAt: this.now(), adopted: joined, ...(answer.addedToRd ? { rdAdded: true } : {}) });
+		const tracked: TrackedJob = { id, hash: input.hash.toLowerCase(), createdAt: this.now(), adopted: joined, owner, ...(answer.addedToRd ? { rdAdded: true } : {}) };
+		await this.track(tracked);
 		if (answer.duplicate === 'completed') {
-			await this.deliver(id, answer.rewrittenHash, addToRd);
+			await this.deliver(tracked, answer.rewrittenHash, account, addToRd);
 			return 'done';
 		}
-		if (joined) void this.follow(id, addToRd);
+		if (joined) void this.follow(tracked, account, addToRd);
 		return 'started';
 	}
 
 	/** Waits in the background for a joined job to finish. */
-	private async follow(id: string, addToRd: (hash: string) => Promise<void>): Promise<void> {
-		if (this.following.has(id)) return;
-		this.following.add(id);
+	private async follow(tracked: TrackedJob, account: string, addToRd: AddToRd): Promise<void> {
+		const key = `${tracked.owner} ${tracked.id}`;
+		if (this.following.has(key)) return;
+		this.following.add(key);
 		try {
 			for (let poll = 0; poll < MAX_POLLS; poll++) {
 				await this.wait(POLL_MS);
-				const job = await this.read(id).catch(() => null);
+				// Another DMM server was chosen: it knows nothing of this job, which stays owed.
+				if (tracked.owner !== ownerOf(account)) return;
+				const job = await this.read(tracked.id).catch(() => null);
 				if (job?.status === 'failed') return;
 				if (job?.status !== 'completed') continue;
-				await this.deliver(id, job.info_hash, addToRd).catch(() => undefined);
+				await this.deliver(tracked, job.info_hash, account, addToRd).catch(() => undefined);
 				return;
 			}
 		} finally {
-			this.following.delete(id);
+			this.following.delete(key);
 		}
 	}
 
-	/** Joined jobs that finished while the app was not running. */
-	async deliverOwed(addToRd: (hash: string) => Promise<void>): Promise<void> {
+	/** This account's joined jobs that finished while the app was not running, or another account was signed in. */
+	async deliverOwed(account: string, addToRd: AddToRd): Promise<void> {
 		await this.load();
-		const owed = this.jobs.filter((job) => job.adopted && !job.rdAdded && this.now() - job.createdAt < OWED_FOR_MS);
-		for (const { id } of owed) {
-			const job = await this.read(id).catch(() => null);
-			if (job?.status === 'completed') await this.deliver(id, job.info_hash, addToRd).catch(() => undefined);
+		const owed = this.jobs.filter((job) => job.owner === ownerOf(account) && job.adopted && !job.rdAdded && this.now() - job.createdAt < OWED_FOR_MS);
+		for (const tracked of owed) {
+			const job = await this.read(tracked.id).catch(() => null);
+			if (job?.status === 'completed') await this.deliver(tracked, job.info_hash, account, addToRd).catch(() => undefined);
 		}
 	}
 }

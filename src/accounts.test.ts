@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 const store = vi.hoisted(() => new Map<string, string>());
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
@@ -8,6 +8,7 @@ vi.mock('expo-secure-store', () => ({
 	deleteItemAsync: vi.fn(async (key: string) => void store.delete(key)),
 }));
 
+import { setItemAsync } from 'expo-secure-store';
 import { EasynewsAccount } from './easynews';
 import type { ProviderId } from './model';
 import { SavedAccounts, unionStates } from './savedAccounts';
@@ -189,6 +190,100 @@ describe('saved accounts', () => {
 	});
 });
 
+describe('disconnecting during an account switch', () => {
+	const parkedBob = async (provider = api()) => {
+		const { sync } = dmm();
+		const kept = storage();
+		const session = new LibrarySession(kept, provider, sync);
+		await session.connect('ad', 'ann-9');
+		await session.connect('tb', 'bob-1');
+		await session.addAccount('tb', 'ann-1');
+		await settle();
+		return { session, sync, kept };
+	};
+	const signedOut = async (session: LibrarySession, kept: CredentialStorage) => {
+		await settle();
+		expect(session.snapshot().connected.tb).toBe(false);
+		expect(await kept.get('tb')).toBeNull();
+		// Bob can still be picked again; Ann was disconnected.
+		expect(session.savedAccounts('tb').map((account) => account.id)).toEqual(['bob']);
+	};
+
+	it('calls it off while the saved state is read', async () => {
+		const { session, sync, kept } = await parkedBob();
+		let release = () => undefined as void;
+		vi.mocked(sync.restore).mockImplementationOnce(async () => (await new Promise<void>((resolve) => (release = resolve)), null));
+		const switching = session.switchAccount('tb', 'bob');
+		const outcome = expect(switching).rejects.toThrow('cancelled');
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('tb');
+		release();
+		await outcome;
+		await signedOut(session, kept);
+	});
+
+	it('calls it off while the other login is checked', async () => {
+		const provider = api();
+		const { session, kept } = await parkedBob(provider);
+		let release = () => undefined as void;
+		vi.mocked(provider.validateCredential).mockImplementationOnce(async () => (await new Promise<void>((resolve) => (release = resolve)), { id: 'bob' }));
+		const outcome = expect(session.switchAccount('tb', 'bob')).rejects.toThrow('cancelled');
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('tb');
+		release();
+		await outcome;
+		await signedOut(session, kept);
+	});
+
+	it('calls it off while the other login is renewed', async () => {
+		const provider = api();
+		const { session, kept } = await parkedBob(provider);
+		let release = () => undefined as void;
+		vi.mocked(provider.renewCredential).mockImplementationOnce(async (_provider, credential) => (await new Promise<void>((resolve) => (release = resolve)), { ...credential, expiresAt: Date.now() + 3600_000 }));
+		const outcome = expect(session.addAccount('tb', { token: 'cat-1', refresh: 'cat', expiresAt: 1 })).rejects.toThrow('cancelled');
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('tb');
+		release();
+		await outcome;
+		await signedOut(session, kept);
+	});
+
+	it('lets the first of two switches win and loses neither account', async () => {
+		const { session } = await parkedBob();
+		const [first, second] = await Promise.allSettled([session.switchAccount('tb', 'bob'), session.addAccount('tb', 'cat-1')]);
+		expect([first.status, second.status].sort()).toEqual(['fulfilled', 'rejected']);
+		const signedIn = session.snapshot().labels.tb!.split('@')[0];
+		const parked = session.savedAccounts('tb').map((account) => account.id);
+		expect([signedIn, ...parked].filter((id) => id !== 'cat').sort()).toEqual(['ann', 'bob']);
+	});
+});
+
+describe('what is meant for one account', () => {
+	it('is never added to another', async () => {
+		const provider = api();
+		const session = new LibrarySession(storage(), provider, dmm().sync);
+		await session.connect('rd', 'ann-1');
+		const ann = (await session.providerAccount('rd'))!;
+		expect(ann).toEqual({ id: 'ann', token: 'ann-1' });
+		await session.add('rd', 'HASH', ann.id);
+		expect(provider.addMagnet).toHaveBeenCalledTimes(1);
+		await session.addAccount('rd', 'bob-1');
+		await expect(session.add('rd', 'HASH', ann.id)).rejects.toThrow('another account');
+		expect(provider.addMagnet).toHaveBeenCalledTimes(1);
+		await session.disconnect('rd');
+		expect(await session.providerAccount('rd')).toBeNull();
+	});
+
+	it('finds whose a login from an older install is', async () => {
+		const kept = storage();
+		await kept.set('rd', 'ann-1');
+		const session = new LibrarySession(kept, api(), dmm().sync);
+		await session.loadCredentials();
+		expect(await session.providerAccount('rd')).toEqual({ id: 'ann', token: 'ann-1' });
+		await session.add('rd', 'HASH', 'ann');
+	});
+});
+
 describe('saving across logins', () => {
 	it('does not overwrite what a new login could not read yet', async () => {
 		// A provider's outage reads as a refused login at DMM: the row behind it is unread, not empty.
@@ -216,6 +311,116 @@ describe('saving across logins', () => {
 		await session.connect('rd', 'ann-2');
 		await settle();
 		expect(rows['tb:ann']).toEqual({ 'tb:apiKey': '"ann-1"', 'rd:accessToken': '"ann-2"', 'settings:unknown': '1' });
+	});
+});
+
+describe('a login whose saved state was never read', () => {
+	it('has its state merged before the first save when it is a DMM key linked beside a provider', async () => {
+		server();
+		const { rows, sync } = dmm({ 'rd:ann': { 'rd:accessToken': '"ann-1"' }, 'dmm:key': { 'dmm:apiKey': '"key-1"', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await settle();
+		await session.sponsor!.link('key-1');
+		await settle();
+		expect(rows['dmm:key']).toEqual({ 'rd:accessToken': '"ann-1"', 'dmm:apiKey': '"key-1"', 'dmm:sponsorToken': expect.any(String), 'settings:unknown': '1' });
+	});
+
+	it('has it merged when the key or a provider came out of another saved state', async () => {
+		server();
+		const { rows, sync } = dmm({
+			'rd:ann': { 'rd:accessToken': '"ann-1"', 'ad:apiKey': '"ann-2"', 'dmm:apiKey': '"key-1"' },
+			'ad:ann': { 'ad:apiKey': '"ann-2"', 'settings:one': '1' },
+			'dmm:key': { 'dmm:apiKey': '"key-1"', 'settings:two': '2' },
+		});
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await settle();
+		expect(rows['ad:ann']).toMatchObject({ 'settings:one': '1', 'settings:two': '2' });
+		expect(rows['dmm:key']).toMatchObject({ 'settings:one': '1', 'settings:two': '2' });
+	});
+
+	it('is not taken as read by an answer for the account before it', async () => {
+		const { rows, refused, sync } = dmm({ 'ad:ann': { 'ad:apiKey': '"ann-1"' }, 'tb:bob': { 'tb:apiKey': '"bob-0"', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await settle();
+		refused.add('ann-2');
+		await session.connect('tb', 'ann-2');
+		await vi.advanceTimersByTimeAsync(10);
+		refused.clear();
+		// Ann's TorBox state is still on its way when Bob signs in to TorBox, whose own cannot be read yet.
+		let release = () => undefined as void;
+		const restore = vi.mocked(sync.restore).getMockImplementation()!;
+		vi.mocked(sync.restore).mockImplementation(async (identity) => {
+			if ('apiKey' in identity && identity.apiKey === 'ann-2') await new Promise<void>((resolve) => (release = resolve));
+			return restore(identity);
+		});
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		refused.add('bob-1');
+		await session.connect('tb', 'bob-1');
+		await vi.advanceTimersByTimeAsync(10);
+		release();
+		refused.clear();
+		await settle();
+		expect(rows['tb:bob']).toMatchObject({ 'tb:apiKey': '"bob-1"', 'settings:unknown': '1' });
+	});
+});
+
+describe('saves that overlap', () => {
+	it('leaves a login removed while a save was on its way out of the next one', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await session.connect('pt', 'ann-2');
+		await settle();
+		const save = vi.mocked(sync.save).getMockImplementation()!;
+		let release = () => undefined as void;
+		// DMM gets it, and answers late.
+		vi.mocked(sync.save).mockImplementationOnce(async (...args) => (await save(...args), new Promise<void>((resolve) => (release = resolve))));
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('pt');
+		release();
+		await settle();
+		expect(rows['rd:ann']).toEqual({ 'rd:accessToken': '"ann-1"' });
+	});
+
+	it('waits for the save before it, which could otherwise land last', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await session.connect('pt', 'ann-2');
+		await settle();
+		const save = vi.mocked(sync.save).getMockImplementation()!;
+		let release = () => undefined as void;
+		vi.mocked(sync.save).mockImplementationOnce(async (...args) => (await new Promise<void>((resolve) => (release = resolve)), save(...args)));
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('pt');
+		await settle();
+		release();
+		await settle();
+		expect(rows['rd:ann']).toEqual({ 'rd:accessToken': '"ann-1"' });
+	});
+
+	it('leaves a DMM key unlinked during a save out of the next one', async () => {
+		server();
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await session.sponsor!.link('key-1');
+		await settle();
+		const save = vi.mocked(sync.save).getMockImplementation()!;
+		let release = () => undefined as void;
+		vi.mocked(sync.save).mockImplementationOnce(async (...args) => (await save(...args), new Promise<void>((resolve) => (release = resolve))));
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.sponsor!.disconnect();
+		release();
+		await settle();
+		expect(rows['rd:ann']).toEqual({ 'rd:accessToken': '"ann-1"' });
 	});
 });
 
@@ -278,6 +483,121 @@ describe('guest mode', () => {
 		expect(rows['ad:eve']).toEqual({ 'ad:apiKey': '"eve-1"' });
 		// The first person's copy at DMM stays behind their own logins.
 		expect(ids(rows['tb:bob'], 'tb')).toEqual(['ann']);
+	});
+});
+
+describe('signing out while DMM answers', () => {
+	const saved = { 'tb:apiKey': '"ann-1"', 'ad:apiKey': '"ann-3"', 'en:account': '{"username":"u","password":"p"}', 'trakt:refreshToken': '"R"', 'dmm:accounts:tb': JSON.stringify([{ id: 'bob', label: 'bob', keys: { 'tb:apiKey': '"bob-1"' }, savedAt: 1 }]) };
+	/** Holds back the next call of a mock until told to let it go. */
+	const hold = (mock: Mock<(...args: any[]) => Promise<any>>) => {
+		const real = mock.getMockImplementation()!;
+		let release = () => undefined as void;
+		mock.mockImplementationOnce(async (...args) => {
+			const answer = await real(...args);
+			await new Promise<void>((resolve) => (release = resolve));
+			return answer;
+		});
+		return () => release();
+	};
+	const holdsNothing = (session: LibrarySession) => {
+		expect(session.snapshot()).toMatchObject({ guest: false, connected: { tb: false, ad: false } });
+		expect([session.easynews!.username, session.trakt!.login, session.savedAccounts('tb')]).toEqual([null, null, []]);
+		for (const kept of ['easynews', 'trakt', 'accounts', 'sponsor']) expect(store.get(`dmm.library.${kept}`) ?? '').not.toMatch(/"u"|"R"|bob|ann/);
+	};
+
+	it('takes nothing from a saved state read before', async () => {
+		const { sync } = dmm({ 'tb:ann': saved });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await session.disconnect('tb');
+		await settle();
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const release = hold(vi.mocked(sync.restore) as never);
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('ad');
+		await session.disconnect('tb');
+		release();
+		await settle();
+		holdsNothing(session);
+	});
+
+	it('takes nothing back once a save made before is through', async () => {
+		const { sync } = dmm({ 'tb:ann': saved });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const release = hold(vi.mocked(sync.save) as never);
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('ad');
+		await session.disconnect('tb');
+		release();
+		await settle();
+		holdsNothing(session);
+	});
+
+	it('signs in to none of the other providers it was restoring, on disk either', async () => {
+		const provider = api();
+		const kept = storage();
+		const session = new LibrarySession(kept, provider, dmm({ 'tb:ann': saved }).sync);
+		await session.connect('tb', 'ann-1');
+		const release = hold(vi.mocked(provider.validateCredential) as never);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('tb');
+		release();
+		await settle();
+		holdsNothing(session);
+		expect(await kept.get('ad')).toBeNull();
+	});
+
+	it('leaves no provider login on disk when it was being stored just then', async () => {
+		const kept = storage();
+		const set = kept.set;
+		let release = () => undefined as void;
+		kept.set = async (provider, token) => {
+			if (provider === 'ad') await new Promise<void>((resolve) => (release = resolve));
+			await set(provider, token);
+		};
+		const session = new LibrarySession(kept, api(), dmm({ 'tb:ann': saved }).sync);
+		await session.connect('tb', 'ann-1');
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('tb');
+		release();
+		await settle();
+		holdsNothing(session);
+		expect(await kept.get('ad')).toBeNull();
+	});
+
+	it('keeps the last write last on disk when an earlier one is slow', async () => {
+		const accounts = new SavedAccounts();
+		await accounts.load();
+		vi.mocked(setItemAsync).mockImplementationOnce(async (key, value) => {
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			store.set(key, value);
+		});
+		const parked = accounts.park('tb', { id: 'bob', label: 'bob', keys: {}, savedAt: 1 });
+		await vi.advanceTimersByTimeAsync(1);
+		const forgotten = accounts.forget();
+		await vi.advanceTimersByTimeAsync(200);
+		await Promise.all([parked, forgotten]);
+		expect(store.get('dmm.library.accounts')).not.toContain('bob');
+	});
+
+	it('does not carry a removal of the person before into the next one\'s saved state', async () => {
+		const { rows, refused, sync } = dmm({ 'ad:eve': { 'ad:apiKey': '"eve-1"', 'tb:apiKey': '"eve-2"' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await session.disconnect('tb');
+		await settle();
+		// Her state cannot be read at the sign-in, but can by the first save.
+		refused.add('eve-1');
+		await session.connect('ad', 'eve-1');
+		await vi.advanceTimersByTimeAsync(10);
+		refused.clear();
+		await settle();
+		expect(rows['ad:eve']['tb:apiKey']).toBe('"eve-2"');
 	});
 });
 
