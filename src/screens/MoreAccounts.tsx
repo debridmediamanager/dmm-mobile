@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { Alert, Platform, Text, View } from 'react-native';
+import { Alert, Platform, Switch, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
 import { PROVIDER_META, type ProviderId } from '../model';
 import type { SavedAccount } from '../savedAccounts';
@@ -84,6 +84,7 @@ export function OtherSignIns({ typing }: { typing: boolean }) {
 	);
 }
 
+const TO_ZURG = 'Show Send to zurg on Easynews results';
 function Easynews() {
 	const theme = useAppTheme();
 	const account = useApp().easynews!;
@@ -112,12 +113,18 @@ function Easynews() {
 				<Text style={[styles.connected, { color: account.username ? '#16803c' : theme.muted }]}>{account.username ? 'Connected' : 'Not connected'}</Text>
 			</View>
 			{account.username ? (
-				<View style={styles.rowBetween}>
-					<Text style={[styles.accountLabel, { color: theme.muted }]}>Account: {account.username}</Text>
-					<Pressable accessibilityRole="button" accessibilityLabel="Disconnect Easynews" onPress={() => void account.signOut()} style={[styles.outlineButton, { borderColor: theme.danger }]}>
-						<Text style={[styles.outlineButtonText, { color: theme.danger }]}>Disconnect</Text>
-					</Pressable>
-				</View>
+				<>
+					<View style={styles.rowBetween}>
+						<Text style={[styles.accountLabel, { color: theme.muted }]}>Account: {account.username}</Text>
+						<Pressable accessibilityRole="button" accessibilityLabel="Disconnect Easynews" onPress={() => void account.signOut()} style={[styles.outlineButton, { borderColor: theme.danger }]}>
+							<Text style={[styles.outlineButtonText, { color: theme.danger }]}>Disconnect</Text>
+						</Pressable>
+					</View>
+					<View style={[styles.rowBetween, { gap: 12 }]}>
+						<Text style={{ color: theme.text, fontSize: 15, flex: 1 }}>{TO_ZURG}</Text>
+						<Switch accessibilityLabel={TO_ZURG} value={account.sendsToZurg} onValueChange={(on) => void account.setSendsToZurg(on).catch((caught) => setError(caught instanceof Error ? caught.message : String(caught)))} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={Platform.OS === 'android' ? theme.surface : undefined} />
+					</View>
+				</>
 			) : (
 				<>
 					<TextField accessibilityLabel="Easynews username" value={username} onChangeText={setUsername} placeholder="Username" placeholderTextColor={theme.muted} autoCapitalize="none" autoCorrect={false} style={input} />

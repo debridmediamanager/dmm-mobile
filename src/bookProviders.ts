@@ -17,6 +17,10 @@ type Wait = (ms: number) => Promise<unknown>;
 const sleep: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class NotCachedError extends Error {}
+/** Between two steps: after Stop nothing more is added, asked for or read. */
+export function unlessStopped(signal?: AbortSignal): void {
+	if (signal?.aborted) throw new Error('Stopped');
+}
 
 interface RdInfo {
 	id: string;
@@ -27,10 +31,11 @@ interface RdInfo {
 }
 
 /** A new id can answer 404 for a moment. Every file is selected: one alone would start a download of an ebook collection. */
-async function rdCollection(token: string, id: string, hash: string, wait: Wait): Promise<RdInfo> {
+async function rdCollection(token: string, id: string, hash: string, wait: Wait, signal?: AbortSignal): Promise<RdInfo> {
 	let selected = false;
 	for (let attempt = 0; attempt < 8; attempt++) {
 		if (attempt) await wait(400);
+		unlessStopped(signal);
 		try {
 			const info = await providerCall.rd<RdInfo>(token, `torrents/info/${id}`);
 			if (info.id !== id || info.hash?.toLowerCase() !== hash) throw new BookNotFoundError('The collection does not match');
@@ -48,7 +53,8 @@ async function rdCollection(token: string, id: string, hash: string, wait: Wait)
 	throw new NotCachedError('Real-Debrid no longer has this collection cached.');
 }
 
-async function openRd(token: string, book: BookRecord, read: RangeReader, warn: () => void, wait: Wait): Promise<OpenBook> {
+async function openRd(token: string, book: BookRecord, read: RangeReader, warn: () => void, wait: Wait, signal?: AbortSignal): Promise<OpenBook> {
+	unlessStopped(signal);
 	const hash = book.btih.toLowerCase();
 	// Real-Debrid gives every add an id of its own, whatever the account holds: this one is ours to delete.
 	const { id } = await providerCall.rd<{ id?: unknown }>(token, 'torrents/addMagnet', { magnet: magnetForHash(hash) });
@@ -56,7 +62,8 @@ async function openRd(token: string, book: BookRecord, read: RangeReader, warn: 
 	let released: Promise<void> | undefined;
 	const release = () => (released ??= providerCall.rd(token, `torrents/delete/${id}`, undefined, 'DELETE').then(() => undefined, warn));
 	try {
-		const info = await rdCollection(token, id, hash, wait);
+		const info = await rdCollection(token, id, hash, wait, signal);
+		unlessStopped(signal);
 		if (info.links?.length !== 1 || !info.files?.length || info.files.some((file) => file.selected !== 1)) throw new BookNotFoundError('Expected one link for the complete collection');
 		const [file, ...others] = info.files.filter((entry) => samePath(entry.path, book.path));
 		if (!file || others.length || !Number.isSafeInteger(file.bytes) || file.bytes <= 0 || (!book.member && file.bytes !== book.size)) throw new BookNotFoundError('Real-Debrid lists this collection differently.');
@@ -91,9 +98,10 @@ async function adRow(token: string, hash: string): Promise<{ row?: AdMagnet; ids
 	return { row: rows[0], ids: new Set(magnets.map((row) => row.id)) };
 }
 
-async function openAd(token: string, book: BookRecord, warn: () => void): Promise<OpenBook> {
+async function openAd(token: string, book: BookRecord, warn: () => void, signal?: AbortSignal): Promise<OpenBook> {
 	const hash = book.btih.toLowerCase();
 	const { row: existing, ids } = await adRow(token, hash);
+	unlessStopped(signal);
 	let id: number;
 	let cleanup = async (): Promise<void> => undefined;
 	try {
@@ -126,6 +134,7 @@ async function openAd(token: string, book: BookRecord, warn: () => void): Promis
 					if (row?.id === id && row.uploadDate === stamp) await providerCall.ad(token, 'magnet/delete', { id: String(id) });
 				};
 			} else warn();
+			unlessStopped(signal);
 			if (upload.ready !== true) throw new NotCachedError('AllDebrid no longer has this collection cached.');
 			if (!adReady(added)) throw new Error(UNAVAILABLE);
 		}
@@ -153,5 +162,5 @@ function isHttps(link: string): boolean {
 	}
 }
 
-export const openBook = (provider: 'rd' | 'ad', token: string, book: BookRecord, read: RangeReader, warn: () => void, wait: Wait = sleep): Promise<OpenBook> =>
-	provider === 'rd' ? openRd(token, book, read, warn, wait) : openAd(token, book, warn);
+export const openBook = (provider: 'rd' | 'ad', token: string, book: BookRecord, read: RangeReader, warn: () => void, wait: Wait = sleep, signal?: AbortSignal): Promise<OpenBook> =>
+	provider === 'rd' ? openRd(token, book, read, warn, wait, signal) : openAd(token, book, warn, signal);

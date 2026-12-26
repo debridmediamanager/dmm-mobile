@@ -5,7 +5,7 @@ import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-n
 import { useApp } from '../AppContext';
 import { formatBytes } from '../core';
 import { coverUri, fetchAlbum, fetchAlbums, fetchArtist, fetchPopular, searchMusic, trackUrl, type AlbumPage, type AlbumSort, type AlbumType, type PlaylistDetail } from '../music';
-import { saveTracks } from '../musicFiles';
+import { oneAccount, saveTracks } from '../musicFiles';
 import { musicAccount, musicLogin, musicPlayer, openMusic } from '../musicStore';
 import type { MusicPage, RootStackParamList } from '../navigation';
 import { confirmNativeAction } from '../confirmAction';
@@ -56,8 +56,9 @@ async function download(album: MusicAlbum, tracks: MusicTrack[]) {
 	try {
 		const folder = await pickFolder();
 		if (!folder) return;
-		const { saved, failed } = await saveTracks(album, tracks, folder, async (track) => trackUrl(track, (await musicLogin.current()).token), (index) => setSaving(`Saving ${index + 1} of ${tracks.length} · ${trackTitle(tracks[index])}`), stop.signal);
-		if (failed.length) Alert.alert(`${count(saved, 'track')} saved, ${failed.length} not`, failed.slice(0, 5).map(({ track, message }) => `${trackTitle(track)}: ${message}`).join('\n'));
+		const token = oneAccount(() => musicLogin.current());
+		const { saved, failed } = await saveTracks(album, tracks, folder, async (track) => trackUrl(track, await token()), (index) => setSaving(`Saving ${index + 1} of ${tracks.length} · ${trackTitle(tracks[index])}`), stop.signal);
+		if (failed.length) Alert.alert(`${count(saved, 'track')} saved, ${tracks.length - saved} not`, failed.slice(0, 5).map(({ track, message }) => `${trackTitle(track)}: ${message}`).join('\n'));
 		else if (!stop.signal.aborted) Alert.alert('Saved', `${count(saved, 'track')} of ${album.album}`);
 	} catch (error) {
 		Alert.alert('Not saved', messageOf(error));

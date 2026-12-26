@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
-import { downloadEmbyPlugin, embyCommand, EMBY_FOLDERS, FEEDS, fetchEmbyVersions, fetchGrabs, fetchLinkedKeys, jellyfinUrl, linkKey, MCP_KEYS, mcpCommand, mcpUrl, NEWZNAB_CATEGORIES, NEWZNAB_LIMITS, newznabUrl, PLUGINS, SAB_CATEGORIES, sabForm, testSab, TORZNAB_CATEGORIES, TORZNAB_LIMITS, torznabUrl, unlinkKey, type Check, type Feed, type LinkedKey, type McpHeader } from '../connect';
+import { downloadEmbyPlugin, embyCommands, EMBY_FOLDERS, FEEDS, fetchEmbyPlugins, fetchGrabs, fetchLinkedKeys, jellyfinUrl, linkKey, MCP_KEYS, mcpCommand, mcpUrl, NEWZNAB_CATEGORIES, NEWZNAB_LIMITS, newznabUrl, PLUGINS, SAB_CATEGORIES, sabForm, testSab, TORZNAB_CATEGORIES, TORZNAB_LIMITS, torznabUrl, unlinkKey, type Check, type Feed, type LinkedKey, type McpHeader, type EmbyPlugin } from '../connect';
 import { saveFiles } from '../deviceFiles';
 import type { RootStackParamList } from '../navigation';
 import { APPS, type ConnectApp } from '../setup';
@@ -197,9 +197,11 @@ function Jellyfin({ apiKey }: Keyed) {
 
 function Emby({ apiKey, sponsor }: Keyed) {
 	const theme = useAppTheme();
-	const { data: versions } = useRead(`emby ${Boolean(sponsor)}`, () => (sponsor ? fetchEmbyVersions(apiKey) : Promise.resolve<Record<string, string>>({})));
+	const { data: published } = useRead(`emby ${Boolean(sponsor)}`, () => (sponsor ? fetchEmbyPlugins(apiKey) : Promise.resolve<Record<string, EmbyPlugin>>({})));
 	const plugins = PLUGINS.flatMap(({ name, account, emby }) => (emby ? [{ name, account, emby }] : []));
 	const [chosen, setChosen] = useState<string>(plugins[0].emby);
+	const release = published?.[chosen];
+	const commands = embyCommands(chosen);
 	const [busy, setBusy] = useState(false);
 	const save = async () => {
 		setBusy(true);
@@ -216,11 +218,16 @@ function Emby({ apiKey, sponsor }: Keyed) {
 		<>
 			<Note>Emby 4.9 or newer. Put the plugin in Emby's plugins folder and restart it.</Note>
 			<Wrap>{plugins.map(({ account, emby }) => <FilterButton key={emby} label={account} active={emby === chosen} onPress={() => setChosen(emby)} />)}</Wrap>
-			{versions?.[chosen] ? <Note>{`Version ${versions[chosen]}`}</Note> : null}
+			{release ? <CopyRow label={`Version ${release.version}, SHA-256`} value={release.sha256} /> : null}
 			{sponsor && !Platform.isTV ? <Wrap><ToolButton kind="primary" icon="download" label={busy ? 'Downloading…' : 'Save the plugin'} disabled={busy} onPress={() => void save()} /></Wrap> : null}
-			<CopyRow block label="On the server" value={embyCommand(chosen)} />
+			<Heading>On the server</Heading>
+			<CopyRow block label="Download" value={commands.download} />
 			<Note>It asks for your DMM API key first.</Note>
 			{sponsor ? <ApiKey apiKey={apiKey} /> : null}
+			<CopyRow block label="Check the download" value={commands.checksum} />
+			<CopyRow block label="Install in Docker" value={commands.docker} />
+			<Note>Use your container's name in place of emby.</Note>
+			<CopyRow block label="Install on Linux" value={commands.linux} />
 			<Heading>Plugins folder</Heading>
 			{EMBY_FOLDERS.map(([system, folder]) => <View key={system} style={styles.row}><Text style={{ color: theme.muted, fontSize: 13.5, width: 70 }}>{system}</Text><Text selectable={!Platform.isTV} style={{ color: theme.text, fontSize: 13.5, flex: 1 }}>{folder}</Text></View>)}
 		</>

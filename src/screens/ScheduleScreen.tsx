@@ -26,7 +26,7 @@ const FLAG_GRANT_READ_URI_PERMISSION = 1;
 async function openIcs(episodes: readonly ScheduledEpisode[], name: string): Promise<void> {
 	const file = new File(Paths.cache, `${name}.ics`);
 	file.create({ overwrite: true });
-	file.write(icsOf(episodes, Date.now()));
+	await file.write(icsOf(episodes, Date.now()));
 	// Android's module has contentUri; its types leave it out.
 	const data = (file as unknown as { contentUri: string }).contentUri;
 	await IntentLauncher.startActivityAsync('android.intent.action.VIEW', { data, type: 'text/calendar', flags: FLAG_GRANT_READ_URI_PERMISSION }).catch(() => {

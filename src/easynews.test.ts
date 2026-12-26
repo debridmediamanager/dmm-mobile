@@ -25,3 +25,22 @@ it('fetches a cleaned NZB under a safe name', async () => {
 	expect(nzb.name).toMatch(/\.nzb$/);
 	expect(JSON.parse(String(get.mock.calls[0][1].body))).toMatchObject({ path: file.path, sig: 's', username: 'u' });
 });
+
+// DMM web keeps this one in the browser (`en:sendToZurg`, not among its SYNCED_KEYS): DMM's server would drop it.
+it('shows Send to zurg until it is switched off here, over a restart and a sign-out, and syncs nothing', async () => {
+	let text: string | null = JSON.stringify({ login: { username: 'u', password: 'p' } });
+	const open = () => new EasynewsAccount(() => undefined, async () => ({ status: 200, data: {} }), { read: async () => text, write: async (next) => void (text = next) });
+	const first = open();
+	await first.load();
+	expect(first.sendsToZurg).toBe(true);
+	await first.setSendsToZurg(false);
+	expect(JSON.parse(text!)).toEqual({ login: { username: 'u', password: 'p' }, sendToZurg: false });
+	const second = open();
+	await second.signOut();
+	await second.signIn('u', 'p');
+	expect([second.sendsToZurg, Object.keys(second.state())]).toEqual([false, ['en:account']]);
+	await second.setSendsToZurg(true);
+	expect(open().sendsToZurg).toBe(true);
+	await second.forget();
+	expect(JSON.parse(text!)).toEqual({});
+});

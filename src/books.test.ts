@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
-vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, FileMode: {}, Paths: {} }));
+vi.mock('expo-file-system', () => import('./test/fakeFiles'));
 
 import { openBook } from './bookProviders';
-import { AccountRefused, BookMismatch, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, sourceOrder, type BookDownload, type BookProvider, type BookResult, type Send } from './books';
+import { AccountRefused, bookOutcome, BookMismatch, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, sourceOrder, type BookDownload, type BookProvider, type BookResult, type Send } from './books';
 import { ProviderApiError } from './providerApi';
+import { saveChecked } from './saveFiles';
+import { Directory, faults, resetDisk } from './test/fakeFiles';
 import { findOpenPdf, parseDoi } from './web/services/books/doi';
 
 const raw = (name: string) => readFileSync(new URL(`./test/fixtures/${name}`, import.meta.url));
@@ -22,6 +24,7 @@ const book = (id: number, providers: BookProvider[], over: Partial<BookResult> =
 const reply = (body: unknown, status = 200, headers: Record<string, string> = {}) => ({ status, headers: { get: (name: string) => headers[name] ?? null }, json: async () => body, body });
 
 afterEach(() => {
+	resetDisk();
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
 });
@@ -126,6 +129,37 @@ describe('downloading a book', () => {
 		await expect(downloadBook(sources, sources[0], all, deps)).rejects.toThrow();
 		expect(asked).toEqual([false]);
 	});
+	it('adds no collection once stopped while DMM was asked for the book', async () => {
+		const stop = new AbortController();
+		const record = { md5: MD5, id: 1, btih: 'b'.repeat(40), path: 'x/Emma.epub', member: null, memberOffset: null, size: 10, title: 'Emma', author: '', ext: 'epub' };
+		const open = vi.fn(async () => ({ span: { parts: [{ url: 'u', size: 10 }], start: 0, length: 10 }, release: async () => undefined }));
+		const { deps } = setup(async () => (stop.abort(), reply({ kind: 'local', book: record })), { open, signal: stop.signal });
+		await expect(downloadBook(sources, sources[2], all, deps)).rejects.toThrow('Stopped');
+		expect(open).not.toHaveBeenCalled();
+	});
+	it('names a collection left behind however the download ended', async () => {
+		const stop = new AbortController();
+		const left = 'Check your AllDebrid library: this book’s collection may still be there.';
+		expect(await bookOutcome(Promise.resolve({ name: 'Emma.epub', refusals: ['TorBox refused your login.'] }), ['ad'], stop.signal)).toEqual(['Saved', `Emma.epub\nTorBox refused your login.\n${left}`]);
+		expect(await bookOutcome(Promise.reject(new Error('No source worked.')), ['ad'], stop.signal)).toEqual(['Not saved', `No source worked.\n${left}`]);
+		stop.abort();
+		expect(await bookOutcome(Promise.reject(new Error('Stopped')), ['ad'], stop.signal)).toEqual(['Stopped', left]);
+		expect(await bookOutcome(Promise.reject(new Error('Stopped')), [], stop.signal)).toBeNull();
+	});
+	it.each(['writeBytes', 'copy'] as const)('asks no other source when this device cannot store the book (%s)', async (method) => {
+		faults[method] = new Error('write failed: ENOSPC (No space left on device)');
+		const whole = () => new Response(new Uint8Array(10), { status: 206 });
+		vi.stubGlobal('fetch', vi.fn(async () => whole()));
+		const asked: string[] = [];
+		const { deps } = setup(async (_url, init) => {
+			const { provider, stream } = JSON.parse(init!.body!);
+			asked.push(`${provider}${stream ? ' stream' : ''}`);
+			return stream ? { ...reply(''), body: whole().body } : reply({ kind: 'ranges', ranges, filename: 'Emma.epub' });
+		});
+		deps.save = (name, fill, check) => saveChecked(new Directory('picked') as never, name, fill as Parameters<typeof saveChecked>[2], (size) => check(size, MD5));
+		await expect(downloadBook(sources, sources[0], (provider) => provider !== 'rd', deps)).rejects.toThrow('No space left');
+		expect(asked).toEqual(['tb']);
+	});
 	it('stops at DMM’s own no, and skips a provider that refused the login', async () => {
 		const no = setup(async () => reply({ error: 'This sponsorship has ended' }, 401));
 		await expect(downloadBook(sources, sources[0], all, no.deps)).rejects.toThrow('This sponsorship has ended');
@@ -182,6 +216,12 @@ describe('Real-Debrid collections', () => {
 		await expect(openBook('rd', 't', tarBook, vi.fn(), vi.fn(), noWait)).rejects.toThrow('no longer has this collection');
 		expect(calls.at(-1)).toBe('DELETE torrents/delete/example');
 	});
+	it('goes no further once stopped, and takes out what it had added', async () => {
+		const stop = new AbortController();
+		const calls = rd(() => (stop.abort(), tar.listing), tar.unrestrict);
+		await expect(openBook('rd', 't', tarBook, vi.fn(), vi.fn(), noWait, stop.signal)).rejects.toThrow('Stopped');
+		expect(calls).toEqual(['torrents/addMagnet', 'torrents/info/example', 'DELETE torrents/delete/example']);
+	});
 	it('keeps the failure code of a refused login', async () => {
 		provider({ 'torrents/addMagnet': () => new Response('{"error":"bad_token"}', { status: 401 }) });
 		await expect(openBook('rd', 't', tarBook, vi.fn(), vi.fn(), noWait)).rejects.toMatchObject({ code: 'bad_token' } satisfies Partial<ProviderApiError>);
@@ -190,13 +230,13 @@ describe('Real-Debrid collections', () => {
 
 describe('AllDebrid collections', () => {
 	const adBook = record({ btih: ad.upload.hash, path: ad.status.filename, member: 'tar', memberOffset: 0, size: 5 });
-	const setup = (before: object[], after: object, upload = ad.upload) => {
+	const setup = (before: object[], after: object, upload = ad.upload, on: (path: string) => void = () => undefined) => {
 		vi.useFakeTimers({ now: ad.status.uploadDate * 1000 });
 		let rows = before;
 		const ok = (data: unknown) => ({ status: 'success', data });
 		return provider({
-			'magnet/status': () => ok({ magnets: rows }),
-			'magnet/upload': () => ((rows = [after]), ok({ magnets: [upload] })),
+			'magnet/status': () => (on('status'), ok({ magnets: rows })),
+			'magnet/upload': () => (on('upload'), (rows = [after]), ok({ magnets: [upload] })),
 			'magnet/files': () => ok(ad.files),
 			'link/unlock': () => ok(ad.unlock),
 			'magnet/delete': () => ((rows = []), ok({ message: 'OK' })),
@@ -209,6 +249,12 @@ describe('AllDebrid collections', () => {
 		expect(calls).not.toContain('magnet/delete');
 		await Promise.all([opened.release(), opened.release()]);
 		expect(calls.filter((call) => call === 'magnet/delete')).toHaveLength(1);
+	});
+	it.each([['status', ['magnet/status']], ['upload', ['magnet/status', 'magnet/upload', 'magnet/status', 'magnet/status', 'magnet/delete']]])('goes no further once stopped during %s, and takes out what it had added', async (during, expected) => {
+		const stop = new AbortController();
+		const calls = setup([], ad.status, ad.upload, (path) => path === during && stop.abort());
+		await expect(openBook('ad', 't', adBook, vi.fn(), vi.fn(), noWait, stop.signal)).rejects.toThrow('Stopped');
+		expect(calls).toEqual(expected);
 	});
 	it('uses a collection the library holds and never deletes it', async () => {
 		const calls = setup([ad.status], ad.status);

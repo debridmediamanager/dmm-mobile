@@ -28,6 +28,8 @@ interface Stored {
 	unsaved?: boolean;
 	/** The username signed out here: a copy DMM still holds is not taken back. */
 	declined?: string;
+	/** DMM web's `en:sendToZurg`, which it keeps per browser: this device's own, on unless switched off. */
+	sendToZurg?: boolean;
 }
 const SIGN_IN = 'Sign in to Easynews in Accounts first.';
 export type EasynewsSend = (path: string, body: Record<string, unknown>, headers?: Record<string, string>) => Promise<{ status: number; data: Record<string, unknown> | null }>;
@@ -76,6 +78,15 @@ export class EasynewsAccount {
 		return this.stored.login?.username ?? null;
 	}
 
+	/** Whether Easynews results offer Send to zurg. */
+	get sendsToZurg(): boolean {
+		return this.stored.sendToZurg !== false;
+	}
+	async setSendsToZurg(sendToZurg: boolean): Promise<void> {
+		await this.load();
+		await this.save({ ...this.stored, sendToZurg });
+	}
+
 	subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
@@ -86,9 +97,9 @@ export class EasynewsAccount {
 		this.listeners.forEach((listener) => listener());
 	}
 	private async save(stored: Stored): Promise<void> {
-		this.stored = stored;
+		this.stored = { sendToZurg: this.stored.sendToZurg, ...stored };
 		this.notify();
-		await this.store.write(JSON.stringify(stored));
+		await this.store.write(JSON.stringify(this.stored));
 	}
 
 	/** Kept only once Easynews has accepted it. */
@@ -113,7 +124,7 @@ export class EasynewsAccount {
 	async forget(): Promise<void> {
 		await this.load();
 		this.removed = false;
-		await this.save({});
+		await this.save({ sendToZurg: undefined });
 	}
 
 	/** Takes the login DMM web or another device saved: a password changed there replaces ours, unless ours is newer. */

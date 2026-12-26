@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Text, View } from 'react-native';
-import { File, Paths } from 'expo-file-system';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
@@ -9,7 +8,7 @@ import { errorText } from '../dmmCall';
 import type { EasynewsResult } from '../easynews';
 import type { RootStackParamList } from '../navigation';
 import { openFileLink, playsBuiltIn } from '../player';
-import { pickFolder, saveText } from '../saveFiles';
+import { pickFolder, saveText, withCacheFile } from '../saveFiles';
 import { appTokenHeaders } from '../searchToken';
 import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
@@ -83,14 +82,7 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 	};
 	const toTorBox = async (row: UsenetResult) => {
 		const nzb = await cleanNzb(row, appTokenHeaders);
-		const file = new File(Paths.cache, nzb.name);
-		file.create({ overwrite: true });
-		try {
-			file.write(nzb.text);
-			await addFile('tb', { uri: file.uri, name: nzb.name });
-		} finally {
-			file.delete();
-		}
+		await withCacheFile(nzb.name, (file) => file.write(nzb.text), (file) => addFile('tb', { uri: file.uri, name: nzb.name }));
 		return 'Sent to TorBox';
 	};
 	const play = async (file: EasynewsResult) => {
@@ -129,7 +121,7 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 		if (hasRd && indexer) actions.push({ label: 'Send to Real-Debrid', onPress: () => void working(row, 'Sending…', () => toRd(indexer)) });
 		if (hasTb && indexer) actions.push({ label: 'Send to TorBox (Pro plan)', onPress: () => void working(row, 'Sending…', () => toTorBox(indexer)) });
 		if (file) actions.push({ label: 'Cast to Stremio', onPress: () => void working(row, 'Casting…', async () => { await cast({ easynews: { imdbId: target.imdbId, kind: kind === 'movie' ? 'movie' : 'tv', path: file.path, size: file.size } }); return ''; }) });
-		if (file && isSponsor) actions.push({ label: 'Send to zurg', onPress: () => void working(row, 'Sending…', () => toZurg(file)) });
+		if (file && isSponsor && easynews?.sendsToZurg) actions.push({ label: 'Send to zurg', onPress: () => void working(row, 'Sending…', () => toZurg(file)) });
 		if (!Platform.isTV) actions.push({ label: 'Save the NZB', onPress: () => void working(row, 'Cleaning the NZB…', () => save(row)) });
 		if (hasRd && indexer) actions.push({ label: 'Open Transfers', onPress: onTransfers });
 		setSheet({ title: row.title, detail: formatBytes(row.size), actions });
