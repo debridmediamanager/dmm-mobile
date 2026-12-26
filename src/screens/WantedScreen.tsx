@@ -388,7 +388,7 @@ export function FollowSimklList({ owner, id }: { owner: number; id: number }) {
 			setBusy(false);
 		}
 	};
-	return <SmallButton icon="bookmark-plus-outline" label={busy ? 'Reading…' : 'Follow with Want'} disabled={busy} onPress={() => (active ? void follow() : navigation.navigate('Wanted'))} />;
+	return <SmallButton icon="bookmark-plus-outline" label={busy ? 'Reading…' : 'Follow with Want'} onPress={() => (!active ? navigation.navigate('Wanted') : busy ? undefined : void follow())} />;
 }
 
 const bannerStore = documentStore('wanted-banner-v1.json');
