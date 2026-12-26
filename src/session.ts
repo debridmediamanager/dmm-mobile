@@ -13,6 +13,7 @@ import {
 	cachedHashes,
 	findRealDebridUncached,
 	heldLinks,
+	ProviderApiError,
 	refusesFurtherAdds,
 	reinsertItem,
 	type AddOptions,
@@ -878,15 +879,26 @@ export class LibrarySession {
 		this.notify();
 	}
 
+	/** Keys for a run over many rows, which are of the accounts signed in as it starts: another one's is refused. */
+	private tokensOfNow(): (provider: ProviderId) => Promise<string> {
+		const still = this.scope();
+		return async (provider) => {
+			const token = await this.tokenFor(provider);
+			if (!still(provider)) throw new Error('Another account was signed in, so this was left alone.');
+			return token;
+		};
+	}
+
 	/** Deletes or reinserts many rows, then refreshes each touched provider once. */
 	async bulk(action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
+		const token = this.tokensOfNow();
 		try {
 			return await runBulk(
 				items,
 				async (item) => {
-					const token = await this.tokenFor(item.provider);
-					if (action === 'delete') await this.api.deleteLibraryItem(item.provider, token, item.id);
-					else await this.api.reinsertItem(token, item);
+					const key = await token(item.provider);
+					if (action === 'delete') await this.api.deleteLibraryItem(item.provider, key, item.id);
+					else await this.api.reinsertItem(key, item);
 				},
 				(item) => item.title,
 				onProgress
@@ -901,7 +913,8 @@ export class LibrarySession {
 	 * the last one reinserted with all of those. Copies of a pack often hold different episodes; one that cannot tell stops the merge.
 	 */
 	private async wholeCopy(token: string, group: readonly LibraryItem[]): Promise<LibraryItem> {
-		const copies = await Promise.all(group.map((copy) => this.api.getLibraryDetail('rd', token, copy.id)));
+		const copies: LibraryItem[] = [];
+		for (const copy of group) copies.push(await this.api.getLibraryDetail('rd', token, copy.id));
 		const selections = copies.map((copy) => copy.files.filter((file) => file.selected).map((file) => file.id));
 		if (copies.some((copy, index) => copy.status !== 'finished' || selections[index].length === 0)) throw new Error('Could not tell which files each copy has, so all were kept.');
 		const files = [...new Set(selections.flat())];
@@ -914,18 +927,29 @@ export class LibrarySession {
 
 	/** Same-hash rows into one: a copy is deleted only once the one kept has all of its files. */
 	async merge(groups: readonly LibraryItem[][], onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
+		const token = this.tokensOfNow();
+		let refused: unknown = null;
 		try {
 			return await runBulk(
 				groups,
 				async (group) => {
 					let keep = group[group.length - 1];
-					const token = await this.tokenFor(keep.provider);
-					if (keep.provider === 'rd') keep = await this.wholeCopy(token, group);
-					else if (keep.reinsertable) await this.api.reinsertItem(token, keep);
-					for (const copy of group.filter((other) => other !== keep)) await this.api.deleteLibraryItem(copy.provider, token, copy.id);
+					if (refused && keep.provider === 'rd') throw refused;
+					const key = await token(keep.provider);
+					try {
+						if (keep.provider === 'rd') keep = await this.wholeCopy(key, group);
+						else if (keep.reinsertable) await this.api.reinsertItem(key, keep);
+						for (const copy of group.filter((other) => other !== keep)) await this.api.deleteLibraryItem(copy.provider, key, copy.id);
+					} catch (error) {
+						// Refused for asking too much, or for the login: so would be the groups left.
+						if (keep.provider === 'rd' && error instanceof ProviderApiError && (error.status === 429 || error.status === 401 || error.status === 403)) refused = error;
+						throw error;
+					}
 				},
 				(group) => group[group.length - 1].title,
-				onProgress
+				onProgress,
+				// Real-Debrid is asked about every copy, one at a time.
+				groups.some(([copy]) => copy.provider === 'rd') ? 1 : 4
 			);
 		} finally {
 			await Promise.all([...new Set(groups.map((group) => group[0].provider))].map((provider) => this.refreshProvider(provider)));

@@ -322,7 +322,7 @@ describe('merging same-hash rows', () => {
 		provider.deleteLibraryItem = vi.fn(async (_provider, _token, id) => void order.push(`delete ${id}`)) as unknown as SessionApi['deleteLibraryItem'];
 		const session = new LibrarySession(storage(), provider);
 		await session.connect('rd', 'token');
-		return { order, session };
+		return { order, session, provider };
 	};
 	const group = [{ ...row('rd:1'), reinsertable: true }, { ...row('rd:2'), reinsertable: true }];
 	const merge = async (copies: Record<string, Copy>, fails?: boolean) => {
@@ -352,6 +352,26 @@ describe('merging same-hash rows', () => {
 			const { order, result } = await merge({ 'rd:1': { selected: ['1', '2'] }, ...(bad ? { 'rd:2': bad } : {}) });
 			expect([order, result.failed.length]).toEqual([[], 1]);
 		}
+	});
+	it('reads one copy at a time, and asks no more once Real-Debrid wants fewer requests', async () => {
+		const copies = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`rd:${index}`, { selected: ['1'] }]));
+		const { session, provider } = await setup(copies);
+		const groups = [0, 10, 20, 30].map((from) => Object.keys(copies).slice(from, from + 10).map(row));
+		const read = provider.getLibraryDetail;
+		let running = 0;
+		let most = 0;
+		provider.getLibraryDetail = vi.fn(async (...args: Parameters<typeof read>) => {
+			most = Math.max(most, ++running);
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			running--;
+			return read(...args);
+		});
+		expect((await session.merge(groups)).done).toBe(4);
+		expect(most).toBe(1);
+		const refused = vi.fn(async () => { throw new ProviderApiError('rd', 'too many requests', 'http_429', 429); });
+		provider.getLibraryDetail = refused;
+		expect((await session.merge(groups)).failed).toHaveLength(4);
+		expect(refused).toHaveBeenCalledTimes(1);
 	});
 	it('gives no demo login to a DMM route', async () => {
 		await expect((await setup({})).session.loginForDmm('rd')).rejects.toThrow('of your own');

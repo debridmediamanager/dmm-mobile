@@ -786,6 +786,19 @@ describe('a switch and the library', () => {
 		await session.refreshProvider('tb');
 		expect([...seen]).toEqual(['bob@example.com bob-1']);
 	});
+
+	it('goes on deleting with no login but the one the rows are of', async () => {
+		const provider = api();
+		const session = new LibrarySession(storage(), provider, dmm().sync);
+		await session.connect('tb', 'ann-1');
+		vi.mocked(provider.deleteLibraryItem).mockImplementation(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+		const deleting = session.bulk('delete', Array.from({ length: 6 }, (_, index) => ({ id: `tb:${index}`, provider: 'tb', title: 'x' }) as never));
+		await soon();
+		await session.addAccount('tb', 'bob-1');
+		await vi.advanceTimersByTimeAsync(300);
+		expect((await deleting).failed).toHaveLength(2);
+		expect(new Set(vi.mocked(provider.deleteLibraryItem).mock.calls.map(([, token]) => token))).toEqual(new Set(['ann-1']));
+	});
 });
 
 describe('Easynews', () => {
