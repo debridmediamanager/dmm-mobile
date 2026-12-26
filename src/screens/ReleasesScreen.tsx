@@ -5,7 +5,8 @@ import { useApp } from '../AppContext';
 import { PROVIDER_META, PROVIDERS, type LibraryItem, type ProviderId } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { ReleaseSearch, SearchUnavailable, type ReleasePart, type ReleaseTarget } from '../releaseSearch';
-import { animeChips, availableOn, fileToPlay, hasCache, heldByHash, isAnimeShow, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type CachedProvider, type PartChip } from '../releaseView';
+import { animeChips, availableOn, fileToPlay, hasCache, heldByHash, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type CachedProvider, type PartChip } from '../releaseView';
+import { animeEntries, animeSite, archiveOn, cacheNotes, entryLabels, hasVideos, hasWord, movedCopy, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, toggleVideos, toggleWord, toStats, transferred, videoChips, wordChips, type AnimeEntry } from '../releaseExtras';
 import { reportMany, reportRelease, seeders, withLogin, type ReportReason } from '../releaseReports';
 import { dmmPageUrl } from '../search';
 import { searchToken } from '../searchToken';
@@ -28,17 +29,20 @@ import { cachedSubtitleLanguages, fetchSubtitleLanguages } from '../web/utils/su
 import { hasTrackToken, type SubtitleFile, type TrackKind } from '../web/utils/subtitleLanguages';
 import { chosenLanguage, languageOptions, withLanguage } from '../web/utils/trackLanguageOptions';
 import { createTvEpisodeReader, firstUnairedEpisode, matchesTvEpisodeFilter, type TvEpisodeFilter } from '../web/utils/tvEpisodes';
+import { getStremioDetailUrl } from '../web/utils/stremioLinks';
 import { dmmFetch } from '../webStubs/dmmFetch';
 import { webPrefs } from '../webPrefs';
 import { useRead } from './ExploreScreen';
 import { useOpenCopy } from './hooks';
 import { TvHeading } from './ListsScreen';
 import { useAsk } from './RequestsScreen';
+import { QrSheet } from './QrSheet';
+import { ReleaseInfo } from './ReleaseInfo';
 import { SeasonAdderSheet } from './SeasonAdderSheet';
 import { SEND_LABEL, useSend } from './TransfersScreen';
 import { UsenetReleases } from './UsenetReleases';
 import { useCachedAdd } from './useCachedAdd';
-import { useCast } from './castParts';
+import { openStremio, useCast } from './castParts';
 import { reportAdd } from '../availabilityReports';
 import { clearedToAdd } from '../programGuard';
 import { castName, episodesToCast } from '../cast';
@@ -64,6 +68,12 @@ interface ShowFacts extends TitleInfo {
 	last_episode_to_air?: { season_number: number; episode_number: number } | null;
 	episodeCount?: number;
 	imdbid?: string;
+	has_specials?: boolean;
+	/** An anime entry's, from AniDB. */
+	type?: string;
+	imdbRating?: number;
+	digitalReleaseAvailable?: boolean;
+	expectedDigitalReleaseDate?: string;
 }
 
 const read = async <T,>(path: string): Promise<T> => {
@@ -84,37 +94,52 @@ export function ReleasesScreen({ route, navigation }: Props) {
 	const [season, setSeason] = useState(params.kind === 'tv' ? (params.season ?? 1) : 0);
 	const [usenet, setUsenet] = useState(() => params.kind !== 'anime' && webPrefs.get('defaultResultsTab') === 'usenet');
 	const [adding, setAdding] = useState(false);
+	const [entriesOpen, setEntriesOpen] = useState(false);
+	const [qr, setQr] = useState(false);
 	const id = params.kind === 'anime' ? params.slug : params.imdbId;
 	const facts = useRead(`releases:${id}`, async () => {
-		const info = await read<ShowFacts>(params.kind === 'anime' ? `/api/info/anime?animeid=${params.slug}` : `/api/info/${params.kind === 'tv' ? 'show' : 'movie'}?imdbid=${params.imdbId}`);
-		// Without this a show still searches; its names are only read less well.
-		const anime = params.kind === 'tv' ? await read<unknown>(`/api/anime/by-imdb?imdbids=${params.imdbId}`).then((body) => isAnimeShow(body, params.imdbId), () => false) : false;
-		// The same anime's other seasons and films, each with a page of its own.
 		const anidb = params.kind === 'anime' ? /^anidb-(\d+)$/.exec(params.slug)?.[1] : undefined;
-		const related = anidb ? await read<{ entries?: { anidbId: number; title: string; type: string }[] }>(`/api/anime/franchise?anidbid=${anidb}`).then((body) => body.entries ?? [], () => []) : [];
-		return { info, anime, related };
+		const [info, entries, franchise] = await Promise.all([
+			read<ShowFacts>(params.kind === 'anime' ? `/api/info/anime?animeid=${params.slug}` : `/api/info/${params.kind === 'tv' ? 'show' : 'movie'}?imdbid=${params.imdbId}`),
+			// The anime entries behind a film or show. Without them a show still searches; its names are only read less well.
+			params.kind === 'anime' ? [] : read<unknown>(`/api/anime/by-imdb?imdbids=${params.imdbId}`).then((body) => animeEntries(body, params.imdbId), () => []),
+			// The same anime's other seasons and films, each with a page of its own, and the titles they are on IMDb.
+			anidb ? read<{ entries?: AnimeEntry[]; imdbIds?: string[] }>(`/api/anime/franchise?anidbid=${anidb}`).catch(() => null) : null,
+		]);
+		return { info, entries, related: franchise?.entries ?? [], imdbIds: franchise?.imdbIds ?? [] };
 	});
 	const target = useMemo<ReleaseTarget | null>(() => {
 		if (!facts.data) return null;
-		const { info, anime } = facts.data;
+		const { info, entries } = facts.data;
 		const title = info.title && info.title !== 'Unknown' ? info.title : params.title;
 		if (params.kind === 'anime') return { kind: 'anime', slug: params.slug, imdbId: /^tt\d+$/.test(info.imdbid ?? '') ? info.imdbid! : '', title };
 		if (params.kind === 'movie') return { kind: 'movie', imdbId: params.imdbId, title };
-		return { kind: 'season', imdbId: params.imdbId, title, season, episodeCounts: info.season_episode_counts ?? {}, seasonCount: info.season_count ?? 0, anime };
+		return { kind: 'season', imdbId: params.imdbId, title, season, episodeCounts: info.season_episode_counts ?? {}, seasonCount: info.season_count ?? 0, anime: entries.length > 0 };
 	}, [facts.data, params, season]);
-	const seasons = params.kind === 'tv' ? Object.keys(facts.data?.info.season_episode_counts ?? {}).map(Number).filter((n) => n > 0).sort((a, b) => a - b) : [];
+	const seasons = params.kind === 'tv' ? seasonNumbers(facts.data?.info ?? {}) : [];
+	const related = entryLabels(facts.data?.related ?? []);
+	const entries = entryLabels(facts.data?.entries ?? []);
+	const slug = params.kind === 'anime' ? params.slug : '';
+	const site = animeSite(slug);
+	const rating = Number(facts.data?.info.imdbRating) || 0;
+	const isFilm = (facts.data?.info.type || facts.data?.related.find((entry) => slug === `anidb-${entry.anidbId}`)?.type || '').toUpperCase() === 'MOVIE';
+	const onImdb = facts.data?.imdbIds.length ? facts.data.imdbIds : target?.kind === 'anime' && target.imdbId ? [target.imdbId] : [];
+	const openEntry = (entry: { slug: string; title: string }) => navigation.push('Releases', { kind: 'anime', slug: entry.slug, title: entry.title });
 	return (
 		<Screen edges={edges}>
 			<TvHeading title={params.title} />
-			{params.kind === 'anime' ? ((facts.data?.related.length ?? 0) > 1 ? (
+			{params.kind === 'anime' ? (facts.data ? (
 				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
-					{facts.data!.related.map((entry) => <FilterButton key={entry.anidbId} label={entry.title} active={params.slug === `anidb-${entry.anidbId}`} onPress={() => navigation.setParams({ kind: 'anime', slug: `anidb-${entry.anidbId}`, title: entry.title })} />)}
+					{related.length > 1 ? related.map((entry) => <FilterButton key={entry.slug} label={entry.label} accessibilityLabel={entry.title} active={slug === entry.slug} onPress={() => navigation.setParams({ kind: 'anime', slug: entry.slug, title: entry.title })} />) : null}
+					{onImdb.map((imdbId) => <FilterButton key={imdbId} label={`${isFilm ? 'Movie' : 'Show'} page${onImdb.length > 1 ? ` ${imdbId}` : ''}`} icon="arrow-right" active={false} onPress={() => navigation.push('Releases', { kind: isFilm ? 'movie' : 'tv', imdbId, title: facts.data!.info.title || params.title })} />)}
+					{site ? <FilterButton label={rating > 0 ? `${site.name} ★ ${rating}` : site.name} accessibilityLabel={rating > 0 ? `${site.name}, rated ${rating}` : site.name} icon="open-in-new" active={false} onPress={() => (Platform.isTV ? setQr(true) : void Linking.openURL(site.url).catch(() => undefined))} /> : null}
 				</ScrollView>
 			) : null) : (
 				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
 					<FilterButton label={usenet ? 'Usenet' : 'Torrents'} accessibilityLabel={usenet ? 'Usenet, show torrents' : 'Torrents, show Usenet'} icon="swap-horizontal" active onPress={() => setUsenet(!usenet)} />
-					{seasons.length > 1 ? seasons.map((number) => <FilterButton key={number} label={`Season ${number}`} active={number === season} onPress={() => setSeason(number)} />) : null}
+					{seasons.length > 1 ? seasons.map((number) => <FilterButton key={number} label={seasonName(number)} active={number === season} onPress={() => setSeason(number)} />) : null}
 					{seasons.length ? <FilterButton label="Add missing seasons" icon="plus" active={false} onPress={() => setAdding(true)} /> : null}
+					{entries.length ? <FilterButton label={entries.length > 1 ? `Anime entries (${entries.length})` : 'Anime page'} icon="arrow-right" active={false} onPress={() => (entries.length > 1 ? setEntriesOpen(true) : openEntry(entries[0]))} /> : null}
 				</ScrollView>
 			)}
 			{facts.error ? <ErrorBanner message={facts.error} actionLabel="Retry" onAction={facts.reload} busy={facts.loading} /> : null}
@@ -126,6 +151,8 @@ export function ReleasesScreen({ route, navigation }: Props) {
 				<ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />
 			)}
 			{adding && target?.kind === 'season' ? <SeasonAdderSheet show={{ imdbId: target.imdbId, title: target.title, episodeCounts: target.episodeCounts, lastEpisodeToAir: facts.data?.info.last_episode_to_air }} onClose={() => setAdding(false)} /> : null}
+			{entriesOpen ? <ActionSheet title="Anime entries" detail="AniDB files each season and film on its own." actions={entries.map((entry) => ({ label: entry.label, onPress: () => openEntry(entry) }))} onClose={() => setEntriesOpen(false)} /> : null}
+			{qr && site ? <QrSheet title={site.name} url={site.url} detail="Scan to open it on your phone." onClose={() => setQr(false)} /> : null}
 		</Screen>
 	);
 }

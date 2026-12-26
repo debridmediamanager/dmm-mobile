@@ -18,7 +18,8 @@ export const hasCache = (provider: ProviderId): provider is CachedProvider => pr
 /** Cached services in DMM web's order of preference for playing (its watchService.ts). */
 export const PLAY_ORDER: readonly ProviderId[] = ['rd', 'ad', 'tb', 'pm', 'oc', 'dl'];
 export const availableOn = (row: SearchResult, provider: ProviderId): boolean => provider !== 'pt' && Boolean(row[`${provider}Available`]);
-export const playsOn = (row: SearchResult, connected: Record<ProviderId, boolean>): ProviderId | null => PLAY_ORDER.find((provider) => connected[provider] && availableOn(row, provider)) ?? null;
+/** An archive with no video in it plays nowhere, cached or not. */
+export const playsOn = (row: SearchResult, connected: Record<ProviderId, boolean>): ProviderId | null => PLAY_ORDER.find((provider) => connected[provider] && availableOn(row, provider) && !row.archiveOnly?.[provider as 'rd']) ?? null;
 
 /** DMM web's order for the page: cached first, then by the size of what plays; the preferred ones first when asked. */
 export function sorter(target: ReleaseTarget, bestMatch: string, keep: (term: string, rows: SearchResult[]) => SearchResult[], animeEpisodes = 0): (rows: SearchResult[]) => SearchResult[] {
@@ -101,6 +102,3 @@ export function heldByHash(items: readonly LibraryItem[]): Map<string, LibraryIt
 	for (const item of items) if (item.hash) held.set(item.hash.toLowerCase(), [...(held.get(item.hash.toLowerCase()) ?? []), item]);
 	return held;
 }
-
-/** DMM's /api/anime/by-imdb lists a show's AniDB entries; any at all makes its releases read as anime names. */
-export const isAnimeShow = (body: unknown, imdbId: string): boolean => Boolean((body as { results?: Record<string, unknown[]> } | null)?.results?.[imdbId]?.length);
