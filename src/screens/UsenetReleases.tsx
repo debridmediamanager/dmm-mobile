@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -14,7 +14,7 @@ import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
 import { ActionSheet, EmptyState, ErrorBanner, FilterButton, Pressable, SearchField, styles, type SheetAction } from '../ui';
 import { cleanNzb, searchUsenet, sendUsenetToRd, usenetTransfers, type UsenetResult } from '../usenet';
-import { bestMatchScores, byBestMatch } from '../web/utils/bestMatch';
+import { orderReleases } from '../usenetView';
 import { filterReleases, mergeReleases, type UsenetRelease } from '../web/utils/usenetMerge';
 import { webPrefs } from '../webPrefs';
 import { timeAgo } from '../web/utils/timeAgo';
@@ -33,6 +33,9 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 	const { read, sponsorToken, hasRd, hasTb } = useKeys();
 	const [query, setQuery] = useState('');
 	const [packs, setPacks] = useState(false);
+	const [bestFirst, setBestFirst] = useState(true);
+	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
+	const bestMatch = webPrefs.get('bestMatch').trim();
 	const [busy, setBusy] = useState<Record<string, string>>({});
 	const [sent, setSent] = useState<Record<string, string>>({});
 	const [sheet, setSheet] = useState<{ title: string; detail: string; actions: SheetAction[] } | null>(null);
@@ -50,11 +53,7 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 			current = false;
 		};
 	}, [data, read]);
-	const all = useMemo(() => {
-		const merged = mergeReleases(data ?? [], own.data ?? []).sort((a, b) => b.size - a.size);
-		const wish = webPrefs.get('bestMatch').trim();
-		return wish ? byBestMatch(merged, bestMatchScores(wish, merged, filterReleases)) : merged;
-	}, [data, own.data]);
+	const all = useMemo(() => orderReleases(mergeReleases(data ?? [], own.data ?? []), bestFirst ? bestMatch : ''), [bestFirst, bestMatch, data, own.data]);
 	const hasPacks = all.some((row) => row.isPack);
 	const rows = useMemo(() => filterReleases(query, all.filter((row) => !packs || row.isPack)), [all, packs, query]);
 	const searched = Boolean(data || own.data?.length);
@@ -137,7 +136,12 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 				ListHeaderComponent={
 					<View style={{ gap: 10, padding: PADDING }}>
 						<SearchField accessibilityLabel="Filter postings" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={setQuery} />
-						{hasPacks ? <View style={styles.row}><FilterButton label="Season packs" active={packs} onPress={() => setPacks(!packs)} /></View> : null}
+						{hasPacks || bestMatch ? (
+							<View style={[styles.row, { gap: 8 }]}>
+								{bestMatch ? <FilterButton label="Best match" active={bestFirst} onPress={() => setBestFirst(!bestFirst)} /> : null}
+								{hasPacks ? <FilterButton label="Season packs" active={packs} onPress={() => setPacks(!packs)} /> : null}
+							</View>
+						) : null}
 						{searched ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12.5 }}>{rows.length} of {all.length} Usenet postings</Text> : null}
 						{error ? <ErrorBanner message={error} actionLabel="Retry" onAction={reload} busy={loading} /> : null}
 						{own.error ? <ErrorBanner message={`Easynews: ${own.error}`} actionLabel="Retry" onAction={own.reload} busy={own.loading} /> : null}
