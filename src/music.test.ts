@@ -212,6 +212,19 @@ describe('the player', () => {
 		}
 		expect([broken.player.now!.track.id, broken.player.source]).toEqual(['t4', null]);
 	});
+	it('follows a seek the system made while paused, and goes on from there', async () => {
+		const { player, played } = setup();
+		player.playContext(items(), 0, 'x');
+		await settle();
+		const { id } = player.source!;
+		player.onPlaying(id);
+		player.onPaused(id);
+		player.onProgress(id, 120, 200);
+		expect([player.position, player.isPlaying, played.mock.calls.length]).toEqual([120, false, 0]);
+		player.onError(id, 'Response code: 403');
+		await settle();
+		expect(player.source).toMatchObject({ startAt: 120 });
+	});
 	it('gives way to a film and goes on from the same place', async () => {
 		const { player } = setup();
 		player.playContext(items(), 0, 'x');

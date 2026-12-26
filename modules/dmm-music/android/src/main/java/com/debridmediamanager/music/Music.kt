@@ -36,10 +36,13 @@ object Music {
 
   private val tick = object : Runnable {
     override fun run() {
-      val playing = player ?: return
-      send("onProgress", "currentTime" to playing.currentPosition / 1000.0, "duration" to seconds(playing.duration))
+      report()
       main.postDelayed(this, 500)
     }
+  }
+  private fun report() {
+    val playing = player ?: return
+    send("onProgress", "currentTime" to playing.currentPosition / 1000.0, "duration" to seconds(playing.duration))
   }
   private fun seconds(ms: Long) = if (ms == C.TIME_UNSET) 0.0 else ms / 1000.0
 
@@ -52,7 +55,13 @@ object Music {
       }
     }
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-      if (!playWhenReady) send("onPaused")
+      if (playWhenReady) return
+      report()
+      send("onPaused")
+    }
+    /** A seek from the system's controls, which nothing else tells while paused. Unloading a track moves the position too: not that. */
+    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+      if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) report()
     }
     override fun onPlaybackStateChanged(state: Int) {
       if (state == Player.STATE_BUFFERING || state == Player.STATE_READY) send("onBuffer", "isBuffering" to (state == Player.STATE_BUFFERING))
