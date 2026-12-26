@@ -205,7 +205,7 @@ export function BooksScreen({ navigation }: NativeStackScreenProps<RootStackPara
 									: sources.map((source) => {
 											const connected = snapshot.connected[source.provider];
 											const name = sourceName(source);
-											return <Chip key={sourceId(source)} icon={canSaveFiles ? 'download' : undefined} label={busy === sourceId(source) ? `${name}…` : name} color={PROVIDER_META[source.provider].color} disabled={!connected || Boolean(busy) || !canSaveFiles} onPress={() => void download(sources, source)} accessibilityLabel={connected ? `Download from ${name}` : `Connect ${name} first`} />;
+											return <Chip key={sourceId(source)} icon={canSaveFiles ? 'download' : undefined} label={busy === sourceId(source) ? `${name}…` : name} color={PROVIDER_META[source.provider].color} disabled={!connected || Boolean(busy)} onPress={() => (canSaveFiles ? void download(sources, source) : Alert.alert(book.title, 'A TV keeps no files. Download it on your phone or computer.'))} accessibilityLabel={connected ? `Download from ${name}` : `Connect ${name} first`} />;
 										})
 							);
 						}

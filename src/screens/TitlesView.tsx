@@ -67,7 +67,8 @@ export const PosterCard = memo(function PosterCard({
 				<>
 					<Poster imdbId={imdbId} title={title} width={width} focused={focused} watched={watched} progress={progress} />
 					<View style={{ height: TEXT_HEIGHT, paddingTop: 4 }}>
-						<Text numberOfLines={1} style={{ color: theme.text, fontSize: 12.5, fontWeight: '600' }}>{title}</Text>
+						{/* An id for want of a name (DMM's recently updated list) is no caption: the poster says more. */}
+						<Text numberOfLines={1} style={{ color: theme.text, fontSize: 12.5, fontWeight: '600' }}>{title === imdbId ? '' : title}</Text>
 						<Text numberOfLines={1} style={{ color: theme.muted, fontSize: 11.5 }}>{detail}</Text>
 					</View>
 				</>
