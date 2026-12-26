@@ -42,7 +42,7 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 		}
 	};
 	const start = async (made: SeasonPlan) => {
-		if (addRuns.busy) return setStatus(RUN_BUSY);
+		if (addRuns.busy(made.provider)) return setStatus(RUN_BUSY);
 		const own = (stop.current = new AbortController());
 		setPhase('running');
 		try {

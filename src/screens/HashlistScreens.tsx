@@ -198,7 +198,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		// Debrid-Link takes a bare hash as "only if cached": a whole list as magnets would start downloads and spend its day's quota.
 		provider === 'dl' && bulk ? { kind: 'hash', hash: row.hash } : { kind: 'magnet', magnet: magnetForHash(row.hash), hash: row.hash };
 	const add = async (provider: ProviderId, targets: HashlistRow[], bulk: boolean) => {
-		if (bulk && addRuns.busy) return Alert.alert('One at a time', RUN_BUSY);
+		if (bulk && (stop.current || addRuns.busy(provider))) return Alert.alert('One at a time', RUN_BUSY);
 		const run = bulk ? new AbortController() : null;
 		if (run) stop.current = run;
 		// A single add says nothing over a run's progress.

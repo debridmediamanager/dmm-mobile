@@ -317,14 +317,14 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		if (!files.length && (provider === 'rd' || provider === 'tb' || provider === 'ad')) return null;
 		return () => cast({ service: provider, release: { ...release, kind: 'tv', files, season: target.season, episode: typeof part === 'number' ? part : 1 } });
 	};
-	/** Its own stop for a run, or null while another one adds, here or on another screen. */
-	const beginRun = (): AbortController | null => {
-		if (addRuns.busy) return Alert.alert('One at a time', RUN_BUSY), null;
+	/** Its own stop for a run, or null while this page has one, or another page one on the same service. */
+	const beginRun = (provider: ProviderId): AbortController | null => {
+		if (stopRun.current || addRuns.busy(provider)) return Alert.alert('One at a time', stopRun.current ? 'This page is still adding or checking releases. Stop that, or let it finish first.' : RUN_BUSY), null;
 		return (stopRun.current = new AbortController());
 	};
 	const startSeason = async (plan: SeasonPlan) => {
 		const label = PROVIDER_META[plan.provider].label;
-		const own = beginRun();
+		const own = beginRun(plan.provider);
 		if (!own) return;
 		setRun(`Adding to ${label}…`);
 		let tried = 0;
@@ -337,6 +337,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		} catch (error) {
 			Alert.alert(`Could not add to ${label}`, error instanceof Error ? error.message : String(error));
 		} finally {
+			stopRun.current = null;
 			setRun(null);
 		}
 	};
@@ -345,7 +346,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		const { label } = PROVIDER_META[provider];
 		const limit = Number(webPrefs.get('availabilityCheckLimit'));
 		const rows = shown.filter((row) => !availableOn(row, provider) && !copyOn(row, provider) && !(provider === 'rd' && isRdBlockedFilename(row.title))).slice(0, limit > 0 ? limit : undefined);
-		const own = beginRun();
+		const own = beginRun(provider);
 		if (!own) return;
 		let found = 0, asked = 0, pauses = 0;
 		const checkAll = async () => {
@@ -371,6 +372,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		} catch (error) {
 			Alert.alert(`Could not check ${label}`, error instanceof Error ? error.message : String(error));
 		} finally {
+			stopRun.current = null;
 			setRun(null);
 		}
 	};
@@ -427,6 +429,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		for (const provider of (['rd', 'ad', 'dl'] as const).filter((each) => connected[each] && !copyOn(row, each))) {
 			const { label } = PROVIDER_META[provider];
 			actions.push({ label: `Check ${label}`, onPress: () => void working(row, `Checking ${label}…`, `Could not check ${label}`, async () => {
+				if (addRuns.busy(provider)) throw new Error(RUN_BUSY);
 				const outcome = await addCached(provider, row.hash, false);
 				if (outcome === 'paused') throw new Error(`${label} is not taking adds right now. Try again in a few minutes.`);
 				search.mark(row.hash, provider, outcome === 'added');

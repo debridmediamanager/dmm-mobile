@@ -17,23 +17,23 @@ export const pause = (ms: number, signal: AbortSignal): Promise<void> =>
 		signal.addEventListener('abort', done);
 	});
 
-export const RUN_BUSY = 'Another run is still adding releases. Stop it, or let it finish first.';
+export const RUN_BUSY = 'Another run is still adding releases to this service. Stop it, or let it finish first.';
 
-/** The runs that add many releases, whichever screen started them: one at a time, since a provider counts the adds of all of them together. */
+/** The runs that add many releases, whichever screen started them: one at a time on a service, which counts the adds of all of them together. */
 export class AddRuns {
-	private active: AbortController | null = null;
+	private readonly active = new Set<ProviderId>();
 	private readonly nextAt = new Map<ProviderId, number>();
-	get busy(): boolean {
-		return this.active !== null;
+	busy(provider: ProviderId): boolean {
+		return this.active.has(provider);
 	}
 	async only<T>(provider: ProviderId, run: AbortController, work: () => Promise<T>): Promise<T> {
-		if (this.active) throw new Error(RUN_BUSY);
-		this.active = run;
+		if (this.busy(provider)) throw new Error(RUN_BUSY);
+		this.active.add(provider);
 		try {
 			await pause((this.nextAt.get(provider) ?? 0) - Date.now(), run.signal);
 			return await work();
 		} finally {
-			this.active = null;
+			this.active.delete(provider);
 			this.nextAt.set(provider, Date.now() + spacingFor(provider));
 		}
 	}
