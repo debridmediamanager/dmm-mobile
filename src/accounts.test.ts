@@ -37,6 +37,8 @@ const api = (): SessionApi => ({
 	addTorrentFile: vi.fn(),
 	addWebDownload: vi.fn(),
 	reinsertItem: vi.fn(),
+	heldLinks: vi.fn(),
+	cachedHashes: vi.fn(),
 	findRealDebridUncached: vi.fn(),
 });
 

@@ -7,6 +7,9 @@ import type { PickedFile } from './providerApi';
 import type { ConnectApp } from './setup';
 import type { StatusService } from './status';
 import type { Tracker } from './watched';
+import type { MusicRoute } from './web/components/music/routes';
+
+export type MusicPage = MusicRoute | { name: 'playing' };
 
 export type RootStackParamList = {
 	SignIn: undefined;
@@ -30,6 +33,14 @@ export type RootStackParamList = {
 	Anime: undefined;
 	/** DMM web's movie, season and anime pages: a title's releases, from DMM and the addons, to add or play. */
 	Releases: { kind: 'movie' | 'tv'; imdbId: string; title: string; season?: number; episode?: number } | { kind: 'anime'; slug: string; title: string };
+	/** DMM web's published hash lists: one at random, or a shared list's link. */
+	Hashlists: undefined;
+	/** One list: a shared link's `fragment`, or a published `page`'s file name. */
+	Hashlist: { fragment?: string; page?: string };
+	/** DMM web's ebooks and audiobooks. */
+	Books: undefined;
+	/** DMM web's music: its home, or one of its pages. */
+	Music: MusicPage | undefined;
 	/** DMM web's Settings for search, results and casting, and the DMM API key. */
 	Prefs: undefined;
 	/** DMM web's Transfers: what is on its way into Real-Debrid. */

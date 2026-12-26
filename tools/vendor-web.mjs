@@ -12,15 +12,19 @@ const MODULES = [
 	'utils/searchAvailability', 'utils/subtitleLanguageCache', 'utils/trackerStats', 'utils/seasonPaging', 'utils/searchNotice', 'utils/rdFilenameFilter', 'utils/originalAudio', 'utils/availabilityTokens', 'utils/episodeUtils', 'utils/reporterId', 'utils/nzbName', 'hooks/useExternalSources',
 	'utils/transferPhase', 'utils/transfers', 'utils/wantedUnread', 'utils/timeAgo', 'utils/zipEntry',
 	'utils/setupQuestionnaire', 'utils/rexCompose', 'utils/rexComposeLink', 'utils/sponsorProviders', 'utils/stremioLinks', 'services/sabnzbdProxy', 'services/rateLimit/configs',
+	'utils/hashlistSource', 'utils/mediaType', 'utils/score', 'utils/uniqueByHash',
+	'services/books/archive', 'services/books/locate', 'services/books/rar', 'services/books/bookSpan', 'services/books/audiobookMagnet', 'services/books/doi',
+	'components/music/player/queue', 'components/music/routes',
 ];
 /** Tests worth carrying: those that need only the modules here and their fixtures. */
-const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/putioRow', 'utils/rexComposeLink'];
+const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/putioRow', 'utils/rexComposeLink', 'components/music/player/queue'];
 /** The helpers a rex + zurg Compose project carries, read as text by DMM's /rex-zurg. */
 const SCRIPTS = ['setup', 'plex', 'webdav'];
 /** Written by hand for the app in src/webStubs: these reach the network, the DOM or web-only packages. */
 const STUBS = [
 	'services/allDebrid', 'services/easynews', 'services/nzb2rd', 'services/torbox', 'services/premiumize', 'services/offcloud',
 	'utils/token', 'utils/fetchWithRetry', 'utils/toastOptions', 'react-hot-toast',
+	'services/books/catalog', 'utils/siteMeta', 'utils/musicRows', 'pages/api/music/library',
 ];
 /** Modules that call DMM by path: their fetch becomes the app's, which knows the server (src/webStubs/dmmFetch.ts). */
 const FETCHES = ['utils/availability.ts'];

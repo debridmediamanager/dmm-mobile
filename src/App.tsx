@@ -82,6 +82,8 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 	// A magnet or .torrent opened from another app goes to Library's Add, which may not be mounted yet: Home comes first.
 	useEffect(() => {
 		const open = (url: string | null | undefined) => {
+			const list = discovery?.parseHashlistLink(url);
+			if (list) return navigation.navigate('Hashlist', list);
 			const link = parseIncomingLink(url);
 			if (link) navigation.navigate('Main', { screen: 'Library', params: { incoming: link.kind === 'magnet' ? { text: link.magnet } : { text: '', file: { uri: link.uri, name: link.name } } } });
 		};
@@ -195,6 +197,10 @@ export function AppNavigation() {
 						{discovery ? <Stack.Screen name="Shelves" component={discovery.ShelvesScreen} options={({ route }) => ({ title: route.params.title, headerShown: !Platform.isTV })} /> : null}
 						{discovery ? <Stack.Screen name="Anime" component={discovery.AnimeScreen} options={{ title: 'Anime', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Releases" component={discovery.ReleasesScreen} options={({ route }) => ({ title: route.params.title, headerShown: !Platform.isTV })} /> : null}
+						{discovery ? <Stack.Screen name="Hashlists" component={discovery.HashlistsScreen} options={{ title: 'Hash lists', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Hashlist" component={discovery.HashlistScreen} options={{ title: 'Hash list', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Books" component={discovery.BooksScreen} options={{ title: 'Books', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Music" component={discovery.MusicScreen} options={{ title: 'Music', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Prefs" component={discovery.PrefsScreen} options={{ title: 'Search and results', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Transfers" component={discovery.TransfersScreen} options={{ title: 'Transfers', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Requests" component={discovery.RequestsScreen} options={{ title: 'Requests', headerShown: !Platform.isTV }} /> : null}
@@ -218,6 +224,7 @@ export function AppNavigation() {
 				)}
 			</Stack.Navigator>
 			<StatusBar style={theme.dark ? 'light' : 'dark'} />
+			{discovery ? <discovery.MusicHost /> : null}
 		</NavigationContainer>
 		</TvScale>
 	);

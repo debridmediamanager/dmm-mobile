@@ -1,3 +1,4 @@
+import { findProgram } from './web/utils/programFiles';
 import type {
 	LibraryFile,
 	LibraryItem,
@@ -333,7 +334,7 @@ const adStatus = (row: Record<string, unknown>): LibraryStatus => {
 	return 'error';
 };
 
-const flattenAdFiles = (files: unknown[], parent = '', includeLinks = true): LibraryFile[] => {
+export const flattenAdFiles = (files: unknown[], parent = '', includeLinks = true): LibraryFile[] => {
 	const result: LibraryFile[] = [];
 	for (const raw of files) {
 		const file = assertObject(raw, 'ad');
@@ -959,7 +960,11 @@ async function detailRealDebrid(token: string, itemId: string, signal?: AbortSig
 		{ headers: authHeaders(token) },
 		signal
 	);
-	return normalizeRd(result.body, rdFiles(result.body, false));
+	const files = rdFiles(result.body, false);
+	const item = normalizeRd(result.body, files);
+	const links = asArray(result.body.links).length;
+	if (item.status === 'finished' && links > 0 && links < files.filter((file) => file.selected).length) item.notice = links === 1 ? 'Real-Debrid packed these files into one archive.' : 'Some of these files have expired.';
+	return item;
 }
 
 async function detailAllDebrid(token: string, itemId: string, signal?: AbortSignal): Promise<LibraryItem> {
@@ -1218,10 +1223,67 @@ export async function resolveFile(
 	}
 }
 
+/** The links Real-Debrid and AllDebrid keep for an item's files, before unrestricting: these do not expire while the item stays. */
+export async function heldLinks(token: string, item: LibraryItem, signal?: AbortSignal): Promise<{ name: string; url: string }[]> {
+	if (item.provider === 'rd') {
+		const { body } = await request<Record<string, unknown>>('rd', `${RD_BASE}/torrents/info/${encodeURIComponent(rawId(item.id, 'rd'))}`, { headers: authHeaders(token) }, signal);
+		const links = asArray<unknown>(body.links).filter((link): link is string => typeof link === 'string').map(normalizeRdLink);
+		const selected = rdFiles(body).filter((file) => file.selected);
+		// Fewer links than files: Real-Debrid packed them, and a link is an archive of them.
+		return links.map((url, index) => ({ url, name: selected.length === links.length ? selected[index].name : `${item.filename}${links.length > 1 ? ` ${index + 1}` : ''}.rar` }));
+	}
+	if (item.provider === 'ad') {
+		const result = await formRequest<{ status?: string; data?: unknown }>('ad', `${AD_BASE}/magnet/files`, token, { 'id[]': rawId(item.id, 'ad') }, signal);
+		const magnet = assertObject(asArray(assertObject(assertAd(result.body).data, 'ad').magnets)[0], 'ad');
+		return flattenAdFiles(asArray(magnet.files)).flatMap((file) => (file.link ? [{ name: file.name, url: file.link }] : []));
+	}
+	throw new ProviderApiError(item.provider, 'Only Real-Debrid and AllDebrid keep links.', 'unsupported');
+}
+
+/** The providers that say what they hold without adding it. Real-Debrid, AllDebrid and Debrid-Link do not. */
+export type ProbeProvider = 'tb' | 'pm' | 'oc';
+export interface CacheProbe {
+	cached: string[];
+	/** Malware named as the release, going by the files TorBox lists. */
+	fakes: string[];
+}
+
+/** Which of these hashes a provider holds, nothing added; DMM web's batch sizes. */
+export async function cachedHashes(provider: ProbeProvider, token: string, hashes: readonly string[], signal?: AbortSignal): Promise<CacheProbe> {
+	const found: CacheProbe = { cached: [], fakes: [] };
+	const size = provider === 'tb' ? 100 : 1000;
+	for (let at = 0; at < hashes.length; at += size) {
+		const batch = hashes.slice(at, at + size).map((hash) => hash.toLowerCase());
+		if (provider === 'tb') {
+			const { body } = await request<unknown>('tb', `${TB_BASE}/torrents/checkcached?hash=${batch.join(',')}&format=object&list_files=true`, { headers: authHeaders(token) }, signal);
+			const data = assertTorBox(body).data;
+			for (const [hash, row] of Object.entries(data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, { files?: unknown }>) : {})) {
+				const files = asArray<{ name?: unknown; size?: unknown }>(row?.files).map((file) => ({ path: String(file.name ?? ''), bytes: Number(file.size) || 0 }));
+				if (findProgram(files)?.fake) found.fakes.push(hash.toLowerCase());
+				else if (files.length) found.cached.push(hash.toLowerCase());
+			}
+		} else if (provider === 'pm') {
+			const body = assertPremiumize((await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/cache/check`, token, { 'items[]': batch }, signal)).body);
+			const answers = asArray<unknown>(body.response);
+			// Answers go by position: a list of another length says nothing about any one hash.
+			if (answers.length !== batch.length) throw new ProviderApiError('pm', 'Premiumize answered for other releases than asked.', 'invalid_response');
+			found.cached.push(...batch.filter((_hash, index) => answers[index] === true));
+		} else {
+			const body = assertOffcloud((await jsonRequest<Record<string, unknown>>('oc', `${OC_BASE}/cache`, token, { hashes: batch }, signal)).body);
+			const held = new Set(asArray<unknown>(body.cachedItems).map((hash) => String(hash).trim().toLowerCase()));
+			found.cached.push(...batch.filter((hash) => held.has(hash)));
+		}
+	}
+	return found;
+}
+
 export interface AddOptions {
 	/** TorBox and AllDebrid: add only what is cached already (a backup restore's default). */
 	cachedOnly?: boolean;
 }
+
+/** Debrid-Link refuses every further add: the day's quota is spent, or the endpoint is locked for an hour. */
+export const refusesFurtherAdds = (error: unknown): boolean => error instanceof ProviderApiError && error.provider === 'dl' && ['maxTorrent', 'floodDetected'].includes(error.code);
 
 const isVideoPath = (name: string): boolean => /\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|webm|mpg|mpeg|flv|vob|iso)$/i.test(name);
 
@@ -1233,6 +1295,21 @@ async function selectRdDefault(token: string, rdId: string, signal?: AbortSignal
 	const videos = files.filter((file) => isVideoPath(file.name));
 	await formRequest('rd', `${RD_BASE}/torrents/selectFiles/${encodeURIComponent(rdId)}`, token, { files: (videos.length ? videos : files).map((file) => file.id).join(',') }, signal);
 }
+
+/** Real-Debrid's 403: about the account or its address, never the file. */
+export const RD_REFUSED = 'Real-Debrid refused your account or network. Check that your premium is active, and try without a VPN.';
+
+/** One request with a provider's login, for the books adapters (src/bookProviders.ts). Nothing here is sent twice. */
+export const providerCall = {
+	rd: <T>(token: string, path: string, form?: Record<string, unknown>, method?: 'DELETE') =>
+		(form ? formRequest<T>('rd', `${RD_BASE}/${path}`, token, form) : request<T>('rd', `${RD_BASE}/${path}`, { method, headers: authHeaders(token) })).then(({ body }) => body),
+	/** AllDebrid's `data`; a refusal keeps its own code. */
+	ad: async <T>(token: string, path: string, form: Record<string, unknown>): Promise<T> => {
+		const { body } = await formRequest<{ status?: string; data?: T; error?: { code?: string } }>('ad', `${AD_BASE}/${path}`, token, form);
+		if (body?.status !== 'success' || !body.data) throw new ProviderApiError('ad', errorText(body?.error, 'AllDebrid rejected the request.'), String(body?.error?.code ?? 'provider_error'));
+		return body.data;
+	},
+};
 
 const rdAddedId = (body: Record<string, unknown>): string => {
 	if (typeof body.id !== 'string' || !body.id) throw new ProviderApiError('rd', 'Real-Debrid returned no torrent id.', 'invalid_response');

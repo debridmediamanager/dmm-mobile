@@ -5,8 +5,10 @@ import {
 	_testing,
 	addMagnet,
 	addTorrentFile,
+	cachedHashes,
 	findRealDebridUncached,
 	getLibraryDetail,
+	heldLinks,
 	listLibrary,
 	ProviderApiError,
 	reinsertItem,
@@ -599,5 +601,51 @@ describe('Real-Debrid past the last page', () => {
 		}));
 		await expect(findRealDebridUncached('token')).resolves.toEqual(new Set());
 		await expect(listLibrary('rd', 'token')).resolves.toHaveLength(2);
+	});
+});
+
+describe('links a provider keeps', () => {
+	const item = (provider: 'rd' | 'ad' | 'tb') => ({ id: `${provider}:1`, provider, filename: 'Pack' }) as LibraryItem;
+	it('names an archive of several files as one, and says so on the detail', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(rdArchived)));
+		const links = await heldLinks('t', item('rd'));
+		expect(links).toHaveLength((rdArchived as { links: string[] }).links.length);
+		expect(links[0].name).toBe('Pack.rar');
+		expect(links[0].url).toMatch(/^https:\/\/real-debrid\.com\/d\//);
+		expect((await getLibraryDetail('rd', 't', 'rd:1')).notice).toMatch(/one archive/);
+	});
+	it('names each Real-Debrid link after its file', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(rdMovie)));
+		expect((await heldLinks('t', item('rd')))[0].name).toMatch(/\.(mkv|mp4)$/);
+		expect((await getLibraryDetail('rd', 't', 'rd:1')).notice).toBeUndefined();
+	});
+	it('reads AllDebrid files and refuses the rest', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(adFilesFixture)));
+		for (const link of await heldLinks('t', item('ad'))) expect(link.url).toMatch(/^https:/);
+		await expect(heldLinks('t', item('tb'))).rejects.toThrow('Only Real-Debrid');
+	});
+});
+
+describe('what a provider holds', () => {
+	const hash = (n: number) => n.toString(16).padStart(40, '0');
+	const serve = (answers: (url: string, init: RequestInit) => unknown) => {
+		const mock = vi.fn(async (url: string, init: RequestInit) => jsonResponse(answers(url, init)));
+		vi.stubGlobal('fetch', mock);
+		return mock;
+	};
+	it('asks TorBox 100 at a time and names malware', async () => {
+		const mock = serve((url) => ({ success: true, data: url.includes(hash(0)) ? { [hash(1).toUpperCase()]: { files: [{ name: 'Film/Film.mkv', size: 9 }] }, [hash(2)]: { files: [{ name: 'The.Film.2025.1080p.WEB.h264-GRP.exe', size: 9 }] }, [hash(3)]: { files: [] } } : null }));
+		expect(await cachedHashes('tb', 't', Array.from({ length: 101 }, (_, n) => hash(n)))).toEqual({ cached: [hash(1)], fakes: [hash(2)] });
+		expect(mock).toHaveBeenCalledTimes(2);
+	});
+	it('reads Premiumize by position and refuses a list of another length', async () => {
+		serve(() => ({ status: 'success', response: [false, true] }));
+		expect((await cachedHashes('pm', 't', [hash(1), hash(2)])).cached).toEqual([hash(2)]);
+		await expect(cachedHashes('pm', 't', [hash(1)])).rejects.toThrow('other releases');
+	});
+	it('reads Offcloud’s hits', async () => {
+		const mock = serve(() => ({ cachedItems: [hash(2).toUpperCase()] }));
+		expect((await cachedHashes('oc', 't', [hash(1), hash(2)])).cached).toEqual([hash(2)]);
+		expect(JSON.parse(String(mock.mock.calls[0][1].body))).toEqual({ hashes: [hash(1), hash(2)] });
 	});
 });

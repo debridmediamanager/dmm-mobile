@@ -9,9 +9,14 @@ import {
 	addMagnet,
 	addTorrentFile,
 	addWebDownload,
+	cachedHashes,
 	findRealDebridUncached,
+	heldLinks,
+	refusesFurtherAdds,
 	reinsertItem,
 	type AddOptions,
+	type CacheProbe,
+	type ProbeProvider,
 	type PickedFile,
 	deleteLibraryItem,
 	getLibraryDetail,
@@ -50,7 +55,16 @@ export interface SessionApi {
 	addWebDownload: typeof addWebDownload;
 	reinsertItem: typeof reinsertItem;
 	findRealDebridUncached: typeof findRealDebridUncached;
+	heldLinks: typeof heldLinks;
+	cachedHashes: typeof cachedHashes;
 }
+
+export interface AddManyOptions extends AddOptions {
+	spacingMs?: number;
+	signal?: AbortSignal;
+}
+/** Why the entries left when a paced add was stopped are not added. */
+export const STOPPED = 'Stopped';
 
 export interface SessionSnapshot {
 	connected: Record<ProviderId, boolean>;
@@ -82,6 +96,8 @@ const defaultApi: SessionApi = withDemo({
 	addWebDownload,
 	reinsertItem,
 	findRealDebridUncached,
+	heldLinks,
+	cachedHashes,
 });
 
 const emptySnapshot = (): SessionSnapshot => ({
@@ -677,6 +693,23 @@ export class LibrarySession {
 		return url;
 	}
 
+	/** A provider login for a DMM route that acts with it. None goes out for the demo key, or where nothing syncs with DMM. */
+	async loginForDmm(provider: ProviderId): Promise<StoredCredential> {
+		await this.tokenFor(provider);
+		const credential = this.credentials[provider];
+		if (!this.sync || !credential || this.isDemo(provider)) throw new Error('This needs a provider login of your own.');
+		return credential;
+	}
+
+	async heldLinks(item: LibraryItem): Promise<{ name: string; url: string }[]> {
+		return this.api.heldLinks(await this.tokenFor(item.provider), item);
+	}
+
+	/** Which of these a provider holds; asked in the batches providerApi sends. */
+	async cachedHashes(provider: ProbeProvider, hashes: readonly string[], signal?: AbortSignal): Promise<CacheProbe> {
+		return this.api.cachedHashes(provider, await this.tokenFor(provider), hashes, signal);
+	}
+
 	async add(provider: ProviderId, magnet: string): Promise<void> {
 		await this.api.addMagnet(provider, await this.tokenFor(provider), magnet);
 		await this.refreshAfterAdd(provider);
@@ -688,22 +721,36 @@ export class LibrarySession {
 		setTimeout(() => void this.refreshProvider(provider), LATE_LISTING_MS);
 	}
 
-	/** Magnets, bare hashes and (TorBox) web links; the list refreshes once afterwards. */
-	async addMany(provider: ProviderId, entries: readonly AddEntry[], options: AddOptions = {}, onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
+	/** Magnets, bare hashes and (TorBox) web links; the list refreshes once afterwards. `spacingMs` paces them, `signal` stops the rest. */
+	async addMany(provider: ProviderId, entries: readonly AddEntry[], { spacingMs = 0, signal, ...options }: AddManyOptions = {}, onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
+		let refused: unknown = null;
+		let first = true;
 		try {
 			return await runBulk(
 				entries,
 				async (entry) => {
+					if (refused) throw refused;
+					if (spacingMs && !first && !signal?.aborted) {
+						await new Promise<void>((resolve) => {
+							const timer = setTimeout(resolve, spacingMs);
+							signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
+						});
+					}
+					if (signal?.aborted) throw new Error(STOPPED);
+					first = false;
 					const token = await this.tokenFor(provider);
 					if (entry.kind === 'url') {
 						if (provider !== 'tb') throw new Error('Only TorBox downloads web links.');
 						await this.api.addWebDownload(token, entry.url);
-					} else await this.api.addMagnet(provider, token, entry.kind === 'magnet' ? entry.magnet : entry.hash, undefined, options);
+					} else await this.api.addMagnet(provider, token, entry.kind === 'magnet' ? entry.magnet : entry.hash, undefined, options).catch((error) => {
+						if (refusesFurtherAdds(error)) refused = error;
+						throw error;
+					});
 				},
 				(entry) => (entry.kind === 'url' ? entry.url : entry.hash),
 				onProgress,
-				// RD answers parallel adds with a pause, and one put.io refusal stands every call down for a minute.
-				provider === 'rd' || provider === 'pt' ? 1 : 4
+				// RD answers parallel adds with a pause, DMM web paces Debrid-Link too, and one put.io refusal stands every call down for a minute.
+				provider === 'rd' || provider === 'dl' || provider === 'pt' ? 1 : 4
 			);
 		} finally {
 			await this.refreshAfterAdd(provider);
@@ -750,6 +797,25 @@ export class LibrarySession {
 			);
 		} finally {
 			await Promise.all([...new Set(items.map((item) => item.provider))].map((provider) => this.refreshProvider(provider)));
+		}
+	}
+
+	/** Same-hash rows into one, as DMM web merges them: a copy is deleted only once the one kept was reinserted. */
+	async merge(groups: readonly LibraryItem[][], onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
+		try {
+			return await runBulk(
+				groups,
+				async (group) => {
+					const keep = group[group.length - 1];
+					const token = await this.tokenFor(keep.provider);
+					if (keep.reinsertable) await this.api.reinsertItem(token, keep);
+					for (const copy of group.slice(0, -1)) await this.api.deleteLibraryItem(copy.provider, token, copy.id);
+				},
+				(group) => group[group.length - 1].title,
+				onProgress
+			);
+		} finally {
+			await Promise.all([...new Set(groups.map((group) => group[0].provider))].map((provider) => this.refreshProvider(provider)));
 		}
 	}
 

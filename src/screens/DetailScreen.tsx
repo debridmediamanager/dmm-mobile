@@ -207,7 +207,7 @@ export function DetailScreen({ route, navigation }: Props) {
 				<ProviderBadge provider={item.provider} />
 				<Text style={[styles.detailTitle, { color: theme.text }]}>{item.title}</Text>
 				<Text style={[styles.detailMeta, { color: theme.muted }]}>{statusLabel(item.status)} · {Math.round(item.progress)}% · {formatBytes(item.size)}</Text>
-				<Text style={[styles.detailMeta, { color: theme.muted }]}>{item.serviceStatus}</Text>
+				<Text style={[styles.detailMeta, { color: theme.muted }]}>{[item.serviceStatus, new Date(item.added).toLocaleDateString(), item.status === 'downloading' && item.speed ? `${formatBytes(item.speed)}/s` : '', item.status === 'downloading' && item.seeders !== undefined ? `${item.seeders} seeders` : ''].filter(Boolean).join(' · ')}</Text>
 				<View style={[styles.row, { marginTop: 16, flexWrap: 'wrap' }]}>
 					{/* A TV has no share sheet. */}
 					{Platform.isTV ? null : actionButton('share-variant', 'Magnet', 'Share item magnet', shareMagnet)}
@@ -217,9 +217,10 @@ export function DetailScreen({ route, navigation }: Props) {
 					{discovery?.canSendToRd(item, PROVIDERS.filter((provider) => snapshot.connected[provider])) ? actionButton('send-outline', discovery.SEND_LABEL, discovery.SEND_LABEL, () => setSending(true)) : null}
 					{discovery ? <discovery.CastButton target={{ item }} /> : null}
 					{item.reinsertable ? actionButton('restore', action === 'reinsert' ? 'Reinserting…' : 'Reinsert', 'Reinsert item', confirmReinsert, Boolean(action)) : null}
+					{discovery ? <discovery.ExportActions item={item} /> : null}
 					{actionButton('delete-outline', action === 'delete' ? 'Deleting…' : 'Delete', 'Delete item', confirmDelete, action === 'delete', theme.danger)}
 				</View>
-				{error ? <ErrorBanner message={error} /> : null}
+				{error || item.notice ? <ErrorBanner message={error || item.notice!} /> : null}
 				<View style={styles.detailSection}>
 					<View style={styles.rowBetween}><Text style={[styles.accountTitle, { color: theme.text }]}>Files</Text><Text style={[styles.detailMeta, { color: theme.muted }]}>{item.files.length}</Text></View>
 					{canSelect && item.files.length > 0 ? <View style={[styles.modalButtonRow, { marginTop: 8 }]}>

@@ -13,6 +13,7 @@ import { useAppTheme } from '../theme';
 import { canSendToRd } from '../transfers';
 import { DMM_ORIGIN } from '../tvLink';
 import { Pressable, QrCode, styles } from '../ui';
+import { BooksScreen } from './BooksScreen';
 import { BrowseScreen } from './BrowseScreen';
 import { CastButton } from './castParts';
 import { CastLinksScreen } from './CastLinksScreen';
@@ -25,6 +26,12 @@ import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './Explor
 import { AccountSwitcher, OtherSignIns } from './MoreAccounts';
 import { ListButton, MoreLists, OtherListScreen } from './OtherListScreen';
 import { LinkDeviceScreen } from './LinkDeviceScreen';
+import { ExportActions } from './ExportActions';
+import { parseHashlistLink } from '../hashlists';
+import { HashlistScreen, HashlistsScreen } from './HashlistScreens';
+import { musicPlayer } from '../musicStore';
+import { MusicHost } from './MusicHost';
+import { MusicScreen } from './MusicScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
 import { ReleasesScreen } from './ReleasesScreen';
@@ -38,10 +45,14 @@ import { ToolsScreen } from './ToolsScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
 export const discovery = DMM_PAGE_LINK === 'none' ? null : {
+	BooksScreen,
 	BrowseScreen,
 	ExploreScreen,
 	ShelvesScreen,
 	AnimeScreen,
+	MusicHost,
+	MusicScreen,
+	pauseMusic: () => musicPlayer.suspend(),
 	PrefsScreen,
 	ReleasesScreen,
 	FindReleases,
@@ -74,6 +85,10 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	WantedListsScreen,
 	WantedHistoryScreen,
 	WantedButton,
+	ExportActions,
+	HashlistScreen,
+	HashlistsScreen,
+	parseHashlistLink,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,
 	QrSheet,

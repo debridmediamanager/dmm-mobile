@@ -157,7 +157,7 @@ describe('the Trakt login in the saved state (remember across devices)', () => {
 		addTorrentFile: vi.fn(),
 		addWebDownload: vi.fn(),
 		reinsertItem: vi.fn(),
-		findRealDebridUncached: vi.fn(),
+		findRealDebridUncached: vi.fn(), heldLinks: vi.fn(), cachedHashes: vi.fn(),
 	});
 
 	beforeEach(() => {
