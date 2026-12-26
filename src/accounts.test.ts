@@ -15,6 +15,7 @@ import { SavedAccounts, unionStates } from './savedAccounts';
 import { LibrarySession, type SessionApi } from './session';
 import { _resetSettingsCache } from './settings';
 import type { CredentialStorage } from './storage';
+import { DMM_ORIGIN, OFFICIAL_DMM_ORIGIN, setDmmOrigin } from './tvLink';
 import { LoginNotAccepted, type BrowserState, type BrowserStateApi, type SyncIdentity } from './sync';
 
 const storage = (): CredentialStorage => {
@@ -82,6 +83,7 @@ beforeEach(() => {
 	_resetSettingsCache();
 });
 afterEach(() => {
+	setDmmOrigin(OFFICIAL_DMM_ORIGIN);
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
 });
@@ -598,6 +600,191 @@ describe('signing out while DMM answers', () => {
 		refused.clear();
 		await settle();
 		expect(rows['ad:eve']['tb:apiKey']).toBe('"eve-2"');
+	});
+});
+
+/** Holds back the next call of a mock, answer in hand, until told to let it go. */
+const holdNext = (mock: unknown) => {
+	const held = mock as Mock<(...args: any[]) => Promise<any>>;
+	const real = held.getMockImplementation()!;
+	let release = () => undefined as void;
+	held.mockImplementationOnce(async (...args) => {
+		const answer = await real(...args);
+		await new Promise<void>((resolve) => (release = resolve));
+		return answer;
+	});
+	return () => release();
+};
+const soon = () => vi.advanceTimersByTimeAsync(10);
+
+describe('a login that changed while DMM answered for the one before', () => {
+	const easynews = { 'en:account': '{"username":"u","password":"p"}', 'dmm:accounts:tb': JSON.stringify([{ id: 'cat', label: 'cat', keys: { 'tb:apiKey': '"cat-1"' }, savedAt: 1 }]) };
+	// put.io stays signed in, so nobody ever signs out of everything.
+	const start = async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('pt', 'ann-1');
+		await session.connect('tb', 'ann-1');
+		await settle();
+		Object.assign(rows['tb:ann'], easynews);
+		return { rows, sync, session };
+	};
+	const toBob = async (session: LibrarySession) => {
+		await session.disconnect('tb');
+		await session.connect('tb', 'bob-1');
+	};
+
+	it.each(['read', 'save'] as const)('takes no Easynews login or saved accounts of the last one from a %s', async (kind) => {
+		const { rows, sync, session } = await start();
+		const release = holdNext(sync.restore);
+		if (kind === 'read') void session.easynewsLogin();
+		else session.schedulePush(0);
+		await soon();
+		await toBob(session);
+		release();
+		await settle();
+		expect([session.easynews!.username, session.savedAccounts('tb')]).toEqual([null, []]);
+		expect(rows['tb:bob']).toEqual({ 'tb:apiKey': '"bob-1"', 'pt:accessToken': '"ann-1"' });
+	});
+
+	it('sends a login no more once it is disconnected', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await session.connect('tb', 'ann-2');
+		await settle();
+		delete rows['ad:ann'];
+		const release = holdNext(sync.restore);
+		vi.mocked(sync.restore).mockClear();
+		session.schedulePush(0);
+		await soon();
+		await session.disconnect('tb');
+		release();
+		await settle();
+		expect(sync.restore).not.toHaveBeenCalledWith({ service: 'tb', apiKey: 'ann-2' });
+	});
+
+	it('does not reconnect a provider disconnected while a sign-in was being restored', async () => {
+		const { rows, sync } = dmm({ 'rd:ann': { 'rd:accessToken': '"ann-2"', 'pt:accessToken': '"ann-1"', 'ad:apiKey': '"ann-3"' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('pt', 'ann-1');
+		const release = holdNext(sync.restore);
+		await session.connect('rd', 'ann-2');
+		await session.disconnect('pt');
+		release();
+		await settle();
+		expect(session.snapshot().connected).toMatchObject({ rd: true, ad: true, pt: false });
+		expect(rows['rd:ann']['pt:accessToken']).toBeUndefined();
+	});
+
+	it('calls off signing in to a saved account once everything else is signed out', async () => {
+		const provider = api();
+		const kept = storage();
+		const session = new LibrarySession(kept, provider, dmm({ 'rd:ann': { 'rd:accessToken': '"ann-1"', ...easynews } }).sync);
+		await session.connect('rd', 'ann-1');
+		await settle();
+		const release = holdNext(provider.validateCredential);
+		const outcome = expect(session.switchAccount('tb', 'cat')).rejects.toThrow('cancelled');
+		await soon();
+		await session.disconnect('rd');
+		release();
+		await outcome;
+		await settle();
+		expect(session.snapshot()).toMatchObject({ guest: false, connected: { tb: false, rd: false } });
+		expect(await kept.get('tb')).toBeNull();
+	});
+});
+
+describe('another DMM server', () => {
+	const OTHER = 'http://192.168.1.5:3000';
+	const start = async (there: Record<string, BrowserState> = {}) => {
+		const servers: Record<string, ReturnType<typeof dmm>> = { [OFFICIAL_DMM_ORIGIN]: dmm(), [OTHER]: dmm(there) };
+		const sync: BrowserStateApi = { restore: vi.fn((identity) => servers[DMM_ORIGIN].sync.restore(identity)), save: vi.fn((identities, state) => servers[DMM_ORIGIN].sync.save(identities, state)) };
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await session.connect('tb', 'ann-2');
+		await session.connect('pt', 'ann-3');
+		await settle();
+		return { session, sync, here: servers[OFFICIAL_DMM_ORIGIN], there: servers[OTHER] };
+	};
+
+	it('has every login read there before the first save to it', async () => {
+		const { session, there } = await start({ 'ad:ann': { 'ad:apiKey': '"ann-1"' }, 'tb:ann': { 'tb:apiKey': '"ann-2"', 'settings:unknown': '1' } });
+		setDmmOrigin(OTHER);
+		session.schedulePush();
+		await settle();
+		expect(there.rows['tb:ann']).toMatchObject({ 'ad:apiKey': '"ann-1"', 'settings:unknown': '1' });
+	});
+
+	it('gets nothing from a save begun for the server before', async () => {
+		const { session, sync, there } = await start();
+		const release = holdNext(sync.restore);
+		session.schedulePush(0);
+		await soon();
+		setDmmOrigin(OTHER);
+		release();
+		await soon();
+		expect(there.sync.save).not.toHaveBeenCalled();
+	});
+
+	it('still has to hear of a removal only the server before was told of', async () => {
+		const { session, sync, there } = await start({ 'ad:ann': { 'ad:apiKey': '"ann-1"', 'pt:accessToken': '"ann-3"' } });
+		await session.disconnect('pt');
+		const release = holdNext(sync.save);
+		await vi.advanceTimersByTimeAsync(2010);
+		setDmmOrigin(OTHER);
+		release();
+		session.schedulePush(0);
+		await settle();
+		expect(there.rows['ad:ann']['ad:apiKey']).toBe('"ann-1"');
+		expect(there.rows['ad:ann']['pt:accessToken']).toBeUndefined();
+	});
+});
+
+describe('a merge DMM did not take', () => {
+	it('is made again by the next save', async () => {
+		server();
+		const { rows, sync } = dmm({ 'dmm:key': { 'dmm:apiKey': '"key-1"', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await settle();
+		vi.mocked(sync.save).mockRejectedValueOnce(new Error('DMM answered 503'));
+		await session.sponsor!.link('key-1');
+		await settle();
+		expect(rows['dmm:key']).toEqual({ 'dmm:apiKey': '"key-1"', 'settings:unknown': '1' });
+		session.schedulePush();
+		await settle();
+		expect(rows['dmm:key']).toMatchObject({ 'rd:accessToken': '"ann-1"', 'settings:unknown': '1' });
+	});
+});
+
+describe('a switch and the library', () => {
+	it('puts the old account back when it could not be kept', async () => {
+		const kept = storage();
+		const session = new LibrarySession(kept, api(), dmm().sync);
+		await session.connect('tb', 'ann-1');
+		await session.refreshProvider('tb');
+		await settle();
+		vi.mocked(setItemAsync).mockRejectedValueOnce(new Error('store full'));
+		await expect(session.addAccount('tb', 'bob-1')).rejects.toThrow('store full');
+		await settle();
+		const { labels, items } = session.snapshot();
+		expect([labels.tb, items.map((item) => item.title), session.savedAccounts('tb')]).toEqual(['ann@example.com', ['ann-1'], []]);
+		expect(await kept.get('tb')).toContain('ann-1');
+	});
+
+	it('never shows the rows of one account under the name of the other', async () => {
+		const session = new LibrarySession(storage(), api(), dmm().sync);
+		await session.connect('tb', 'ann-1');
+		await session.refreshProvider('tb');
+		const seen = new Set<string>();
+		session.subscribe(() => {
+			const { labels, items } = session.snapshot();
+			for (const item of items) seen.add(`${labels.tb} ${item.title}`);
+		});
+		await session.addAccount('tb', 'bob-1');
+		await session.refreshProvider('tb');
+		expect([...seen]).toEqual(['bob@example.com bob-1']);
 	});
 });
 

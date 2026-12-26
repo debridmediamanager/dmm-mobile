@@ -42,6 +42,8 @@ export class SponsorAccount {
 	private readonly listeners = new Set<() => void>();
 	/** Disconnected here: the next save takes the key out of DMM's store too. */
 	removed = false;
+	/** Counts the keys linked and taken out here, to tell what was begun with another one (LibrarySession.scope). */
+	logins = 0;
 	version = 0;
 
 	constructor(private readonly changed: (linked?: boolean) => void, private readonly send: SponsorSend = dmmSend, private readonly store = secureStore, private readonly now: () => number = Date.now) {}
@@ -88,6 +90,7 @@ export class SponsorAccount {
 		const { status, data } = await this.exchange(apiKey);
 		if (!data?.isSponsor || !data.token) throw new Error(data?.error || `DMM answered ${status} for that key.`);
 		this.removed = false;
+		this.logins++;
 		await this.save({ apiKey, token: data.token, expiresAt: this.expiry(data) });
 		this.changed(true);
 	}
@@ -95,6 +98,7 @@ export class SponsorAccount {
 	async disconnect(): Promise<void> {
 		await this.load();
 		this.removed = true;
+		this.logins++;
 		await this.save(this.stored.apiKey ? { declined: this.stored.apiKey } : {});
 		this.changed();
 	}
