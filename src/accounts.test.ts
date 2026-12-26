@@ -258,6 +258,32 @@ describe('disconnecting during an account switch', () => {
 	});
 });
 
+describe('what is meant for one account', () => {
+	it('is never added to another', async () => {
+		const provider = api();
+		const session = new LibrarySession(storage(), provider, dmm().sync);
+		await session.connect('rd', 'ann-1');
+		const ann = (await session.providerAccount('rd'))!;
+		expect(ann).toEqual({ id: 'ann', token: 'ann-1' });
+		await session.add('rd', 'HASH', ann.id);
+		expect(provider.addMagnet).toHaveBeenCalledTimes(1);
+		await session.addAccount('rd', 'bob-1');
+		await expect(session.add('rd', 'HASH', ann.id)).rejects.toThrow('another account');
+		expect(provider.addMagnet).toHaveBeenCalledTimes(1);
+		await session.disconnect('rd');
+		expect(await session.providerAccount('rd')).toBeNull();
+	});
+
+	it('finds whose a login from an older install is', async () => {
+		const kept = storage();
+		await kept.set('rd', 'ann-1');
+		const session = new LibrarySession(kept, api(), dmm().sync);
+		await session.loadCredentials();
+		expect(await session.providerAccount('rd')).toEqual({ id: 'ann', token: 'ann-1' });
+		await session.add('rd', 'HASH', 'ann');
+	});
+});
+
 describe('saving across logins', () => {
 	it('does not overwrite what a new login could not read yet', async () => {
 		// A provider's outage reads as a refused login at DMM: the row behind it is unread, not empty.

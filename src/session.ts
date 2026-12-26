@@ -305,6 +305,15 @@ export class LibrarySession {
 		return !this.tokens[provider] || this.isDemo(provider) ? null : this.tokenFor(provider);
 	}
 
+	/** Whose account a provider is signed in to, with its key; null as `providerToken`. For what may reach the account only later (`add`). */
+	async providerAccount(provider: ProviderId): Promise<{ id: string; token: string } | null> {
+		const signedIn = (await this.providerToken(provider)) && this.credentials[provider];
+		if (!signedIn) return null;
+		// Installs from before accounts were told apart kept no id.
+		signedIn.id ??= (await this.api.validateCredential(provider, signedIn.token)).id;
+		return signedIn.id ? { id: signedIn.id, token: signedIn.token } : null;
+	}
+
 	private currentToken(provider: ProviderId): string {
 		const token = this.tokens[provider];
 		if (!token) throw new Error('Connect this provider in Accounts first.');
@@ -741,8 +750,11 @@ export class LibrarySession {
 		return this.api.cachedHashes(provider, await this.tokenFor(provider), hashes, signal);
 	}
 
-	async add(provider: ProviderId, magnet: string): Promise<void> {
-		await this.api.addMagnet(provider, await this.tokenFor(provider), magnet);
+	/** `account`: the only one it is meant for. */
+	async add(provider: ProviderId, magnet: string, account?: string): Promise<void> {
+		const token = await this.tokenFor(provider);
+		if (account !== undefined && this.credentials[provider]?.id !== account) throw new Error('This was meant for another account. Switch to it first.');
+		await this.api.addMagnet(provider, token, magnet);
 		await this.refreshAfterAdd(provider);
 	}
 
