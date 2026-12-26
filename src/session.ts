@@ -371,6 +371,24 @@ export class LibrarySession {
 		return stateFromApp(this.credentials, await loadSettings());
 	}
 
+	/** One provider's login, renewed if due, for a DMM call that acts with it (DMM Cast). The demo key is none. */
+	async login(provider: ProviderId): Promise<StoredCredential> {
+		await this.tokenFor(provider);
+		if (this.isDemo(provider)) throw new Error('The demo library has no provider login.');
+		return { ...this.credentials[provider]!, ...(this.labels[provider] ? { label: this.labels[provider] } : {}) };
+	}
+
+	/** Everything DMM web would remember across devices that this device holds: what a TV linked from here is given. */
+	async deviceState(): Promise<BrowserState> {
+		await Promise.all([webPrefs.load(), this.sponsor?.load()]);
+		return { ...webPrefs.state(), ...stateFromApp(this.credentials, await loadSettings()), ...this.trakt?.state(), ...this.sponsor?.state() };
+	}
+
+	/** DMM's saved Easynews login (`en:account`), which the app has no library for; null when none is saved. */
+	async savedEasynews(): Promise<string | null> {
+		return (await this.pull())?.['en:account'] ?? null;
+	}
+
 	/** DMM's saved state behind this device's logins, read fresh; null when nothing syncs or nothing is saved. */
 	private async pull(): Promise<BrowserState | null> {
 		const [identity] = this.titleIdentities();

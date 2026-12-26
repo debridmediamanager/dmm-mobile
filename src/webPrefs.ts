@@ -23,6 +23,14 @@ export const PREFS = {
 	episodeMaxSize: '0',
 	otherStreamsLimit: '5',
 	hideCastOption: 'false',
+	// Per DMM Cast service; '' = never set, which keeps what that profile already has.
+	'hide4k:rd': '',
+	'hide4k:ad': '',
+	'hide4k:tb': '',
+	'hide4k:pm': '',
+	'hide4k:oc': '',
+	'hide4k:dl': '',
+	'hide4k:en': '',
 	availabilityCheckLimit: '0',
 	includeTrackerStats: 'false',
 	enableTorrentio: 'true',
@@ -114,6 +122,11 @@ export class WebPrefs {
 	/** What a save across devices carries: only what was changed here. */
 	pending(): BrowserState {
 		return Object.fromEntries([...this.changed].map((name) => [webKey(name), this.get(name)]));
+	}
+
+	/** Every setting that was ever set, for a TV linked from this device. */
+	state(): BrowserState {
+		return Object.fromEntries(NAMES.flatMap((name) => (this.values[name] === undefined ? [] : [[webKey(name), this.values[name]!]])));
 	}
 
 	/** DMM saved `sent`; a setting changed again meanwhile stays pending. */

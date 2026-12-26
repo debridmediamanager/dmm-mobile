@@ -1,0 +1,87 @@
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { easynewsLogin, type CastLogin, type CastService } from './cast';
+
+/**
+ * This device's DMM Cast tokens, one per account, and the Easynews login cast with. They stay on the device, as
+ * DMM web keeps its cast tokens in one browser; the token is the same every time an account is set up.
+ */
+interface Saved {
+	tokens: Partial<Record<CastService, { token: string; account: string }>>;
+	easynews?: { username: string; password: string };
+}
+export interface CastStoreFile {
+	read(): Promise<string | null>;
+	write(text: string): Promise<void>;
+}
+const KEY = 'dmm.library.cast';
+const secureFile: CastStoreFile = {
+	read: async () => (Platform.OS === 'web' ? null : SecureStore.getItemAsync(KEY)),
+	write: async (text) => {
+		if (Platform.OS !== 'web') await SecureStore.setItemAsync(KEY, text);
+	},
+};
+
+/** Which account a login is, without keeping any of it: its name, or a short digest of a pasted key. */
+export function accountOf(login: CastLogin): string {
+	if (login.label) return login.label;
+	let digest = 5381;
+	for (const char of login.refresh ?? login.token) digest = ((digest * 33) ^ char.charCodeAt(0)) >>> 0;
+	return `#${digest.toString(36)}`;
+}
+
+export class CastStore {
+	private saved: Promise<Saved> | null = null;
+	constructor(private readonly file: CastStoreFile = secureFile) {}
+
+	private load(): Promise<Saved> {
+		this.saved ??= this.file.read().then((raw) => (raw ? (JSON.parse(raw) as Saved) : { tokens: {} })).catch(() => ({ tokens: {} }));
+		return this.saved;
+	}
+	private async save(next: Saved): Promise<void> {
+		this.saved = Promise.resolve(next);
+		await this.file.write(JSON.stringify(next));
+	}
+
+	/** The token of this very account; another account's is not offered. */
+	async token(service: CastService, login: CastLogin): Promise<string | null> {
+		const entry = (await this.load()).tokens[service];
+		return entry && entry.account === accountOf(login) ? entry.token : null;
+	}
+	async setToken(service: CastService, login: CastLogin, token: string): Promise<void> {
+		const saved = await this.load();
+		await this.save({ ...saved, tokens: { ...saved.tokens, [service]: { token, account: accountOf(login) } } });
+	}
+
+	async easynews(): Promise<{ username: string; password: string } | null> {
+		return (await this.load()).easynews ?? null;
+	}
+	async setEasynews(account: { username: string; password: string } | null): Promise<void> {
+		const { easynews: _old, ...saved } = await this.load();
+		const { en: _token, ...tokens } = saved.tokens;
+		await this.save(account ? { ...saved, easynews: account } : { tokens });
+	}
+}
+export const castStore = new CastStore();
+
+/** DMM web's `en:account`: JSON `{ username, password }`. */
+export function readEasynews(raw: string | null | undefined): { username: string; password: string } | null {
+	if (!raw) return null;
+	try {
+		const { username, password } = JSON.parse(raw) as { username?: unknown; password?: unknown };
+		return typeof username === 'string' && typeof password === 'string' && username && password ? { username, password } : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The login a service casts with: the app's own, or for Easynews the one kept here, else DMM's saved one. */
+export async function castLogin(service: CastService, app: { login(provider: Exclude<CastService, 'en'>): Promise<CastLogin>; savedEasynews(): Promise<string | null> }, store: CastStore = castStore): Promise<CastLogin | null> {
+	if (service !== 'en') return app.login(service);
+	let account = await store.easynews();
+	if (!account) {
+		account = readEasynews(await app.savedEasynews().catch(() => null));
+		if (account) await store.setEasynews(account);
+	}
+	return account ? easynewsLogin(account.username, account.password) : null;
+}
