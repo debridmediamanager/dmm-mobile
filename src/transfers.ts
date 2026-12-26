@@ -1,4 +1,4 @@
-import { callDmm, DmmError, errorText, type DmmFetch } from './dmmCall';
+import { callDmm, DmmError, type DmmFetch } from './dmmCall';
 import type { CacheStore } from './titleIndex';
 import { DMM_ORIGIN } from './tvLink';
 import type { TransferRow, TransfersResponse } from './web/utils/transfers';
@@ -191,4 +191,4 @@ export class TransferTracker {
 	}
 }
 
-export { DmmError, errorText };
+export { DmmError };

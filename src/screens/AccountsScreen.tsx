@@ -10,6 +10,7 @@ import { checkDmmServer, DMM_ORIGIN, normalizeDmmOrigin, OFFICIAL_DMM_ORIGIN } f
 import { CredentialInput, ErrorBanner, Pressable, Screen, styles, TextField, TvLinkPanel, useLayout } from '../ui';
 import { AccountPlan } from './AccountPlan';
 import { discovery } from './discovery';
+import { errorText } from '../offline';
 
 export function AccountsScreen() {
 	const theme = useAppTheme();
@@ -32,7 +33,7 @@ export function AccountsScreen() {
 					{snapshot.failures.length > 0 ? <ErrorBanner message={snapshot.failures.map((failure) => `${PROVIDER_META[failure.provider].label}: ${failure.message}`).join('\n')} /> : null}
 					{/* The demo library is for anyone without a debrid account, App Review included: a button every user sees, not a key to know. */}
 					{ready && !signedIn ? (
-						<Pressable accessibilityRole="button" accessibilityLabel="Try the demo library" onPress={() => void connect('tb', DEMO_KEY).catch((caught) => Alert.alert('Could not open the demo', caught instanceof Error ? caught.message : String(caught)))} style={[styles.outlineButton, { borderColor: theme.accent, alignSelf: 'flex-start', marginTop: 8 }]}>
+						<Pressable accessibilityRole="button" accessibilityLabel="Try the demo library" onPress={() => void connect('tb', DEMO_KEY).catch((caught) => Alert.alert('Could not open the demo', errorText(caught)))} style={[styles.outlineButton, { borderColor: theme.accent, alignSelf: 'flex-start', marginTop: 8 }]}>
 							<Text style={[styles.outlineButtonText, { color: theme.accent }]}>Try the demo library</Text>
 						</Pressable>
 					) : null}
@@ -46,7 +47,7 @@ export function AccountsScreen() {
 					{/* On a TV the phone does the signing in; connected providers are listed to disconnect, all of them when typing a key. */}
 					{PROVIDERS.filter((provider) => !Platform.isTV || keyEntry || snapshot.connected[provider]).map((provider) => (
 						<Fragment key={provider}>
-							<AccountRow provider={provider} connected={snapshot.connected[provider]} label={snapshot.labels[provider]} error={snapshot.failures.find((failure) => failure.provider === provider)?.message} onConnect={(credential) => connect(provider, credential)} onDisconnect={() => new Promise<void>((resolve) => Alert.alert(`Disconnect ${PROVIDER_META[provider].label}?`, `The saved credential and this provider’s in-memory library rows will be deleted.${last ? ' It is the last one here, so everything else signed in on this device goes with it.' : ''}`, [{ text: 'Cancel', style: 'cancel', onPress: () => resolve() }, { text: 'Disconnect', style: 'destructive', onPress: () => { void disconnect(provider).catch((caught) => Alert.alert('Disconnect failed', caught instanceof Error ? caught.message : 'Could not disconnect this provider.')).finally(resolve); } }]))} busy={snapshot.loading[provider]} />
+							<AccountRow provider={provider} connected={snapshot.connected[provider]} label={snapshot.labels[provider]} error={snapshot.failures.find((failure) => failure.provider === provider)?.message} onConnect={(credential) => connect(provider, credential)} onDisconnect={() => new Promise<void>((resolve) => Alert.alert(`Disconnect ${PROVIDER_META[provider].label}?`, `The saved credential and this provider’s in-memory library rows will be deleted.${last ? ' It is the last one here, so everything else signed in on this device goes with it.' : ''}`, [{ text: 'Cancel', style: 'cancel', onPress: () => resolve() }, { text: 'Disconnect', style: 'destructive', onPress: () => { void disconnect(provider).catch((caught) => Alert.alert('Disconnect failed', errorText(caught, 'Could not disconnect this provider.'))).finally(resolve); } }]))} busy={snapshot.loading[provider]} />
 							{snapshot.connected[provider] ? <AccountPlan key={snapshot.labels[provider]} provider={provider} /> : null}
 							{discovery ? <discovery.AccountSwitcher provider={provider} /> : null}
 						</Fragment>
@@ -105,7 +106,7 @@ function DmmServer({ origin, onSaved }: { origin: string; onSaved: (origin: stri
 			onSaved(await saveDmmOrigin(next));
 			setText(next === OFFICIAL_DMM_ORIGIN ? '' : next);
 		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : 'Could not use that server.');
+			setError(errorText(caught, 'Could not use that server.'));
 		} finally {
 			setSaving(false);
 		}

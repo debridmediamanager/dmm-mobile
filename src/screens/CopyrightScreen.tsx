@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { errorText } from '../dmmCall';
+import { errorText } from '../offline';
 import { canSend, EMPTY_NOTICE, MAX_LENGTH, receiptText, sendNotice, type Notice, type NoticeReceipt } from '../takedown';
 import { CopyRow, Heading, Note, ToolButton, ToolField, ToolPage, ToolSwitch } from './toolParts';
 

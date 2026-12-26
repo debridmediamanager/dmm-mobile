@@ -10,6 +10,7 @@ import { DMM_ORIGIN } from '../tvLink';
 import { QrSheet } from './QrSheet';
 import { EmptyState, ErrorBanner, Pressable, Screen, SearchField, styles } from '../ui';
 import { webPrefs } from '../webPrefs';
+import { errorText } from '../offline';
 
 const ROW = 64;
 const DEBOUNCE_MS = 300;
@@ -66,7 +67,7 @@ export function SearchScreen() {
 		try {
 			await Linking.openURL(await dmmPageUrl(row.path, await browserState()));
 		} catch (error) {
-			Alert.alert('Could not open DMM', error instanceof Error ? error.message : String(error));
+			Alert.alert('Could not open DMM', errorText(error));
 		} finally {
 			setOpening(null);
 		}

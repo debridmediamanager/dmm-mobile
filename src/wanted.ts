@@ -1,5 +1,5 @@
 import type { SimklForDmm } from './simkl';
-import { callDmm, DmmError, errorText, type DmmFetch } from './dmmCall';
+import { callDmm, DmmError, type DmmFetch } from './dmmCall';
 import type { SeasonProgress } from './web/utils/wantedProgress';
 import { wantedUnread, type WantedSummary, type WantedUnread } from './web/utils/wantedUnread';
 
@@ -216,7 +216,7 @@ export const simklListUrl = (owner: number, id: number): string => `https://simk
  * src/services/wantedLists.ts), and a DMM that takes a link from the app says so (needsSimklLink). An older one needs
  * the sign-in made on its site.
  */
-export const needsSimklOnDmm = (error: unknown): boolean => /Sign in to Simkl on DMM/.test(errorText(error));
+export const needsSimklOnDmm = (error: unknown): boolean => error instanceof Error && /Sign in to Simkl on DMM/.test(error.message);
 
 export const needsSimklLink = (error: unknown): boolean => error instanceof DmmError && error.data?.simklSignIn === true;
 

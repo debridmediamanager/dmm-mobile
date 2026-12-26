@@ -3,7 +3,8 @@ import { ActivityIndicator, Alert, FlatList, RefreshControl, Switch, Text, View 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import { confirmNativeAction } from '../confirmAction';
-import { DmmError, errorText } from '../dmmCall';
+import { DmmError } from '../dmmCall';
+import { errorText } from '../offline';
 import type { RootStackParamList } from '../navigation';
 import { boardFacts, boardLabel, canFulfil, canWithdraw, failureOf, fetchBoard, fetchLeaders, fetchMine, fetchSends, fileRequest, fulfil, linkSends, mineLabel, thank, towardReward, withdraw, type FulfillerStats, type Leader, type PublicRequest, type RdLogin } from '../requests';
 import { readValue } from '../sync';

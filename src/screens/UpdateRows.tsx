@@ -4,6 +4,7 @@ import * as Updates from 'expo-updates';
 import { useAppTheme } from '../theme';
 import { autoFixesOn, fixesAvailable, setAutoFixes } from '../updates';
 import { FilterButton } from '../ui';
+import { errorText } from '../offline';
 
 /** Builds one Settings row; SettingsScreen passes its own so these look like the rest. */
 export type SettingsRow = (title: string, detail: string, control: ReactNode) => ReactNode;
@@ -19,7 +20,7 @@ export function UpdateRows({ row }: { row: SettingsRow }) {
 	// Get fixes automatically: null until read.
 	const [autoFixes, setAutoFixesState] = useState<boolean | null>(null);
 	useEffect(() => void (fixesAvailable() && autoFixesOn().then(setAutoFixesState)), []);
-	const switchAutoFixes = (on: boolean) => void setAutoFixes(on).then(() => setAutoFixesState(on), (caught) => Alert.alert('Could not save the setting', caught instanceof Error ? caught.message : String(caught)));
+	const switchAutoFixes = (on: boolean) => void setAutoFixes(on).then(() => setAutoFixesState(on), (caught) => Alert.alert('Could not save the setting', errorText(caught)));
 
 	// With fixes on, the app also checks on every start and applies a downloaded update on the next one; this is for a TV left running.
 	const updateApp = async () => {
@@ -29,7 +30,7 @@ export function UpdateRows({ row }: { row: SettingsRow }) {
 			if ((await Updates.checkForUpdateAsync()).isAvailable) await Updates.fetchUpdateAsync();
 			else Alert.alert('DMM Mobile is up to date');
 		} catch (caught) {
-			Alert.alert('Could not check for updates', caught instanceof Error ? caught.message : String(caught));
+			Alert.alert('Could not check for updates', errorText(caught));
 		} finally {
 			setChecking(false);
 		}

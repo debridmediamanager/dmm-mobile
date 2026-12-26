@@ -12,6 +12,7 @@ import { watched } from '../watched';
 import { useCalendar, useLibraryTitles, useOpenCopy, useWatch } from './hooks';
 import { TvHeading } from './ListsScreen';
 import { Poster } from './TitlesView';
+import { errorText } from '../offline';
 
 const PADDING = 12;
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
@@ -82,7 +83,7 @@ export function CalendarScreen({ navigation }: NativeStackScreenProps<RootStackP
 		}
 		setOpening(key);
 		void openCopy(state.held.item, (files) => files.find((file) => file.id === state.held.file.id))
-			.catch((caught) => Alert.alert('Could not open it', caught instanceof Error ? caught.message : String(caught)))
+			.catch((caught) => Alert.alert('Could not open it', errorText(caught)))
 			.finally(() => setOpening(''));
 	};
 

@@ -6,10 +6,11 @@ import { useAppTheme } from '../theme';
 import { Icon, Pressable, Screen, styles, TextField, useLayout, type IconName } from '../ui';
 import { TvHeading } from './ListsScreen';
 import { QrSheet } from './QrSheet';
+import { errorText } from '../offline';
 
 // The Tools screens' common pieces. Only discovery's screens import this: it stays out of the Apple bundle with them.
 export const toolEdges = Platform.isTV ? (['top', 'bottom'] as const) : (['bottom'] as const);
-export const reasonOf = (caught: unknown): string => (caught instanceof Error ? caught.message : String(caught));
+export const reasonOf = (caught: unknown): string => errorText(caught);
 
 const OpenLink = createContext<(title: string, url: string) => void>(() => undefined);
 /** Opens a page. A TV has no browser, so it shows a QR code: public addresses only, never one with a key in it. */

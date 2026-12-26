@@ -15,12 +15,13 @@ import { useLibraryTitles } from './hooks';
 import { TvHeading } from './ListsScreen';
 import { QrSheet } from './QrSheet';
 import { Poster } from './TitlesView';
+import { errorText } from '../offline';
 
 const PADDING = 12;
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const idle = () => () => undefined;
 
-const failed = (error: unknown) => Alert.alert('Could not add it', error instanceof Error ? error.message : String(error));
+const failed = (error: unknown) => Alert.alert('Could not add it', errorText(error));
 
 /** DMM web's /calendar: every show's episodes, the last 7 days and the next 7; a row opens the show. */
 export function ScheduleScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'Schedule'>) {
@@ -61,7 +62,7 @@ export function ScheduleScreen({ navigation }: NativeStackScreenProps<RootStackP
 			setWanted(await fetchWantedShows(token));
 			setWantedState({ reading: false, error: '' });
 		} catch (caught) {
-			setWantedState({ reading: false, error: caught instanceof Error ? caught.message : String(caught) });
+			setWantedState({ reading: false, error: errorText(caught) });
 		}
 	};
 	const addToGoogle = (ep: ScheduledEpisode) => {

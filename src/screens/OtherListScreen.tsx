@@ -13,6 +13,7 @@ import { useRead } from './ExploreScreen';
 import { useLibraryTitles, useTrackerLists } from './hooks';
 import { FollowSimklList } from './WantedScreen';
 import { count, entryCard, ListRow, PosterGrid, TvHeading } from './ListsScreen';
+import { errorText } from '../offline';
 
 const PADDING = 12;
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
@@ -104,7 +105,7 @@ export function ListButton({ imdbId, kind }: { imdbId: string; kind: 'movie' | '
 		if (busy) return;
 		setBusy(true);
 		void job()
-			.catch((error) => Alert.alert('Could not change the list', error instanceof Error ? error.message : String(error)))
+			.catch((error) => Alert.alert('Could not change the list', errorText(error)))
 			.finally(() => setBusy(false));
 	};
 	const entry = async (): Promise<ListEntry> => {

@@ -7,6 +7,7 @@ import { LoginRefused } from '../music';
 import { musicLogin, musicPlayer, resetMusic } from '../musicStore';
 import Video, { type PlayerRef } from '../video';
 import { trackTitle } from '../web/components/music/utils';
+import { errorText } from '../offline';
 
 /** Music's player, over every page while a track is loaded: it hands the queue's track to the device and reports back. */
 export function MusicHost() {
@@ -67,7 +68,7 @@ function BackgroundPlayer({ native }: { native: NonNullable<typeof backgroundMus
 			loaded.current = source.id;
 			void native
 				.load({ ...source, title: now ? trackTitle(now.track) : '', artist: now?.album.artist ?? '', album: now?.album.album ?? '', artwork: now?.album.coverUrl ?? undefined })
-				.catch((error: unknown) => musicPlayer.onError(source.id, error instanceof Error ? error.message : String(error)));
+				.catch((error: unknown) => musicPlayer.onError(source.id, errorText(error)));
 		} else if (loaded.current) {
 			// The next track's link is on its way: only quiet, since a stopped service cannot start again in the background.
 			if (isLoading) return void native.pause().catch(() => undefined);

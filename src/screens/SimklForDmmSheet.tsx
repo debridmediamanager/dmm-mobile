@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Platform, Text, View } from 'react-native';
-import { errorText } from '../dmmCall';
+import { errorText } from '../offline';
 import { awaitSimklLink, SIMKL_READ, simklForDmm, startSimklLink, type SimklForDmm, type TrackerLink } from '../simkl';
 import { useAppTheme } from '../theme';
 import { Pressable, QrCode, styles, TvScale, useSheetStyles } from '../ui';

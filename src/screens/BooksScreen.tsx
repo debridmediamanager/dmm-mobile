@@ -16,11 +16,12 @@ import { useRead } from './ExploreScreen';
 import { TvHeading } from './ListsScreen';
 import { QrSheet } from './QrSheet';
 import { whileSame } from '../dmmCall';
+import { errorText } from '../offline';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
 const COUNTED: [BookProvider, string][] = [['tb', 'TorBox'], ['pm', 'Premiumize and Offcloud'], ['rd', 'Real-Debrid'], ['ad', 'AllDebrid']];
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const messageOf = errorText;
 const none = () => () => undefined;
 const zero = () => 0;
 

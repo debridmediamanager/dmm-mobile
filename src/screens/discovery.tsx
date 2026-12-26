@@ -41,6 +41,7 @@ import { SEND_LABEL, SendToRd, TransfersScreen } from './TransfersScreen';
 import { WantedButton, WantedUnreadBanner, WantedHistoryScreen, WantedListsScreen, WantedScreen } from './WantedScreen';
 import { StatusScreen } from './StatusScreen';
 import { ToolsScreen } from './ToolsScreen';
+import { errorText } from '../offline';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
 export const discovery = DMM_PAGE_LINK === 'none' ? null : {
@@ -124,7 +125,7 @@ function OnDmm({ imdbId, kind }: { imdbId: string; kind: 'movie' | 'tv' }) {
 		try {
 			await Linking.openURL(await dmmPageUrl(path, await browserState()));
 		} catch (error) {
-			Alert.alert('Could not open DMM', error instanceof Error ? error.message : String(error));
+			Alert.alert('Could not open DMM', errorText(error));
 		} finally {
 			setOpening(false);
 		}

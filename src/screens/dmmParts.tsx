@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
-import { errorText, http, LoginChanged, whileSame } from '../dmmCall';
+import { http, LoginChanged, whileSame } from '../dmmCall';
+import { errorText } from '../offline';
 import { searchTitles, type SearchRow } from '../search';
 import { searchToken } from '../searchToken';
 import { useAppTheme } from '../theme';

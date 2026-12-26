@@ -18,6 +18,7 @@ import type { QueuedTrack } from '../web/components/music/types';
 import { albumItems, catalogAlbum, formatDuration, rowItem, trackRef, trackTitle } from '../web/components/music/utils';
 import { HubRow, useRead } from './ExploreScreen';
 import { TvHeading } from './ListsScreen';
+import { errorText } from '../offline';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -26,7 +27,7 @@ const SHELF_CARD = 124;
 const TYPES: [AlbumType, string][] = [['all', 'All'], ['album', 'Albums'], ['ep', 'EPs'], ['single', 'Singles'], ['compilation', 'Compilations']];
 const SORTS: [AlbumSort, string][] = [['name', 'Name'], ['artist', 'Artist'], ['year', 'Year'], ['recent', 'Newest here']];
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const messageOf = errorText;
 const orAlert = (title: string) => (error: unknown) => Alert.alert(title, messageOf(error));
 
 type Open = (page: MusicPage) => void;

@@ -7,6 +7,7 @@ import { canSaveFiles, pickFolder, saveText } from '../saveFiles';
 import { useAppTheme } from '../theme';
 import { ActionSheet, Icon, Pressable, styles } from '../ui';
 import { http, whileSame } from '../dmmCall';
+import { errorText } from '../offline';
 
 const DOWNLOAD_PAGE: Partial<Record<LibraryItem['provider'], (links: string[]) => string>> = {
 	rd: (links) => `https://real-debrid.com/downloader?links=${encodeURIComponent(links.slice(0, 553).join('\n'))}`,
@@ -40,7 +41,7 @@ export function ExportActions({ item }: { item: LibraryItem }) {
 		setBusy(what);
 		work()
 			.then((done) => done && Alert.alert(done))
-			.catch((error) => Alert.alert('Could not export', error instanceof Error ? error.message : String(error)))
+			.catch((error) => Alert.alert('Could not export', errorText(error)))
 			.finally(() => setBusy(''));
 	};
 	const exportLinks = () => run('Links…', async () => {

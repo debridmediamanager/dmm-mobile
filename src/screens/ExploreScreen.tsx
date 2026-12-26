@@ -17,6 +17,7 @@ import { PosterGrid, TvHeading } from './ListsScreen';
 import { ListButton } from './OtherListScreen';
 import { QrSheet } from './QrSheet';
 import { PosterCard } from './TitlesView';
+import { errorText } from '../offline';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -35,7 +36,7 @@ export function useRead<T>(key: string, read: () => Promise<T>): { data: T | nul
 		setState((current) => ({ key, data: current.key === key ? current.data : null, error: '', loading: true }));
 		latest.current().then(
 			(data) => mine === run.current && setState({ key, data, error: '', loading: false }),
-			(error: unknown) => mine === run.current && setState((current) => ({ ...current, error: error instanceof Error ? error.message : String(error), loading: false }))
+			(error: unknown) => mine === run.current && setState((current) => ({ ...current, error: errorText(error), loading: false }))
 		);
 	}, [key]);
 	useEffect(() => {

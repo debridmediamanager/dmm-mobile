@@ -54,6 +54,7 @@ import { confirmNativeAction } from '../confirmAction';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Icon, IconButton, LibraryRow, Pressable, ROW_HEIGHT, Screen, SearchField, styles, TextField, TvScale, useSheetStyles, type SheetAction } from '../ui';
 import { TitlesView } from './TitlesView';
 import type { TitleGroup } from '../titles';
+import { errorText, plainError } from '../offline';
 
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'Main'>;
 
@@ -78,10 +79,10 @@ const medias: Array<{ value: MediaType | 'all'; label: string }> = [
 const sortModes: SortMode[] = ['newest', 'oldest', 'title', 'size', 'progress', 'status'];
 
 const TYPE_NAMES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', other: 'Other' };
-const typeFailed = (error: unknown) => Alert.alert('Could not save the type', error instanceof Error ? error.message : String(error));
+const typeFailed = (error: unknown) => Alert.alert('Could not save the type', errorText(error));
 
 const summarize = (verb: string, result: BulkResult): string =>
-	`${verb} ${result.done}.${result.failed.length ? ` ${result.failed.length} failed:\n${result.failed.slice(0, 5).map((entry) => `${entry.label}: ${entry.message}`).join('\n')}` : ''}`;
+	`${verb} ${result.done}.${result.failed.length ? ` ${result.failed.length} failed:\n${result.failed.slice(0, 5).map((entry) => `${entry.label}: ${plainError(entry.message)}`).join('\n')}` : ''}`;
 
 const shareMagnet = (item: LibraryItem) => {
 	try {
@@ -135,7 +136,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 		checkingRd.current = true;
 		setProgress('Checking Real-Debrid links…');
 		void checkRdUncached((done, total) => setProgress(`Checking Real-Debrid links ${done}/${total}…`))
-			.catch((error) => Alert.alert('Real-Debrid check failed', error instanceof Error ? error.message : String(error)))
+			.catch((error) => Alert.alert('Real-Debrid check failed', errorText(error)))
 			.finally(() => {
 				checkingRd.current = false;
 				setProgress('');
@@ -290,8 +291,8 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 			{ label: 'Share hash list link', onPress: () => shareHashlist([item]) },
 		]),
 		...(discovery?.canSendToRd(item, connectedProviders) ? [{ label: discovery.SEND_LABEL, onPress: () => setSending(item) }] : []),
-		...(item.reinsertable ? [{ label: 'Reinsert', onPress: () => confirmNativeAction('Reinsert?', item.title, () => void reinsert(item).catch((error) => Alert.alert('Reinsert failed', error instanceof Error ? error.message : String(error))), 'Reinsert') }] : []),
-		{ label: 'Delete', destructive: true, onPress: () => confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?${deleteNote([item])}`, () => void remove(item.provider, item.id).catch((error) => Alert.alert('Delete failed', error instanceof Error ? error.message : String(error))), 'Delete') },
+		...(item.reinsertable ? [{ label: 'Reinsert', onPress: () => confirmNativeAction('Reinsert?', item.title, () => void reinsert(item).catch((error) => Alert.alert('Reinsert failed', errorText(error))), 'Reinsert') }] : []),
+		{ label: 'Delete', destructive: true, onPress: () => confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?${deleteNote([item])}`, () => void remove(item.provider, item.id).catch((error) => Alert.alert('Delete failed', errorText(error))), 'Delete') },
 	];
 	const sortLabel = query.sort[0].toUpperCase() + query.sort.slice(1);
 	const viewLabel = visibleViews.find((view) => view.value === query.view)?.label ?? 'All';
@@ -474,7 +475,7 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 				await addFile(provider, await readableCopy(asset), still);
 				added.current.add(key);
 			} catch (caught) {
-				failures.push(`${targets.length > 1 ? `${PROVIDER_META[provider].label}, ` : ''}${asset.name}: ${caught instanceof Error ? caught.message : 'upload failed'}`);
+				failures.push(`${targets.length > 1 ? `${PROVIDER_META[provider].label}, ` : ''}${asset.name}: ${errorText(caught, 'upload failed')}`);
 			}
 		}
 		setBusy('');
@@ -529,7 +530,7 @@ function RestoreModal({ connectedProviders, onClose }: { connectedProviders: Pro
 		try {
 			setHashes(parseBackup(await (await fetch(picked.assets[0].uri)).text()));
 		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : 'Could not read that file.');
+			setError(errorText(caught, 'Could not read that file.'));
 		}
 	};
 
@@ -541,7 +542,7 @@ function RestoreModal({ connectedProviders, onClose }: { connectedProviders: Pro
 			Alert.alert('Restore finished', summarize('Restored', result));
 			onClose();
 		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : 'Could not restore the backup.');
+			setError(errorText(caught, 'Could not restore the backup.'));
 		} finally {
 			setBusy('');
 		}

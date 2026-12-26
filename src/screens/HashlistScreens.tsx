@@ -19,6 +19,7 @@ import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FillList, FilterBut
 import { useRead } from './ExploreScreen';
 import { TvHeading } from './ListsScreen';
 import { whileSame } from '../dmmCall';
+import { errorText, plainError } from '../offline';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -130,7 +131,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		if (!list) return;
 		setHeld(new Set(latest.current.map((item) => item.hash.toLowerCase())));
 		void describeRows(list.torrents, (partial) => !over && setRows(partial), () => over)
-			.then((done) => !over && setRows(done), (caught: unknown) => !over && setUnread(caught instanceof Error ? caught.message : String(caught)))
+			.then((done) => !over && setRows(done), (caught: unknown) => !over && setUnread(errorText(caught)))
 			.then(() => !over && setReading(false));
 		return () => void (over = true);
 	}, [list]);
@@ -156,7 +157,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 				},
 				(caught: unknown) => {
 					asked.current.delete(once);
-					if (mounted.current && latestKey.current === key) setRefused((current) => ({ ...current, [provider]: caught instanceof Error ? caught.message : String(caught) }));
+					if (mounted.current && latestKey.current === key) setRefused((current) => ({ ...current, [provider]: errorText(caught) }));
 				}
 			);
 		}
@@ -224,9 +225,9 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 			const failed = result.failed.filter((failure) => failure.message !== STOPPED);
 			if (!mounted.current) return;
 			setSelected(NOBODY);
-			if (bulk || failed.length) Alert.alert(result.done ? `Added ${plural(result.done, 'release')} to ${label}` : `Nothing added to ${label}`, failed.length ? `${plural(failed.length, 'release')} not added: ${[...new Set(failed.map((failure) => failure.message))].slice(0, 3).join(' ')}` : undefined);
+			if (bulk || failed.length) Alert.alert(result.done ? `Added ${plural(result.done, 'release')} to ${label}` : `Nothing added to ${label}`, failed.length ? `${plural(failed.length, 'release')} not added: ${[...new Set(failed.map((failure) => plainError(failure.message)))].slice(0, 3).join(' ')}` : undefined);
 		} catch (caught) {
-			if (mounted.current) Alert.alert(`Could not add to ${label}`, caught instanceof Error ? caught.message : String(caught));
+			if (mounted.current) Alert.alert(`Could not add to ${label}`, errorText(caught));
 		} finally {
 			say('');
 			if (stop.current === run) stop.current = null;

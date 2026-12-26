@@ -11,3 +11,6 @@ const names = PROVIDERS.map((id) => `${PROVIDER_META[id].label}: `);
  */
 export const plainError = (message: string): string =>
 	Platform.OS === 'ios' ? message : message.split('\n').map((line) => (NO_NETWORK.test(line) ? `${names.find((name) => line.startsWith(name)) ?? ''}No connection. Check your internet and try again.` : line)).join('\n');
+
+/** Why something failed, as a screen shows it; `otherwise` is for what was thrown without a reason. */
+export const errorText = (error: unknown, otherwise = String(error)): string => plainError(error instanceof Error ? error.message : otherwise);

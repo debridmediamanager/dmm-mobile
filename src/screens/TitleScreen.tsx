@@ -15,6 +15,7 @@ import { ActionSheet, EmptyState, FilterButton, Icon, Pressable, Screen, styles,
 import { progressOf, resumable, rowRefs, rowsUpTo, seasonRows, historyFor, watchKey, type HeldEpisode } from '../watched';
 import { CopyDetails } from './CopyDetails';
 import { useOpenCopy, useWatch } from './hooks';
+import { errorText } from '../offline';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Title'>;
 
@@ -113,7 +114,7 @@ export function TitleScreen({ route, navigation }: Props) {
 		try {
 			await openCopy(item, pick);
 		} catch (caught) {
-			if (mounted.current) Alert.alert('Could not open the file', caught instanceof Error ? caught.message : 'Could not open this file.');
+			if (mounted.current) Alert.alert('Could not open the file', errorText(caught, 'Could not open this file.'));
 		} finally {
 			if (mounted.current) setOpening('');
 		}

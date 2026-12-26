@@ -18,6 +18,7 @@ import { useCalendar, useOpenCopy, useTrackerLists, useWatch } from './hooks';
 import { useExpiryWarning } from './AccountPlan';
 import { entryCard } from './ListsScreen';
 import { PosterCard } from './TitlesView';
+import { errorText } from '../offline';
 
 const GAP = 10;
 const idle = () => () => undefined;
@@ -133,7 +134,7 @@ export function HomeScreen() {
 		if (opening) return;
 		setOpening(key);
 		void action()
-			.catch((caught) => Alert.alert('Could not open the file', caught instanceof Error ? caught.message : 'Could not open this file.'))
+			.catch((caught) => Alert.alert('Could not open the file', errorText(caught, 'Could not open this file.')))
 			.finally(() => setOpening(''));
 	};
 	const goTo = (imdbId: string) => navigation.navigate('Title', { imdbId });

@@ -6,6 +6,7 @@ import type { SavedAccount } from '../savedAccounts';
 import { useAppTheme } from '../theme';
 import { ActionSheet, CredentialInput, FilterButton, Pressable, styles, TextField } from '../ui';
 import { SponsorKey } from './PrefsScreen';
+import { errorText } from '../offline';
 
 const idle = () => () => undefined;
 
@@ -26,7 +27,7 @@ export function AccountSwitcher({ provider }: { provider: ProviderId }) {
 		try {
 			await work();
 		} catch (error) {
-			Alert.alert(title, error instanceof Error ? error.message : String(error));
+			Alert.alert(title, errorText(error));
 		} finally {
 			setBusy(false);
 		}
@@ -99,7 +100,7 @@ function Easynews() {
 			await account.signIn(username, password);
 			setPassword('');
 		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : String(caught));
+			setError(errorText(caught));
 		} finally {
 			setBusy(false);
 		}
@@ -122,7 +123,7 @@ function Easynews() {
 					</View>
 					<View style={[styles.rowBetween, { gap: 12 }]}>
 						<Text style={{ color: theme.text, fontSize: 15, flex: 1 }}>{TO_ZURG}</Text>
-						<Switch accessibilityLabel={TO_ZURG} value={account.sendsToZurg} onValueChange={(on) => void account.setSendsToZurg(on).catch((caught) => setError(caught instanceof Error ? caught.message : String(caught)))} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={Platform.OS === 'android' ? theme.surface : undefined} />
+						<Switch accessibilityLabel={TO_ZURG} value={account.sendsToZurg} onValueChange={(on) => void account.setSendsToZurg(on).catch((caught) => setError(errorText(caught)))} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={Platform.OS === 'android' ? theme.surface : undefined} />
 					</View>
 				</>
 			) : (

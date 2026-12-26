@@ -39,8 +39,6 @@ export function sameLogin(still: (() => boolean) | undefined): void {
  */
 export const whileSame = <Args extends unknown[], T>(still: (() => boolean) | undefined, send: (...args: Args) => Promise<T>) => (...args: Args): Promise<T> => (still && !still() ? Promise.reject(new LoginChanged()) : send(...args));
 
-export const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
 /** One DMM call as the tools make it, and as their tests stand in for it. */
 export type Http = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; json(): Promise<unknown> }>;
 export const http = fetch as unknown as Http;

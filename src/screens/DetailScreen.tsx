@@ -23,6 +23,7 @@ import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, ProviderBadge, 
 import { confirmNativeAction } from '../confirmAction';
 import { CopyDetails } from './CopyDetails';
 import { discovery } from './discovery';
+import { errorText } from '../offline';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Detail'>;
 
@@ -76,7 +77,7 @@ export function DetailScreen({ route, navigation }: Props) {
 					setSelectedIds(refreshed.files.filter((file) => file.selected).map((file) => file.id));
 				}
 			} catch (caught) {
-				if (active) setError(caught instanceof Error ? caught.message : 'Could not load item details.');
+				if (active) setError(errorText(caught, 'Could not load item details.'));
 			} finally {
 				if (active) setLoading(false);
 			}
@@ -111,7 +112,7 @@ export function DetailScreen({ route, navigation }: Props) {
 			else await openFileLink(url, file.name);
 		} catch (caught) {
 			// An alert, not the banner: the banner sits above the file list, off screen once it is scrolled (always, on a TV).
-			if (mountedRef.current) Alert.alert('Could not open the file', caught instanceof Error ? caught.message : 'Could not open this file.');
+			if (mountedRef.current) Alert.alert('Could not open the file', errorText(caught, 'Could not open this file.'));
 		} finally {
 			if (mountedRef.current) setAction('');
 		}
@@ -122,7 +123,7 @@ export function DetailScreen({ route, navigation }: Props) {
 		confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?${deleteNote([item])}`, () => {
 			setAction('delete');
 			// Back to the library once it is gone; the "Item removed" state stays for a screen left open elsewhere.
-			void remove(item.provider, item.id).then(() => { setItem(undefined); if (mountedRef.current && navigation.canGoBack()) navigation.goBack(); }).catch((caught) => setError(caught instanceof Error ? caught.message : 'Could not remove this item.')).finally(() => setAction(''));
+			void remove(item.provider, item.id).then(() => { setItem(undefined); if (mountedRef.current && navigation.canGoBack()) navigation.goBack(); }).catch((caught) => setError(errorText(caught, 'Could not remove this item.'))).finally(() => setAction(''));
 		});
 	};
 
@@ -134,7 +135,7 @@ export function DetailScreen({ route, navigation }: Props) {
 			setAction('reinsert');
 			void reinsert(item)
 				.then(() => { if (mountedRef.current && item.provider === 'rd') navigation.goBack(); })
-				.catch((caught) => mountedRef.current && setError(caught instanceof Error ? caught.message : 'Could not reinsert this item.'))
+				.catch((caught) => mountedRef.current && setError(errorText(caught, 'Could not reinsert this item.')))
 				.finally(() => mountedRef.current && setAction(''));
 		}, 'Reinsert');
 	};
@@ -161,7 +162,7 @@ export function DetailScreen({ route, navigation }: Props) {
 				const url = await openFile(item.provider, item, file.id);
 				if (isSafeExternalUrl(url)) links.push(url);
 			} catch (caught) {
-				failures.push(`${file.name}: ${caught instanceof Error ? caught.message : 'no link'}`);
+				failures.push(`${file.name}: ${errorText(caught, 'no link')}`);
 			}
 			if (!mountedRef.current) return;
 		}
@@ -191,7 +192,7 @@ export function DetailScreen({ route, navigation }: Props) {
 			const refreshed = await detail(item.provider, item.id);
 			if (mountedRef.current) setItem(refreshed);
 		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : 'Could not select files.');
+			setError(errorText(caught, 'Could not select files.'));
 		} finally {
 			setAction('');
 		}

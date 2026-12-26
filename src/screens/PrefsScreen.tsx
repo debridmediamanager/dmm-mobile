@@ -8,6 +8,7 @@ import { ActionSheet, DropdownChip, Pressable, Screen, styles, TextField, useLay
 import { webPrefs, type PrefName } from '../webPrefs';
 import { useCastSettingsSync } from './castParts';
 import { TvHeading } from './ListsScreen';
+import { errorText } from '../offline';
 
 export type Choice = readonly [value: string, label: string];
 export const MOVIE_SIZES: Choice[] = [['1', '1 GB'], ['3', '3 GB'], ['5', '5 GB'], ['15', '15 GB'], ['30', '30 GB'], ['60', '60 GB'], ['0', 'Biggest available']];
@@ -19,7 +20,7 @@ const SOURCES: [name: string, on: PrefName, tor: PrefName][] = [['Torrentio', 'e
 /** DMM's ceilings (its src/utils/sponsorLimits.ts). */
 export const otherStreams = (sponsor: boolean): Choice[] => Array.from({ length: (sponsor ? 10 : 5) + 1 }, (_, value) => [String(value), value === 0 ? 'None' : `${value}`]);
 
-const failed = (caught: unknown) => Alert.alert('Could not save the setting', caught instanceof Error ? caught.message : String(caught));
+const failed = (caught: unknown) => Alert.alert('Could not save the setting', errorText(caught));
 const save = (name: PrefName, value: string) => void webPrefs.set(name, value).catch(failed);
 
 /** The rest of DMM web's Settings, shared with it, and the DMM API key of a sponsorship. */
@@ -144,7 +145,7 @@ export function SponsorKey() {
 			await account.link(typed);
 			setTyped('');
 		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : String(caught));
+			setError(errorText(caught));
 		} finally {
 			setBusy(false);
 		}

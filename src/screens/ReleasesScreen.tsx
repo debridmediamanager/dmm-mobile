@@ -52,6 +52,7 @@ import { listedSeason, runSeasonPlan, waitOut, type SeasonPlan } from '../season
 import { isRdBlockedFilename } from '../web/utils/rdFilenameFilter';
 import { isCyrillicLed } from '../web/utils/cyrillicLed';
 import { whileSame } from '../dmmCall';
+import { errorText } from '../offline';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -287,7 +288,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		try {
 			await work();
 		} catch (error) {
-			Alert.alert(title, error instanceof Error ? error.message : String(error));
+			Alert.alert(title, errorText(error));
 		} finally {
 			setBusy(({ [row.hash]: _done, ...rest }) => rest);
 		}
@@ -356,7 +357,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			{ text: 'Cancel', style: 'cancel' },
 			{ text: 'Report', style: 'destructive', onPress: () => void reportAll(type).then(
 				(count) => Alert.alert(`${count} of ${shown.length} reported`),
-				(error: unknown) => Alert.alert('Could not report them', error instanceof Error ? error.message : String(error))
+				(error: unknown) => Alert.alert('Could not report them', errorText(error))
 			) },
 		]);
 		setSheet({ title: `Report all ${shown.length} listed`, actions: [
@@ -393,7 +394,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			}, () => undefined, own.signal));
 			Alert.alert(done.added ? `${done.added} added to ${label}` : `Nothing added to ${label}`, done.refused ? `${label} stopped taking adds. Try again in a while.` : done.missing.length ? 'It is not complete: some releases were not cached after all, or hold too few episodes.' : target.title);
 		} catch (error) {
-			Alert.alert(`Could not add to ${label}`, error instanceof Error ? error.message : String(error));
+			Alert.alert(`Could not add to ${label}`, errorText(error));
 		} finally {
 			stopRun.current = null;
 			setRun(null);
@@ -426,7 +427,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			await addRuns.only(provider, checkAll);
 			Alert.alert(`${label}: ${found} of ${asked} cached`, asked < rows.length ? 'The rest were not checked.' : target.title);
 		} catch (error) {
-			Alert.alert(`Could not check ${label}`, error instanceof Error ? error.message : String(error));
+			Alert.alert(`Could not check ${label}`, errorText(error));
 		} finally {
 			stopRun.current = null;
 			setRun(null);

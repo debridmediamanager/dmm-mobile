@@ -5,7 +5,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import { confirmNativeAction } from '../confirmAction';
-import { errorText } from '../dmmCall';
+import { errorText } from '../offline';
 import type { RootStackParamList } from '../navigation';
 import { documentStore } from '../playback';
 import { dmmPageUrl } from '../search';

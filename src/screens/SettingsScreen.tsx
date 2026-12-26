@@ -18,6 +18,7 @@ import { OFFICIAL_DMM_ORIGIN } from '../tvLink';
 import { pollSimklLink, startSimklLink, type TrackerLink } from '../simkl';
 import { pollTraktLink, startTraktLink, type TraktLink, type TraktLogin } from '../trakt';
 import type { TrackerSync } from '../trackerSync';
+import { errorText } from '../offline';
 
 const addLabel = (choice: AddChoice): string => (choice === 'all' ? 'All of them' : PROVIDER_META[choice].label);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -87,7 +88,7 @@ function TrackerRow<Login, Link extends TrackerLink>({ tracker, account, start, 
 			}
 			throw new Error('That code expired before it was approved. Try again.');
 		} catch (caught) {
-			if (!attempt.cancelled) setError(caught instanceof Error ? caught.message : `Could not connect ${name}.`);
+			if (!attempt.cancelled) setError(errorText(caught, `Could not connect ${name}.`));
 		} finally {
 			if (waiting.current === attempt) cancel();
 		}
@@ -178,12 +179,12 @@ export function SettingsScreen() {
 			setAlertsState(enable);
 			setAllowed(true);
 		} catch (caught) {
-			Alert.alert('Could not change alerts', caught instanceof Error ? caught.message : String(caught));
+			Alert.alert('Could not change alerts', errorText(caught));
 		}
 	};
 	// Which page's QR code a TV shows (Privacy policy, Help and support).
 	const [pageCode, setPageCode] = useState<string | null>(null);
-	const save = (name: SettingName, value: string) => void saveSetting(name, value).catch((caught) => Alert.alert('Could not save the setting', caught instanceof Error ? caught.message : String(caught)));
+	const save = (name: SettingName, value: string) => void saveSetting(name, value).catch((caught) => Alert.alert('Could not save the setting', errorText(caught)));
 
 	const players = playersForPlatform();
 	const player = players.find((option) => option.id === settings.player) ?? players[0];

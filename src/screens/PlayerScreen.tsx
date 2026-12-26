@@ -20,6 +20,7 @@ import { historyFor, otherDevice } from '../watched';
 import { isSafeExternalUrl } from '../validation';
 import { ActionSheet, Icon, Pressable, TvScale, type IconName, type SheetAction } from '../ui';
 import { isPhonePlayer } from '../layout';
+import { errorText } from '../offline';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 
@@ -379,7 +380,7 @@ export function PlayerScreen({ route, navigation }: Props) {
 			} catch (caught) {
 				if (mounted.current) {
 					setCountdown(null);
-					setError(caught instanceof Error ? caught.message : 'Could not open that video.');
+					setError(errorText(caught, 'Could not open that video.'));
 				}
 			}
 		},
@@ -414,7 +415,7 @@ export function PlayerScreen({ route, navigation }: Props) {
 			if (!isSafeExternalUrl(link)) throw new Error('The provider returned an unsafe file URL.');
 			player.current?.setSubtitleFile(link);
 		} catch (caught) {
-			if (mounted.current) setError(caught instanceof Error ? caught.message : 'Could not open the subtitle file.');
+			if (mounted.current) setError(errorText(caught, 'Could not open the subtitle file.'));
 		}
 	};
 	const trackActions = (type: 'audio' | 'subtitle'): SheetAction[] => {
@@ -444,7 +445,7 @@ export function PlayerScreen({ route, navigation }: Props) {
 		.filter((option) => option.id !== BUILT_IN)
 		.map((option) => ({
 			label: option.label,
-			onPress: () => void openFileLink(url, baseName(file.name), option.id).catch((caught) => setError(caught instanceof Error ? caught.message : 'Could not open another app.')),
+			onPress: () => void openFileLink(url, baseName(file.name), option.id).catch((caught) => setError(errorText(caught, 'Could not open another app.'))),
 		}));
 
 	const scrubTo = (event: GestureResponderEvent) => {

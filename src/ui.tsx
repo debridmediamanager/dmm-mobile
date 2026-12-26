@@ -10,7 +10,7 @@ import { PROVIDER_META, statusLabel } from './model';
 import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvLink';
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
-import { plainError } from './offline';
+import { errorText, plainError } from './offline';
 import { useAppTheme } from './theme';
 import { isWide, nativeSideInsets, pageSideInsets, screenCornerAdaptation, sheetSideInsets, type RailSide } from './layout';
 
@@ -462,7 +462,7 @@ export function TvLinkPanel({ onLinked, signedIn }: { onLinked: (state: BrowserS
 				};
 				timer = setTimeout(() => void poll(), current.interval * 1000);
 			} catch (caught) {
-				if (!cancelled) setError(caught instanceof Error ? caught.message : 'DMM could not start linking.');
+				if (!cancelled) setError(errorText(caught, 'DMM could not start linking.'));
 			}
 		};
 		void run();
@@ -522,7 +522,7 @@ export function CredentialInput({
 			await onConnect(token);
 			setToken('');
 		} catch (caught) {
-			setLocalError(caught instanceof Error ? caught.message : 'Could not connect.');
+			setLocalError(errorText(caught, 'Could not connect.'));
 		}
 	};
 	const signIn = async () => {
@@ -541,7 +541,7 @@ export function CredentialInput({
 			if (!credential) return;
 			await onConnect(credential);
 		} catch (caught) {
-			if (!controller.signal.aborted) setLocalError(caught instanceof Error ? caught.message : 'Could not sign in.');
+			if (!controller.signal.aborted) setLocalError(errorText(caught, 'Could not sign in.'));
 		} finally {
 			if (waiting.current === controller) {
 				waiting.current = null;

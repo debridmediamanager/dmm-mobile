@@ -7,6 +7,7 @@ import { PROVIDER_META, type ProviderId } from '../model';
 import { documentStore } from '../playback';
 import { useAppTheme } from '../theme';
 import { FilterButton, styles } from '../ui';
+import { errorText } from '../offline';
 
 /** Under a connected provider's card, on demand: its plan, when premium ends, points and fair use (DMM web's service card). */
 export function AccountPlan({ provider }: { provider: ProviderId }) {
@@ -26,7 +27,7 @@ export function AccountPlan({ provider }: { provider: ProviderId }) {
 			if (token) setInfo(await fetchAccountInfo(provider, token));
 			else setNote('The demo has no plan.');
 		} catch (caught) {
-			setNote(caught instanceof Error ? caught.message : 'Could not read this account.');
+			setNote(errorText(caught, 'Could not read this account.'));
 		}
 	};
 	return (
