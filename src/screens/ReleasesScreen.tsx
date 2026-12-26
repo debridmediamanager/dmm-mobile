@@ -51,6 +51,7 @@ import { addRuns, RUN_BUSY } from '../addRuns';
 import { listedSeason, runSeasonPlan, waitOut, type SeasonPlan } from '../seasonAdder';
 import { isRdBlockedFilename } from '../web/utils/rdFilenameFilter';
 import { isCyrillicLed } from '../web/utils/cyrillicLed';
+import { whileSame } from '../dmmCall';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -298,7 +299,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		const still = loginScope(provider);
 		const token = await providerToken(provider);
 		if (!(await clearedToAdd(provider, token, row.hash))) return false;
-		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')), onAdded: (id, ready) => made.push({ id, ready }) });
+		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')), still, onAdded: (id, ready) => made.push({ id, ready }) });
 		// An add that failed half-way (the file choice, say) shows nothing about the cache.
 		for (const { id, ready } of made) if (token && (!failed.length || ready === false)) void reportAdd({ provider, token, hash: row.hash, id, imdbId: target.imdbId, still }, ready, marked);
 		if (failed.length) throw new Error(failed[0].message);
@@ -331,7 +332,8 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	};
 	const report = (row: SearchResult) => {
 		const send = (type: ReportReason) => void working(row, 'Reporting…', 'Could not send the report', async () => {
-			await reportRelease(row.hash, target.kind === 'anime' ? `anime:${target.slug}` : target.imdbId, type, await searchLogins.keys());
+			const post = whileSame(loginScope(...PROVIDERS), dmmFetch);
+			await reportRelease(row.hash, target.kind === 'anime' ? `anime:${target.slug}` : target.imdbId, type, await searchLogins.keys(), post);
 			Alert.alert('Reported', 'Thanks. DMM will look at this release.');
 		});
 		setSheet({
@@ -345,10 +347,14 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			],
 		});
 	};
+	const reportAll = async (type: 'porn' | 'wrong_imdb' | 'wrong_season') => {
+		const post = whileSame(loginScope(...PROVIDERS), dmmFetch);
+		return reportMany(shown.map((row) => row.hash), target.kind === 'anime' ? `anime:${target.slug}` : target.imdbId, type, await searchLogins.keys(), post);
+	};
 	const reportShown = () => {
 		const ask = (type: 'porn' | 'wrong_imdb' | 'wrong_season', reason: string) => Alert.alert(`Report ${shown.length} releases?`, `Every release listed now is reported as ${reason}.`, [
 			{ text: 'Cancel', style: 'cancel' },
-			{ text: 'Report', style: 'destructive', onPress: () => void searchLogins.keys().then((keys) => reportMany(shown.map((row) => row.hash), target.kind === 'anime' ? `anime:${target.slug}` : target.imdbId, type, keys)).then(
+			{ text: 'Report', style: 'destructive', onPress: () => void reportAll(type).then(
 				(count) => Alert.alert(`${count} of ${shown.length} reported`),
 				(error: unknown) => Alert.alert('Could not report them', error instanceof Error ? error.message : String(error))
 			) },
@@ -385,7 +391,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				setRun(`Adding release ${++tried} to ${label}…${plan.provider === 'rd' ? ' It takes about one a minute.' : ''}`);
 				return addCached(plan.provider, hash, true, adding);
 			}, () => undefined, own.signal));
-			Alert.alert(done.added ? `${done.added} added to ${label}` : `Nothing added to ${label}`, done.refused ? `${label} stopped taking adds. Try again in a while.` : done.missing.length ? 'Some releases were not cached after all and were taken out again.' : target.title);
+			Alert.alert(done.added ? `${done.added} added to ${label}` : `Nothing added to ${label}`, done.refused ? `${label} stopped taking adds. Try again in a while.` : done.missing.length ? 'It is not complete: some releases were not cached after all, or hold too few episodes.' : target.title);
 		} catch (error) {
 			Alert.alert(`Could not add to ${label}`, error instanceof Error ? error.message : String(error));
 		} finally {

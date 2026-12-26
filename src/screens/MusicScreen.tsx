@@ -56,8 +56,8 @@ async function download(album: MusicAlbum, tracks: MusicTrack[]) {
 	try {
 		const folder = await pickFolder();
 		if (!folder) return;
-		const token = oneAccount(() => musicLogin.current());
-		const { saved, failed } = await saveTracks(album, tracks, folder, async (track) => trackUrl(track, await token()), (index) => setSaving(`Saving ${index + 1} of ${tracks.length} · ${trackTitle(tracks[index])}`), stop.signal);
+		const login = oneAccount(() => musicLogin.current());
+		const { saved, failed } = await saveTracks(album, tracks, folder, async (track) => trackUrl(track, await login()), (index) => setSaving(`Saving ${index + 1} of ${tracks.length} · ${trackTitle(tracks[index])}`), stop.signal);
 		if (failed.length) Alert.alert(`${count(saved, 'track')} saved, ${tracks.length - saved} not`, failed.slice(0, 5).map(({ track, message }) => `${trackTitle(track)}: ${message}`).join('\n'));
 		else if (!stop.signal.aborted) Alert.alert('Saved', `${count(saved, 'track')} of ${album.album}`);
 	} catch (error) {

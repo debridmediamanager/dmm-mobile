@@ -13,11 +13,12 @@ import type { RootStackParamList } from '../navigation';
 import { STOPPED } from '../session';
 import type { AddEntry } from '../share';
 import { useAppTheme } from '../theme';
-import { askDmm, type Identification } from '../titles';
+import { askDmm, type Identification, postJson } from '../titles';
 import { magnetForHash } from '../validation';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FillList, FilterButton, Icon, IconButton, Pressable, Screen, SearchField, styles, TextField, type SheetAction } from '../ui';
 import { useRead } from './ExploreScreen';
 import { TvHeading } from './ListsScreen';
+import { whileSame } from '../dmmCall';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -67,7 +68,7 @@ const NOBODY: ReadonlySet<string> = new Set();
 /** DMM web's /hashlist: a shared list's releases, filtered and added one by one or together. */
 export function HashlistScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'Hashlist'>) {
 	const theme = useAppTheme();
-	const { snapshot, addMany, cachedHashes, providerToken, sponsor, titleIdentity, searchLogins } = useApp();
+	const { snapshot, addMany, cachedHashes, loginScope, providerToken, sponsor, titleIdentity, searchLogins } = useApp();
 	searchToken.identities = searchLogins.identities;
 	const { fragment, page } = route.params;
 	const key = page ?? fragment ?? '';
@@ -145,7 +146,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 			asked.current.add(once);
 			const check = probes(provider)
 				? cachedHashes(provider, hashes)
-				: (async () => ({ cached: await recordedAsCached(provider as 'rd' | 'ad' | 'dl', hashes, (await sponsor?.token()) ?? null), fakes: [], programs: undefined }))();
+				: (async () => ({ cached: await recordedAsCached(provider as 'rd' | 'ad' | 'dl', hashes, (await sponsor?.token()) ?? null, whileSame(loginScope('dmm'), fetch)), fakes: [], programs: undefined }))();
 			check.then(
 				(found) => {
 					if (!mounted.current || latestKey.current !== key) return;
@@ -159,7 +160,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 				}
 			);
 		}
-	}, [cachedHashes, connectedKey, key, list, sponsor]);
+	}, [cachedHashes, connectedKey, key, list, loginScope, sponsor]);
 	const latestKey = useRef(key);
 	latestKey.current = key;
 
@@ -170,8 +171,8 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 	}, []);
 	useEffect(() => {
 		const identity = titleIdentity();
-		if (list && identity) void askDmm(list.torrents, identity, found, undefined, undefined, true).catch(() => undefined);
-	}, [found, list, titleIdentity]);
+		if (list && identity) void askDmm(list.torrents, identity, found, whileSame(loginScope(identity.service), postJson), undefined, true).catch(() => undefined);
+	}, [found, list, loginScope, titleIdentity]);
 	const askedNames = useRef(new Set<string>());
 	const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const onViewable = useRef(({ viewableItems }: { viewableItems: { item: HashlistRow }[] }) => {
@@ -181,7 +182,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 			const todo = viewableItems.map(({ item }) => item).filter((row) => row && !namedNow.current[row.hash] && !askedNames.current.has(row.hash));
 			if (!identity || !todo.length || !mounted.current) return;
 			todo.forEach((row) => askedNames.current.add(row.hash));
-			void askDmm(todo, identity, found).catch(() => undefined);
+			void askDmm(todo, identity, found, whileSame(loginScope(identity.service), postJson)).catch(() => undefined);
 		}, 1000);
 	}).current;
 	useEffect(() => () => void (settle.current && clearTimeout(settle.current)), []);
@@ -208,6 +209,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		// A single add says nothing over a run's progress.
 		const say = (text: string) => mounted.current && stop.current === run && setProgress(text);
 		const label = PROVIDER_META[provider].label;
+		const still = loginScope(provider);
 		say(`Adding to ${label}…`);
 		try {
 			// One look per press; for a whole list it would cost a request a row (DMM web's reading too).
@@ -215,7 +217,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 			const work = () => addMany(
 				provider,
 				targets.map((row) => entry(provider, row, bulk)),
-				{ cachedOnly: true, paced: bulk && (provider === 'rd' || provider === 'dl'), signal: run?.signal },
+				{ cachedOnly: true, paced: bulk && (provider === 'rd' || provider === 'dl'), signal: run?.signal, still },
 				(finished, total) => say(`${finished} of ${total} to ${label}`)
 			);
 			const result = await (run ? addRuns.only(provider, work) : work());

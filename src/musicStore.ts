@@ -7,7 +7,7 @@ import { trackRef } from './web/components/music/utils';
 export const musicLogin: { current: () => Promise<MusicLogin> } = { current: async () => Promise.reject(new LoginRefused('Music plays through Real-Debrid. Log in to it first.')) };
 export const musicAccount = new MusicAccount(() => musicLogin.current());
 export const musicPlayer = new MusicPlayer({
-	resolve: async ({ track }) => trackUrl(track, (await musicLogin.current()).token),
+	resolve: async ({ track }) => trackUrl(track, await musicLogin.current()),
 	played: ({ track, album }) => void musicAccount.played(trackRef(track, album)).catch(() => undefined),
 	store: documentStore('music-player-v1.json'),
 	remote: { get: musicAccount.playerState, put: musicAccount.savePlayerState },

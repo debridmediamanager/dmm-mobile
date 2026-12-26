@@ -10,14 +10,15 @@ import { trackTitle } from '../web/components/music/utils';
 
 /** Music's player, over every page while a track is loaded: it hands the queue's track to the device and reports back. */
 export function MusicHost() {
-	const { snapshot, ready, providerAccount } = useApp();
+	const { snapshot, ready, loginScope, providerAccount } = useApp();
 	const account = useRef<string | undefined>(undefined);
 	const connected = snapshot.connected.rd;
 
 	musicLogin.current = async () => {
+		const still = loginScope('rd');
 		const login = connected && (await providerAccount('rd'));
 		if (!login) throw new LoginRefused('Music plays through Real-Debrid. Log in to it first.');
-		return { token: login.token, account: login.id };
+		return { token: login.token, account: login.id, still };
 	};
 	const label = snapshot.labels?.rd;
 	useEffect(() => {

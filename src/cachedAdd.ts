@@ -1,6 +1,6 @@
-import { inTurn, moment, stayedSince, stays } from './addTurns';
+import { inTurn, mayTakeOut, moment, stays } from './addTurns';
 import { PROVIDER_META, type LibraryItem, type ProviderId } from './model';
-import { addMagnet, deleteLibraryItem, getLibraryDetail, listLibrary, premiumizeTransfers, ProviderApiError, refusesFurtherAdds, tooManyRequests } from './providerApi';
+import { addMagnet, deleteLibraryItem, getLibraryDetail, listLibrary, premiumizeTransfers, ProviderApiError, refusesFurtherAdds, tooManyRequests, wholeListing } from './providerApi';
 import type { AddOutcome } from './seasonAdder';
 
 /** How long an add may take to show as ready before it counts as not cached. */
@@ -34,8 +34,8 @@ export function outcomeOf(error: unknown): AddOutcome {
 
 /**
  * Whether a transfer just added is ready within the time a cached one takes. Asks the provider itself, one request in two
- * seconds on Real-Debrid. Looks that fail are spaced out and decide nothing: the next answer does, and a refusal of the
- * login or a sixth failure in a row is thrown.
+ * seconds on Real-Debrid. Looks that fail are spaced out and decide nothing: the next answer does. A rate limit, a
+ * refusal of the login or a sixth failure in a row is thrown.
  */
 export async function becomesReady(provider: ProviderId, token: string, id: string, wait: Wait = sleep): Promise<boolean> {
 	const every = provider === 'rd' ? 2_000 : 1_000;
@@ -52,14 +52,16 @@ export async function becomesReady(provider: ProviderId, token: string, id: stri
 			failures = 0;
 			if (waited >= READY_WITHIN_MS) return false;
 		} catch (error) {
-			if (refusesFurtherAdds(error) || ++failures === LOOKS_REFUSED) throw error;
+			if (tooManyRequests(error) || refusesFurtherAdds(error) || ++failures === LOOKS_REFUSED) throw error;
 		}
 	}
 }
-const listing = (provider: ProviderId, token: string) => (provider === 'pm' ? premiumizeTransfers(token) : listLibrary(provider, token));
+const listing = async (provider: ProviderId, token: string) => wholeListing(provider, await (provider === 'pm' ? premiumizeTransfers(token) : listLibrary(provider, token)));
 
-async function takeOut(provider: ProviderId, token: string, id: string, wait: Wait): Promise<void> {
+/** `ours`: asked before every try. What may be somebody's by now stays, and that is said. */
+async function takeOut(provider: ProviderId, token: string, id: string, ours: () => boolean, wait: Wait): Promise<void> {
 	for (let tries = 1; ; tries++) {
+		if (!ours()) throw new Error(`Not kept by this, but it may be from another add of yours, so it was left in your library on ${PROVIDER_META[provider].label}.`);
 		try {
 			return await deleteLibraryItem(provider, token, id);
 		} catch (error) {
@@ -91,7 +93,12 @@ async function tryAdd(provider: ProviderId, token: string, hash: string, { keep 
 				// Premiumize's transfers name no hash; an add it already has is known by its id below.
 				const rows = await listing(provider, token);
 				held = rows.find((item) => item.hash.toLowerCase() === hash.toLowerCase());
-				if (held) return held.status === 'finished' ? 'added' : 'uncached';
+				if (held) {
+					if (held.status !== 'finished') return 'uncached';
+					// There for a moment, maybe (a book being read): from now on it is to stay.
+					if (keep) stays(held.id);
+					return 'added';
+				}
 				before = new Set(rows.map((item) => item.id));
 			}
 			await addMagnet(provider, token, hash, undefined, { cachedOnly: provider === 'tb', trial: true, onAdded: (id, ready) => Object.assign(made, { id, ready }) });
@@ -101,7 +108,8 @@ async function tryAdd(provider: ProviderId, token: string, hash: string, { keep 
 			return outcomeOf(error);
 		}
 	};
-	const mine = () => made.id !== null && !before.has(made.id) && !stayedSince(made.id, listedAt);
+	const fresh = () => made.id !== null && !before.has(made.id);
+	const mine = () => fresh() && mayTakeOut(provider, hash, made.id!, listedAt);
 	try {
 		const outcome = await attempt();
 		kept = keep && outcome === 'added';
@@ -112,6 +120,6 @@ async function tryAdd(provider: ProviderId, token: string, hash: string, { keep 
 		if (outcome === 'uncached' && !held && (mine() || !made.id)) await onMissed?.(made.id);
 		return outcome;
 	} finally {
-		if (mine()) await (kept ? stays(made.id!) : takeOut(provider, token, made.id!, wait));
+		if (fresh()) await (kept ? stays(made.id!) : takeOut(provider, token, made.id!, mine, wait));
 	}
 }

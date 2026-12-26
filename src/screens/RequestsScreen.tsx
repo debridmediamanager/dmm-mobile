@@ -19,12 +19,12 @@ export function useAsk() {
 	const { browserState } = useApp();
 	const { read, sponsorToken } = useKeys();
 	return useCallback(async (input: Parameters<typeof fileRequest>[0]) => {
-		const { rd } = await read();
+		const { rd, send } = await read();
 		if (!rd) throw new Error('Connect Real-Debrid in Accounts first.');
 		const state = await browserState();
 		const [clientId, clientSecret, refreshToken] = ['rd:clientId', 'rd:clientSecret', 'rd:refreshToken'].map((key) => readValue(state[key]));
 		const login: RdLogin = clientId && clientSecret && refreshToken ? { clientId, clientSecret, refreshToken } : { apiKey: rd };
-		return fileRequest(input, rd, login, await sponsorToken());
+		return fileRequest(input, rd, login, await sponsorToken(), send);
 	}, [browserState, read, sponsorToken]);
 }
 
@@ -50,7 +50,7 @@ export function RequestsScreen({ navigation }: NativeStackScreenProps<RootStackP
 		try {
 			const keys = await read();
 			const from = reset ? 0 : offset.current;
-			const page = await fetchBoard(keys, from, onlyServable);
+			const page = await fetchBoard(keys, from, onlyServable, keys.send);
 			if (own !== run.current) return;
 			offset.current = from + page.requests.length;
 			setHasMore(page.hasMore);
@@ -60,7 +60,7 @@ export function RequestsScreen({ navigation }: NativeStackScreenProps<RootStackP
 				const seen = new Set(current.map((row) => row.id));
 				return [...current, ...page.requests.filter((row) => !seen.has(row.id))];
 			});
-			if (reset) setMine(keys.rd ? await fetchMine(keys.rd).catch(() => []) : []);
+			if (reset) setMine(keys.rd ? await fetchMine(keys.rd, keys.send).catch(() => []) : []);
 		} catch (caught) {
 			if (own === run.current) setError(errorText(caught));
 		} finally {

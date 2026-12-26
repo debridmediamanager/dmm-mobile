@@ -1,10 +1,10 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Platform, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import { formatBytes } from '../core';
-import { errorText } from '../dmmCall';
+import { errorText, LoginChanged } from '../dmmCall';
 import type { EasynewsResult } from '../easynews';
 import type { RootStackParamList } from '../navigation';
 import { openFileLink, playsBuiltIn } from '../player';
@@ -13,7 +13,7 @@ import { appTokenHeaders } from '../searchToken';
 import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Pressable, SearchField, styles, type SheetAction } from '../ui';
-import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, torBoxPlan, usenetTransfers, type UsenetResult } from '../usenet';
+import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, usenetTransfers, watchTorBoxPlan, type UsenetResult } from '../usenet';
 import type { ReleaseTarget } from '../releaseSearch';
 import { seasonChips } from '../releaseView';
 import { hasTerm, markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm, zurgState } from '../usenetView';
@@ -44,7 +44,7 @@ interface Props {
 /** DMM web's Usenet tab. DMM's indexers list the postings; Real-Debrid gets one through DMM, TorBox from this device. */
 export function UsenetReleases({ target, show, airs, episode, onTransfers }: Props) {
 	const theme = useAppTheme();
-	const { addFile, browserState, easynews, providerToken, sponsor } = useApp();
+	const { addFile, browserState, easynews, loginScope, providerToken, sponsor } = useApp();
 	const isSponsor = Boolean(sponsor?.apiKey);
 	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 	const { read, sponsorToken, hasRd, hasTb } = useKeys();
@@ -66,7 +66,7 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 	useEffect(() => {
 		if (!data?.length) return;
 		let current = true;
-		void read().then(({ rd }) => usenetTransfers(data.map((row) => row.id), rd)).then((rows) => current && setKnown(rows));
+		void read().then(({ rd, send }) => usenetTransfers(data.map((row) => row.id), rd, send)).then((rows) => current && setKnown(rows), () => undefined);
 		return () => {
 			current = false;
 		};
@@ -100,12 +100,7 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 	// On focus: another TorBox account may have been switched to in Accounts meanwhile.
 	useFocusEffect(
 		useCallback(() => {
-			if (!hasTb) return;
-			let current = true;
-			void providerToken('tb').then((key) => torBoxPlan(key)).then((plan) => current && setTbPlan(plan), () => undefined);
-			return () => {
-				current = false;
-			};
+			return hasTb ? watchTorBoxPlan(() => providerToken('tb'), setTbPlan, AppState) : undefined;
 		}, [hasTb, providerToken])
 	);
 	const reader = useMemo(() => (show ? createTvEpisodeReader(show) : null), [show]);
@@ -132,18 +127,20 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 		}
 	};
 	const toRd = async (row: UsenetResult) => {
-		const { rd } = await read();
+		const { rd, send } = await read();
 		if (!rd) throw new Error('Connect Real-Debrid in Accounts first.');
 		const state = await browserState();
 		const [clientId, clientSecret, refreshToken] = ['rd:clientId', 'rd:clientSecret', 'rd:refreshToken'].map((key) => readValue(state[key]));
 		// The queue runs for hours; Real-Debrid's own login outlives the key sent with it.
 		const oauth = clientId && clientSecret && refreshToken ? { clientId, clientSecret, refreshToken } : null;
 		const returnPath = target.season === undefined ? `/movie/${target.imdbId}` : `/show/${target.imdbId}/${target.season}`;
-		return SENT[await sendUsenetToRd({ id: row.id, title: row.title, imdbId: target.imdbId, rdKey: rd, oauth, returnPath }, await sponsorToken())];
+		return SENT[await sendUsenetToRd({ id: row.id, title: row.title, imdbId: target.imdbId, rdKey: rd, oauth, returnPath }, await sponsorToken(), send)];
 	};
 	const toTorBox = async (row: UsenetResult) => {
+		const still = loginScope('tb');
 		await checkTorBox(await providerToken('tb'));
 		const nzb = await cleanNzb(row, appTokenHeaders);
+		if (!still()) throw new LoginChanged();
 		await withCacheFile(nzb.name, (file) => file.write(nzb.text), (file) => addFile('tb', { uri: file.uri, name: nzb.name }));
 		return 'Sent to TorBox';
 	};

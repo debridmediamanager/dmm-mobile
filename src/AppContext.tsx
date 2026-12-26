@@ -21,6 +21,8 @@ import { webPrefs } from './webPrefs';
 import type { EasynewsAccount } from './easynews';
 import type { SavedAccount, SavedAccounts } from './savedAccounts';
 import type { SponsorAccount } from './sponsor';
+import { LoginChanged } from './dmmCall';
+import { PROVIDERS } from './model';
 
 /** Memory between launches; the OS may clear it, which only costs a slower load. */
 const cacheStore = (name: string): CacheStore => {
@@ -54,7 +56,7 @@ interface AppContextValue {
 	remove(provider: ProviderId, itemId: string): Promise<void>;
 	selectFiles(item: LibraryItem, files: LibraryFile[]): Promise<void>;
 	addMany(provider: ProviderId, entries: readonly AddEntry[], options?: AddManyOptions, onProgress?: (finished: number, total: number) => void): Promise<BulkResult>;
-	addFile(provider: ProviderId, file: PickedFile): Promise<void>;
+	addFile(provider: ProviderId, file: PickedFile, still?: Scope): Promise<void>;
 	reinsert(item: LibraryItem, fileIds?: string[]): Promise<void>;
 	bulk(action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void): Promise<BulkResult>;
 	cachedHashes(provider: ProbeProvider, hashes: readonly string[], signal?: AbortSignal): Promise<CacheProbe>;
@@ -117,7 +119,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => session.snapshot());
 	const sync = useCallback(() => setSnapshot(session.snapshot()), [session]);
 	const titles = useMemo(() => {
-		const index = new TitleIndex({ identities: () => session.titleIdentities(), detail: (provider, itemId) => session.detail(provider, itemId), isDemo: (provider) => session.isDemo(provider) }, fileCacheStore);
+		const index = new TitleIndex({ identities: () => session.titleIdentities(), scope: (login) => session.scope(login), detail: (provider, itemId) => session.detail(provider, itemId), isDemo: (provider) => session.isDemo(provider) }, fileCacheStore);
 		// Read now, so rows a provider lists come out as titles at once rather than after every provider has listed.
 		void index.load();
 		return index;
@@ -214,7 +216,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	const remove = useCallback((provider: ProviderId, itemId: string) => run(() => session.remove(provider, itemId)), [run, session]);
 	const selectFiles = useCallback((item: LibraryItem, files: LibraryFile[]) => run(() => session.selectFiles(item, files)), [run, session]);
 	const addMany = useCallback((provider: ProviderId, entries: readonly AddEntry[], options?: AddManyOptions, onProgress?: (finished: number, total: number) => void) => run(() => session.addMany(provider, entries, options, onProgress)), [run, session]);
-	const addFile = useCallback((provider: ProviderId, file: PickedFile) => run(() => session.addFile(provider, file)), [run, session]);
+	const addFile = useCallback((provider: ProviderId, file: PickedFile, still?: Scope) => run(() => session.addFile(provider, file, still)), [run, session]);
 	const reinsert = useCallback((item: LibraryItem, fileIds?: string[]) => run(() => session.reinsert(item, fileIds)), [run, session]);
 	const checkRdUncached = useCallback((onProgress?: (done: number, total: number) => void) => run(() => session.checkRdUncached(onProgress)), [run, session]);
 	const linkState = useCallback((state: BrowserState) => run(async () => {
@@ -222,7 +224,12 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 		session.schedulePush();
 		return linked;
 	}), [run, session]);
-	const browserState = useCallback(() => session.browserState(), [session]);
+	const browserState = useCallback(async () => {
+		const still = session.scope(...PROVIDERS, 'dmm');
+		const state = await session.browserState();
+		if (!still()) throw new LoginChanged();
+		return state;
+	}, [session]);
 	const providerToken = useCallback((provider: ProviderId) => session.providerToken(provider), [session]);
 	const providerAccount = useCallback((provider: ProviderId) => session.providerAccount(provider), [session]);
 	const loginScope = useCallback((...logins: (ProviderId | 'dmm')[]) => session.scope(...logins), [session]);

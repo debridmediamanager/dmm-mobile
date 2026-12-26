@@ -77,6 +77,17 @@ describe('release search', () => {
 		expect(found.state.sources.DMM.status).toBe('error');
 	});
 
+	it('reads the sponsorship again for a retry, so one taken out meanwhile is not sent', async () => {
+		const sponsors: (string | undefined)[] = [];
+		let sponsor: string | null = 'sponsor';
+		const fetcher = (async (_url: string, init?: { headers?: Record<string, string> }) => {
+			sponsors.push(init?.headers?.['x-dmm-sponsor']);
+			sponsor = null;
+			return sponsors.length === 1 ? answer(403) : answer(200, { results: [] });
+		}) as unknown as FetchJson;
+		await search(season, fetcher, { sponsor: async () => sponsor }).start();
+		expect(sponsors.slice(0, 2)).toEqual(['sponsor', undefined]);
+	});
 	it('asks for a new token once when DMM refuses the one it holds', async () => {
 		const { asked, fetcher } = server([['/api/torrents/movie', (_url, n) => (n === 1 ? answer(403) : answer(200, { results: [row(HASH, 'Big Buck Bunny 1080p')] }))]]);
 		const found = search(movie, fetcher);

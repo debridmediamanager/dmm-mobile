@@ -113,6 +113,13 @@ describe('a service that will not say', () => {
 		const result = await addGuarded('pm', 'k', Array.from({ length: 20 }, (_, n): AddEntry => ({ kind: 'hash', hash: String(n).padStart(40, '0') })), add);
 		expect([mock.mock.calls.length <= 4, add.mock.calls.length, result.failed.length]).toEqual([true, 0, 20]);
 	});
+	it('adds none of those it did look into either, once one was refused', async () => {
+		vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => (String(init.body).includes('c'.repeat(40)) ? new Response('{}', { status: 429 }) : new Response(JSON.stringify({ status: 'success', content: [] })))));
+		const add = vi.fn(async (todo: readonly AddEntry[]) => ({ done: todo.length, failed: [] }));
+		const result = await addGuarded('pm', 'k', ['a', 'b', 'c', 'd'].map((digit): AddEntry => ({ kind: 'hash', hash: digit.repeat(40) })), add);
+		expect(add).not.toHaveBeenCalled();
+		expect([result.done, result.failed.map(({ label }) => label[0]).sort()]).toEqual([0, ['a', 'b', 'c', 'd']]);
+	});
 	it('does not add a single one either, and says so', async () => {
 		refuse(429);
 		await expect(clearedToAdd('pm', 'k', fakeHash)).rejects.toThrow(/^Not added\. Premiumize/);

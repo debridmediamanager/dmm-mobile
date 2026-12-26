@@ -14,6 +14,7 @@ import { _resetSettingsCache } from './settings';
 import type { CredentialStorage, SecretStore } from './storage';
 import type { BrowserStateApi } from './sync';
 import { loginFromState, pollTraktLink, renewTraktLogin, startTraktLink, stateFromLogin, TraktAccount, type TraktLogin } from './trakt';
+import { DMM_ORIGIN } from './tvLink';
 import start from './test/fixtures/dmm-trakt-start-2026-11-12.json';
 import pending from './test/fixtures/dmm-trakt-poll-pending-2026-11-12.json';
 import linked from './test/fixtures/dmm-trakt-poll-linked-2026-11-12.json';
@@ -52,13 +53,18 @@ describe("DMM web's Trakt login", () => {
 
 describe("DMM's Trakt device link and renewal (/api/kodi/tracker/*, live answers 2026-11-12)", () => {
 	it('starts a link with the code and the approve page holding it', async () => {
-		expect(await startTraktLink(reply(start))).toEqual({ userCode: start.body.userCode, deviceCode: 'DEVICECODE', verifyUrl: start.body.verifyUrl, page: 'auth.trakt.tv/activate', interval: 6, expiresIn: 600 });
+		expect(await startTraktLink(reply(start))).toEqual({ userCode: start.body.userCode, deviceCode: 'DEVICECODE', verifyUrl: start.body.verifyUrl, page: 'auth.trakt.tv/activate', interval: 6, expiresIn: 600, origin: DMM_ORIGIN });
 	});
 
+	it('never shows a code to another server than the one that made it', async () => {
+		const post = vi.fn(reply(pending));
+		expect(await pollTraktLink({ deviceCode: 'DEVICECODE', origin: 'https://dmm.example' }, post)).toBe('expired');
+		expect(post).not.toHaveBeenCalled();
+	});
 	it('polls: pending, then the tokens and who approved', async () => {
-		expect(await pollTraktLink('DEVICECODE', reply(pending))).toBe('pending');
-		expect(await pollTraktLink('DEVICECODE', async () => ({ status: 410, data: { status: 'expired' } }))).toBe('expired');
-		const done = await pollTraktLink('DEVICECODE', reply(linked));
+		expect(await pollTraktLink({ deviceCode: 'DEVICECODE', origin: DMM_ORIGIN }, reply(pending))).toBe('pending');
+		expect(await pollTraktLink({ deviceCode: 'DEVICECODE', origin: DMM_ORIGIN }, async () => ({ status: 410, data: { status: 'expired' } }))).toBe('expired');
+		const done = await pollTraktLink({ deviceCode: 'DEVICECODE', origin: DMM_ORIGIN }, reply(linked));
 		expect(done).toEqual({ accessToken: linked.body.accessToken, refreshToken: linked.body.refreshToken, expiresAt: Date.parse(linked.body.expiresAt), slug: linked.body.user.slug });
 	});
 

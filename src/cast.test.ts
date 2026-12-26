@@ -157,6 +157,39 @@ describe('casting', () => {
 	});
 });
 
+describe('a login left while it casts', () => {
+	it('is told by the login read for the cast, Easynews too', async () => {
+		let same = true;
+		const easynews = { username: 'me' as string | null };
+		// The scope is there before the login: one left while it is read counts.
+		const app = { login: async () => ((same = false), login), easynewsLogin: async () => ({ username: 'me', password: 'p' }), easynews, loginScope: () => { const then = same; return () => then && same; } };
+		expect((await castLogin('rd', app))!.still!()).toBe(false);
+		same = true;
+		const { still } = (await castLogin('en', app))!;
+		expect(still!()).toBe(true);
+		easynews.username = null;
+		expect(still!()).toBe(false);
+	});
+	it('is not sent once AllDebrid has the release', async () => {
+		let same = true;
+		const { calls, fetcher } = server([{}]);
+		const rows = [{ ...item({ provider: 'ad', id: 'ad:7' }), status: 'downloading' }, item({ provider: 'ad', id: 'ad:7' })] as LibraryItem[];
+		const ad = { list: async () => [rows.length > 1 ? rows.shift()! : rows[0]], add: async () => undefined, files: async () => [{ id: '1', name: 'Sintel.mkv', size: 1, link: 'https://alldebrid.com/f/x' }] };
+		const casting = castRelease('ad', { imdbId: 'tt1', kind: 'movie', hash: HASH }, { ...login, still: () => same }, fetcher, ad, async () => void (same = false));
+		await expect(casting).rejects.toThrow('server changed');
+		expect(calls).toEqual([]);
+	});
+	it('is not sent with the settings, nor is the sponsorship token of before', async () => {
+		const store = new CastStore({ read: async () => null, write: async () => undefined });
+		await store.setToken('rd', login, 'RDTOKENRDTOKEN');
+		const { calls, fetcher } = server([{}]);
+		let same = true;
+		const app = { login: async () => login, easynewsLogin: async () => null, loginScope: () => () => same };
+		await expect(pushCastSettings(app, { get: () => '1', on: () => false }, async () => ((same = false), 'sponsor'), store, fetcher)).rejects.toThrow('server changed');
+		expect(calls).toEqual([]);
+	});
+});
+
 describe('cast tokens on the device', () => {
 	const memory = (text: string | null = null) => ({ text, read: async function () { return this.text; }, write: async function (next: string) { this.text = next; } });
 	it('offers a token to its own account only, across restarts, and keeps no key', async () => {
@@ -176,9 +209,9 @@ describe('cast tokens on the device', () => {
 		expect(await new CastStore(memory('{broken')).services()).toEqual([]);
 	});
 	it('casts with the Easynews login signed in to in Accounts, and with none once signed out', async () => {
-		const app = { login: async () => login, easynewsLogin: async (): Promise<{ username: string; password: string } | null> => ({ username: 'u', password: 'p' }) };
+		const app = { loginScope: () => () => true, login: async () => login, easynewsLogin: async (): Promise<{ username: string; password: string } | null> => ({ username: 'u', password: 'p' }) };
 		expect((await castLogin('en', app))?.label).toBe('u');
-		expect(await castLogin('rd', app)).toBe(login);
+		expect(await castLogin('rd', app)).toMatchObject(login);
 		expect(await castLogin('en', { ...app, easynewsLogin: async () => null })).toBeNull();
 	});
 	it('sends changed settings to the addons set up here, and to no signed-out account', async () => {
@@ -186,9 +219,9 @@ describe('cast tokens on the device', () => {
 		await store.setToken('rd', login, 'RDTOKENRDTOKEN');
 		await store.setToken('ad', login, 'ADTOKENADTOKEN');
 		await store.setToken('pm', login, 'PMTOKENPMTOKEN');
-		const app = { login: async (service: string) => { if (service === 'pm') throw new Error('signed out'); return login; }, easynewsLogin: async () => null };
+		const app = { loginScope: () => () => true, login: async (service: string) => { if (service === 'pm') throw new Error('signed out'); return login; }, easynewsLogin: async () => null };
 		const { calls, fetcher } = server([{ error: 'Busy' }, 429], [{}]);
-		await expect(pushCastSettings(app, { get: () => '1', on: () => false }, null, store, fetcher)).rejects.toThrow('Busy');
+		await expect(pushCastSettings(app, { get: () => '1', on: () => false }, async () => null, store, fetcher)).rejects.toThrow('Busy');
 		expect(calls.map(({ path }) => path)).toEqual(['/api/stremio/cast/updateSizeLimits', '/api/stremio-ad/cast/updateSizeLimits']);
 	});
 	it('leaves nothing for the next person once signed out of everything', async () => {
@@ -209,12 +242,12 @@ describe('cast tokens on the device', () => {
 			if (sent.length === 1) await new Promise<void>((resolve) => { release = resolve; });
 			return { status: 200, json: async () => ({}) };
 		};
-		const app = { login: async () => login, easynewsLogin: async () => null };
+		const app = { loginScope: () => () => true, login: async () => login, easynewsLogin: async () => null };
 		const prefs = { get: () => size, on: () => false };
-		const first = pushCastSettings(app, prefs, null, store, slowFirst);
+		const first = pushCastSettings(app, prefs, async () => null, store, slowFirst);
 		await vi.waitFor(() => expect(sent).toEqual([1]));
 		size = '5';
-		const second = pushCastSettings(app, prefs, null, store, slowFirst);
+		const second = pushCastSettings(app, prefs, async () => null, store, slowFirst);
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		expect(sent).toEqual([1]);
 		release();

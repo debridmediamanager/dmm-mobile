@@ -23,6 +23,18 @@ export async function callDmm(path: string, init: { method?: string; headers?: R
 	return data ?? {};
 }
 
+/** The login a request was to carry is no longer the one signed in, or DMM is at another address. */
+export class LoginChanged extends Error {
+	constructor() {
+		super('The accounts or the DMM server changed. Try again.');
+	}
+}
+/**
+ * A sender for what carries a login: `still` (LibrarySession.scope, taken before the login was read) is asked again
+ * before every request, retries and later batches too, so that a login that was left goes nowhere, least to another server.
+ */
+export const whileSame = <Args extends unknown[], T>(still: (() => boolean) | undefined, send: (...args: Args) => Promise<T>) => (...args: Args): Promise<T> => (still && !still() ? Promise.reject(new LoginChanged()) : send(...args));
+
 export const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** One DMM call as the tools make it, and as their tests stand in for it. */
@@ -53,7 +65,8 @@ export async function dmmCall<T>(path: string, what: string, { method = 'GET', b
 	let res: Awaited<ReturnType<Http>>;
 	try {
 		res = await fetcher(`${DMM_ORIGIN}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-	} catch {
+	} catch (error) {
+		if (error instanceof LoginChanged) throw error;
 		throw new Error('Could not reach DMM. Check your connection and try again.');
 	}
 	const data = (await res.json().catch(() => null)) as T | null;

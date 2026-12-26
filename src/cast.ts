@@ -1,6 +1,6 @@
 import type { StoredCredential } from './auth';
 import { isVideoName } from './core';
-import { dmmCall, DmmRefused, http, type Http } from './dmmCall';
+import { dmmCall, DmmRefused, http, type Http, whileSame } from './dmmCall';
 import type { LibraryFile, LibraryItem, ProviderId } from './model';
 import { addMagnet, flattenAdFiles, listLibrary, providerCall } from './providerApi';
 import { episodeOf } from './titles';
@@ -26,7 +26,11 @@ export const castName = (service: CastService): string => CAST_SERVICES.find(({ 
 const api = (service: CastService): string => `/api/stremio${service === 'rd' ? '' : `-${service}`}`;
 
 /** What a call acts with: the provider key, plus the OAuth parts DMM renews a Real-Debrid or Debrid-Link login with. */
-export type CastLogin = Pick<StoredCredential, 'token' | 'refresh' | 'clientId' | 'clientSecret' | 'label'>;
+export type CastLogin = Pick<StoredCredential, 'token' | 'refresh' | 'clientId' | 'clientSecret' | 'label'> & {
+	/** Whether it is still the login signed in, on the same DMM server: it goes nowhere after that. */
+	still?: () => boolean;
+};
+const call = (login: CastLogin) => <T>(path: string, what: string, options: Parameters<typeof dmmCall>[2], fetcher: Http): Promise<T> => dmmCall<T>(path, what, options, whileSame(login.still, fetcher));
 
 export interface CastSettings {
 	movieMaxSize: number;
@@ -55,8 +59,8 @@ const loginBody = (service: CastService, login: CastLogin): Record<string, strin
 
 /** Creates (or refreshes) the account's cast profile; returns its token, the secret part of the addon's address. */
 export async function enrolCast(service: CastService, login: CastLogin, settings: CastSettings, sponsor: string | null, fetcher: Http = http): Promise<string> {
-	const saved = await dmmCall<{ profile?: { userId?: string } }>(`${api(service)}/cast/saveProfile`, 'Setting up DMM Cast', { method: 'POST', body: { ...loginBody(service, login), ...settings }, sponsor }, fetcher);
-	const token = service === 'rd' || service === 'tb' ? (await dmmCall<{ id?: string }>(`${api(service)}/id`, 'Setting up DMM Cast', { bearer: login.token }, fetcher)).id : saved.profile?.userId;
+	const saved = await call(login)<{ profile?: { userId?: string } }>(`${api(service)}/cast/saveProfile`, 'Setting up DMM Cast', { method: 'POST', body: { ...loginBody(service, login), ...settings }, sponsor }, fetcher);
+	const token = service === 'rd' || service === 'tb' ? (await call(login)<{ id?: string }>(`${api(service)}/id`, 'Setting up DMM Cast', { bearer: login.token }, fetcher)).id : saved.profile?.userId;
 	// Five characters are the ids of before 2025, which DMM no longer serves.
 	if (typeof token !== 'string' || token.length <= 5) throw new Error('DMM gave no address for this account. Try again in a minute.');
 	return token;
@@ -66,7 +70,7 @@ export async function enrolCast(service: CastService, login: CastLogin, settings
 export async function updateCast(service: CastService, login: CastLogin, token: string, settings: CastSettings, sponsor: string | null, fetcher: Http = http): Promise<string> {
 	const who = service === 'rd' || service === 'tb' ? loginBody(service, login) : service === 'ad' ? { castToken: token } : { userId: token };
 	try {
-		await dmmCall(`${api(service)}/cast/updateSizeLimits`, 'Saving the DMM Cast settings', { method: 'POST', body: { ...who, ...settings }, sponsor }, fetcher);
+		await call(login)(`${api(service)}/cast/updateSizeLimits`, 'Saving the DMM Cast settings', { method: 'POST', body: { ...who, ...settings }, sponsor }, fetcher);
 		return token;
 	} catch (error) {
 		if (!(error instanceof DmmRefused) || error.status === 429) throw error;
@@ -110,7 +114,7 @@ const fileName = (url: string): string => {
 
 export async function fetchCastLinks(service: CastService, login: CastLogin, fetcher: Http = http): Promise<CastTitle[]> {
 	const path = `${api(service)}/links`;
-	const answer = await dmmCall<unknown>(path, 'Reading the cast links', service === 'rd' || service === 'tb' ? { bearer: login.token } : { method: 'POST', body: { apiKey: login.token } }, fetcher);
+	const answer = await call(login)<unknown>(path, 'Reading the cast links', service === 'rd' || service === 'tb' ? { bearer: login.token } : { method: 'POST', body: { apiKey: login.token } }, fetcher);
 	const rows = Array.isArray(answer) ? answer : (answer as { links?: unknown }).links;
 	const titles = new Map<string, CastTitle>();
 	for (const row of (Array.isArray(rows) ? rows : []) as { imdbId?: string; url?: string; hash?: string; size?: number; updatedAt?: string }[]) {
@@ -140,7 +144,7 @@ export function filterCastLinks(titles: readonly CastTitle[], names: Readonly<Re
 
 export async function deleteCastLink(service: CastService, login: CastLogin, link: Pick<CastLink, 'id' | 'hash'>, fetcher: Http = http): Promise<void> {
 	const key = service === 'rd' ? { token: login.token } : { apiKey: login.token };
-	await dmmCall(`${api(service)}/deletelink`, 'Deleting the cast link', { method: service === 'rd' ? 'POST' : 'DELETE', body: { ...key, imdbId: link.id, hash: link.hash } }, fetcher);
+	await call(login)(`${api(service)}/deletelink`, 'Deleting the cast link', { method: service === 'rd' ? 'POST' : 'DELETE', body: { ...key, imdbId: link.id, hash: link.hash } }, fetcher);
 }
 
 export const openInStremio = (link: Pick<CastLink, 'imdbId' | 'season' | 'episode'>): string => getStremioDetailUrl(link.imdbId, { season: link.season, episode: link.episode });
@@ -176,7 +180,7 @@ export async function castItem(item: LibraryItem, login: CastLogin, title?: { im
 	if (title) query.set('imdbId', title.imdbId);
 	if (title?.identified) query.set('identified', '1');
 	const text = query.toString();
-	const answer = await dmmCall<{ status?: string; redirectUrl?: string; failedFiles?: unknown[]; torrentInfo?: { filename?: string } }>(`${api(service)}/cast/library/${release}${text ? `?${text}` : ''}`, 'Casting', { bearer: login.token }, fetcher);
+	const answer = await call(login)<{ status?: string; redirectUrl?: string; failedFiles?: unknown[]; torrentInfo?: { filename?: string } }>(`${api(service)}/cast/library/${release}${text ? `?${text}` : ''}`, 'Casting', { bearer: login.token }, fetcher);
 	if (answer.status === 'need_imdb_id') throw new NeedsTitle(answer.torrentInfo?.filename || item.filename);
 	if (!answer.redirectUrl) throw new Error('Casting did not work. Try again.');
 	const missed = answer.failedFiles?.length ?? 0;
@@ -186,7 +190,7 @@ export async function castItem(item: LibraryItem, login: CastLogin, title?: { im
 /** One file of a Real-Debrid torrent to Stremio, the only provider DMM web casts single files of. */
 export async function castFile(release: { imdbId: string; hash: string; fileId: string; kind: 'movie' | 'tv' }, login: CastLogin, fetcher: Http = http): Promise<Casted> {
 	const query = new URLSearchParams({ hash: release.hash, fileId: release.fileId, mediaType: release.kind });
-	const answer = await dmmCall<{ redirectUrl?: string }>(`/api/stremio/cast/${release.imdbId}?${query}`, 'Casting', { bearer: login.token }, fetcher);
+	const answer = await call(login)<{ redirectUrl?: string }>(`/api/stremio/cast/${release.imdbId}?${query}`, 'Casting', { bearer: login.token }, fetcher);
 	if (!answer.redirectUrl) throw new Error('Casting did not work. Try again.');
 	return { url: answer.redirectUrl };
 }
@@ -253,14 +257,14 @@ export async function castRelease(service: Exclude<ProviderId, 'pt'>, release: C
 	const base = `${api(service)}/cast/${kind === 'movie' ? 'movie' : 'series'}/${imdbId}`;
 	if (service === 'ad') return done(await castAllDebrid(release, login, base, fetcher, ad, wait));
 	if (kind === 'movie') {
-		await dmmCall(`${base}?hash=${hash}`, 'Casting', { bearer: login.token }, fetcher);
+		await call(login)(`${base}?hash=${hash}`, 'Casting', { bearer: login.token }, fetcher);
 		return done();
 	}
 	if (service === 'rd' || service === 'tb') {
 		if (!release.files?.length) throw new Error('This release lists no episodes to cast.');
-		return done(await castBatches(release.files, (batch) => dmmCall<EpisodesAnswer>(`${base}?hash=${hash}&${batch.map(({ id }) => `fileIds=${encodeURIComponent(id)}`).join('&')}`, 'Casting', { bearer: login.token }, fetcher)));
+		return done(await castBatches(release.files, (batch) => call(login)<EpisodesAnswer>(`${base}?hash=${hash}&${batch.map(({ id }) => `fileIds=${encodeURIComponent(id)}`).join('&')}`, 'Casting', { bearer: login.token }, fetcher)));
 	}
-	const answer = await dmmCall<EpisodesAnswer>(base, 'Casting', { method: 'POST', body: { hash }, bearer: login.token }, fetcher);
+	const answer = await call(login)<EpisodesAnswer>(base, 'Casting', { method: 'POST', body: { hash }, bearer: login.token }, fetcher);
 	const missed = answer.errorEpisodes ?? [];
 	const note = missed.length ? `Not cast: ${missed[0]}${missed.length > 1 ? ` and ${missed.length - 1} more` : ''}.` : undefined;
 	if (!answer.casted) throw new Error(note ?? 'Nothing was cast.');
@@ -295,7 +299,7 @@ async function castAllDebrid({ kind, hash, files }: CastRelease, login: CastLogi
 	const body = { apiKey: login.token, hash, magnetId };
 	if (kind === 'movie') {
 		const biggest = videos.reduce((best, file) => (file.size > best.size ? file : best));
-		await dmmCall(path, 'Casting', { method: 'POST', body: { ...body, ...facts(biggest), streamUrl: biggest.link } }, fetcher);
+		await call(login)(path, 'Casting', { method: 'POST', body: { ...body, ...facts(biggest), streamUrl: biggest.link } }, fetcher);
 		return undefined;
 	}
 	const wanted = files?.length ? files.map(({ name }) => videos.find((file) => baseName(file.name).toLowerCase() === baseName(name).toLowerCase())) : videos;
@@ -303,14 +307,14 @@ async function castAllDebrid({ kind, hash, files }: CastRelease, login: CastLogi
 	const lost = wanted.length - found.length;
 	return castBatches(
 		found,
-		(batch) => dmmCall<EpisodesAnswer>(path, 'Casting', { method: 'POST', body: { ...body, files: batch.map((file) => { const at = episodeOf(file.name); return { ...facts(file), link: file.link, ...(at ? { season: at.season, episode: at.episode } : {}) }; }) } }, fetcher),
+		(batch) => call(login)<EpisodesAnswer>(path, 'Casting', { method: 'POST', body: { ...body, files: batch.map((file) => { const at = episodeOf(file.name); return { ...facts(file), link: file.link, ...(at ? { season: at.season, episode: at.episode } : {}) }; }) } }, fetcher),
 		lost ? [`${lost} ${lost === 1 ? 'file is' : 'files are'} not in AllDebrid's copy.`] : []
 	);
 }
 
 /** One Easynews search result to Stremio; DMM files an episode under the one its name carries. */
 export async function castEasynews(result: { imdbId: string; kind: 'movie' | 'tv'; path: string; size: number }, login: CastLogin, fetcher: Http = http): Promise<Casted> {
-	const answer = await dmmCall<{ key?: string }>(`${api('en')}/cast/${result.kind === 'movie' ? 'movie' : 'series'}/${result.imdbId}`, 'Casting', { method: 'POST', body: { path: result.path, size: result.size }, bearer: login.token }, fetcher);
+	const answer = await call(login)<{ key?: string }>(`${api('en')}/cast/${result.kind === 'movie' ? 'movie' : 'series'}/${result.imdbId}`, 'Casting', { method: 'POST', body: { path: result.path, size: result.size }, bearer: login.token }, fetcher);
 	const [imdbId, season, episode] = (answer.key ?? result.imdbId).split(':');
 	return { url: getStremioDetailUrl(imdbId, { season, episode }) };
 }

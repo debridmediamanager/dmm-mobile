@@ -177,7 +177,7 @@ describe('TitleIndex probes', () => {
 		vi.useFakeTimers({ toFake: ['setTimeout'] });
 		const post = vi.fn<Post>(async (_, body) => ((body as { identity: unknown }).identity === PM ? json(403, {}) : json(200, live.body)));
 		const store = memoryStore();
-		const index = new TitleIndex({ identities: () => [PM, AD], detail: vi.fn() }, store, post);
+		const index = new TitleIndex({ identities: () => [PM, AD], scope: () => () => true, detail: vi.fn() }, store, post);
 		// Premiumize and Offcloud copies can have no hash
 		const items = [row(JUMANJI), row(ABBOTT, 'ad'), row(JUMANJI.toUpperCase(), 'tb'), row('', 'pm')];
 		await index.loadProbes(items);
@@ -190,7 +190,7 @@ describe('TitleIndex probes', () => {
 		await vi.runAllTimersAsync();
 		vi.useRealTimers();
 
-		const again = new TitleIndex({ identities: () => [AD], detail: vi.fn() }, store, post);
+		const again = new TitleIndex({ identities: () => [AD], scope: () => () => true, detail: vi.fn() }, store, post);
 		await again.loadProbes(items);
 		expect(post).toHaveBeenCalledTimes(2);
 		expect(again.probesOf(row(JUMANJI))?.[0].audio[0].codec).toBe('truehd');
@@ -202,7 +202,7 @@ describe('TitleIndex probes', () => {
 	it("describes a real copy of a torrent the demo library also lists, never the demo key's copy", async () => {
 		const SINTEL = '08ada5a7a6183aae1e09d831df6748d566095a10';
 		const post = vi.fn<Post>(async (_, body) => json(200, { releases: Object.fromEntries((body as { hashes: string[] }).hashes.map((hash) => [hash, releases[hash]]).filter(([, release]) => release)) }));
-		const index = new TitleIndex({ identities: () => [PM], detail: vi.fn(), isDemo: (provider) => provider === 'tb' }, memoryStore(), post);
+		const index = new TitleIndex({ identities: () => [PM], scope: () => () => true, detail: vi.fn(), isDemo: (provider) => provider === 'tb' }, memoryStore(), post);
 		await index.loadProbes([row(SINTEL, 'rd'), row(SINTEL, 'tb')]);
 		await index.loadProbes([row('209c8226b299b308beaf2b9cd3fb49212dbd13ec', 'tb')]);
 		expect(post.mock.calls.map(([, body]) => (body as { hashes: string[] }).hashes)).toEqual([[SINTEL]]);
@@ -213,7 +213,7 @@ describe('TitleIndex probes', () => {
 	it('asks again about a release with no probe after a week, one with probes after a month', async () => {
 		let now = Date.parse('2026-11-13T00:00:00Z');
 		const post = vi.fn<Post>(async () => json(200, live.body));
-		const index = new TitleIndex({ identities: () => [PM], detail: vi.fn() }, memoryStore(), post, undefined, () => now);
+		const index = new TitleIndex({ identities: () => [PM], scope: () => () => true, detail: vi.fn() }, memoryStore(), post, undefined, () => now);
 		await index.loadProbes([row(JUMANJI), row(ABBOTT)]);
 		now += 8 * 24 * 3600 * 1000;
 		await index.loadProbes([row(JUMANJI), row(ABBOTT)]);
@@ -224,9 +224,16 @@ describe('TitleIndex probes', () => {
 		expect(post.mock.calls.map(([, body]) => (body as { hashes: string[] }).hashes)).toEqual([[JUMANJI, ABBOTT], [ABBOTT], [JUMANJI, ABBOTT]]);
 	});
 
+	it('sends no further batch once its login was left', async () => {
+		let same = true;
+		const post = vi.fn<Post>(async () => ((same = false), json(200, { releases: {} })));
+		const index = new TitleIndex({ identities: () => [PM], scope: () => () => same, detail: vi.fn() }, memoryStore(), post);
+		await index.loadProbes(Array.from({ length: 101 }, (_, n) => row(n.toString(16).padStart(40, '0'))));
+		expect(post).toHaveBeenCalledTimes(1);
+	});
 	it('leaves releases unasked when DMM is rate limited, so the page asks again', async () => {
 		const post = vi.fn<Post>(async () => json(429, {}));
-		const index = new TitleIndex({ identities: () => [PM], detail: vi.fn() }, memoryStore(), post);
+		const index = new TitleIndex({ identities: () => [PM], scope: () => () => true, detail: vi.fn() }, memoryStore(), post);
 		await index.loadProbes([row(JUMANJI)]);
 		await index.loadProbes([row(JUMANJI)]);
 		expect(post).toHaveBeenCalledTimes(2);

@@ -40,7 +40,7 @@ export type Post = (url: string, body: unknown) => Promise<Response>;
 /** DMM did not accept the login it was shown; another of the user's logins may pass. */
 export class LoginRefused extends Error {}
 
-const defaultPost: Post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+export const postJson: Post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Named = Pick<LibraryItem, 'hash' | 'filename'>;
@@ -53,7 +53,7 @@ const MAX_REFUSALS = 5;
 /**
  * Asks DMM which film or show each release is, as DMM web's pages do: the answers it has stored
  * first, then its identifier for the rest. `identity` is a provider login the app syncs with:
- * DMM serves the app only with one. A batch the rate limit refuses waits out Retry-After and is
+ * DMM serves the app only with one; `post` keeps it from going out once it was left (whileSame). A batch the rate limit refuses waits out Retry-After and is
  * asked again. `onAnswers` gets each batch's answers by key; a null is final (nothing found), so
  * names the identifier could not be asked about (`complete: false`) are left out. `storedOnly` never asks the identifier: a hash list can hold 100,000 names.
  */
@@ -61,7 +61,7 @@ export async function askDmm(
 	items: readonly Named[],
 	identity: SyncIdentity,
 	onAnswers: (answers: Map<string, Identification | null>) => void,
-	post: Post = defaultPost,
+	post: Post = postJson,
 	wait: (ms: number) => Promise<unknown> = sleep,
 	storedOnly = false
 ): Promise<void> {

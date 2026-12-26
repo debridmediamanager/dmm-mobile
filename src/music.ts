@@ -2,6 +2,7 @@ import { providerCall, ProviderApiError, RD_REFUSED } from './providerApi';
 import { DMM_ORIGIN } from './tvLink';
 import type { MusicAlbum, MusicTrack } from './webStubs/pages/api/music/library';
 import type { MusicAlbumSummary, MusicPlaylistSummary, MusicTrackRow } from './webStubs/utils/musicRows';
+import { LoginChanged, whileSame } from './dmmCall';
 
 /** DMM web's /music: its catalogue, which anyone may read, and one account's likes, playlists and history. */
 
@@ -63,7 +64,7 @@ const LIMITED = 'Real-Debrid is limiting your account right now. Wait a minute a
  * A track's stream. Real-Debrid is asked from this device first, as for a film; only when it no longer opens the
  * catalogue's link does DMM add the album for a moment and find another (and mend the catalogue), as DMM web does.
  */
-export async function trackUrl(track: MusicTrack, token: string, send = defaultSend): Promise<string> {
+export async function trackUrl(track: MusicTrack, { token, still }: Omit<MusicLogin, 'account'>, send = defaultSend): Promise<string> {
 	if (track.link) {
 		try {
 			const { download } = await providerCall.rd<{ download?: string }>(token, 'unrestrict/link', { link: track.link });
@@ -75,7 +76,7 @@ export async function trackUrl(track: MusicTrack, token: string, send = defaultS
 			if (status === 429) throw new RateLimited(LIMITED);
 		}
 	}
-	const response = await send(`${DMM_ORIGIN}/api/music/unrestrict`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link: track.link, hash: track.hash, fileId: track.fileId, accessToken: token }) });
+	const response = await whileSame(still, send)(`${DMM_ORIGIN}/api/music/unrestrict`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link: track.link, hash: track.hash, fileId: track.fileId, accessToken: token }) });
 	const body = (await response.json().catch(() => null)) as { streamUrl?: string; error?: string } | null;
 	if (response.status === 401) throw new LoginRefused(body?.error || 'Real-Debrid refused your login. Log in again.');
 	if (response.status === 429) throw new RateLimited(body?.error || LIMITED);
@@ -100,6 +101,8 @@ export interface MusicLogin {
 	token: string;
 	/** Which account it is: another one's library must not show. */
 	account: string;
+	/** Whether it is still the login signed in, on the same DMM server: it goes nowhere after that. */
+	still?: () => boolean;
 }
 const EMPTY: MusicShelf = { albums: [], artists: [], playlists: [] };
 const EXPIRY_MARGIN_MS = 60_000;
@@ -111,7 +114,7 @@ export class MusicAccount {
 	ready = false;
 	/** Why there is no library. */
 	error = '';
-	private session: { token: string; exp: number; account: string } | null = null;
+	private session: { token: string; exp: number; account: string; origin: string } | null = null;
 	private minting: Promise<string> | null = null;
 	private opening: Promise<void> | null = null;
 	private era = 0;
@@ -144,15 +147,17 @@ export class MusicAccount {
 	private async mint(): Promise<string> {
 		const era = this.era;
 		const { token: accessToken, account } = await this.login();
+		const origin = DMM_ORIGIN;
 		const response = await this.send(`${DMM_ORIGIN}/api/music/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accessToken }) });
 		const body = (await response.json().catch(() => null)) as { token?: string; exp?: number; error?: string } | null;
 		if (!response.ok || !body?.token) throw new Error(body?.error || `Your music library could not sign in (${response.status}).`);
 		if (era !== this.era) throw new Error('Signed out');
-		this.session = { token: body.token, exp: body.exp ?? 0, account };
+		if (origin !== DMM_ORIGIN) throw new LoginChanged();
+		this.session = { token: body.token, exp: body.exp ?? 0, account, origin };
 		return body.token;
 	}
 	private token(): Promise<string> {
-		if (this.session && this.session.exp > this.now() + EXPIRY_MARGIN_MS) return Promise.resolve(this.session.token);
+		if (this.session?.origin === DMM_ORIGIN && this.session.exp > this.now() + EXPIRY_MARGIN_MS) return Promise.resolve(this.session.token);
 		const minting = (this.minting ??= this.mint().finally(() => {
 			if (this.minting === minting) this.minting = null;
 		}));

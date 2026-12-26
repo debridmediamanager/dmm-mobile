@@ -5,9 +5,11 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('expo-file-system', () => import('./test/fakeFiles'));
 
+import { gone } from './addTurns';
 import { openBook } from './bookProviders';
 import { AccountRefused, bookOutcome, BookMismatch, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, sourceOrder, type BookDownload, type BookProvider, type BookResult, type Send } from './books';
-import { ProviderApiError } from './providerApi';
+import { whileSame } from './dmmCall';
+import { addMagnet, ProviderApiError } from './providerApi';
 import { saveChecked } from './saveFiles';
 import { Directory, faults, resetDisk } from './test/fakeFiles';
 import { findOpenPdf, parseDoi } from './web/services/books/doi';
@@ -74,6 +76,13 @@ describe('downloading a book', () => {
 	const { sources } = groupCopies([book(1, ['tb', 'pm', 'rd'])])[0];
 	const all = () => true;
 
+	it('sends no login to a DMM server chosen while the provider was read', async () => {
+		let same = true;
+		const sent = vi.fn(async () => reply({ kind: 'ranges', ranges, filename: 'Emma.epub' }));
+		const { deps } = setup(whileSame(() => same, sent as Send), { save: async (_name, fill) => fill({ ranges: async () => { same = false; throw new Error('gone'); }, body: async () => undefined }) });
+		await expect(downloadBook(sources, sources[0], all, deps)).rejects.toThrow('server changed');
+		expect(sent).toHaveBeenCalledTimes(1);
+	});
 	it('reads the ranges DMM found with the provider’s own login', async () => {
 		const calls: { headers?: Record<string, string>; body?: string }[] = [];
 		const { deps, saved, filled } = setup(async (_url, init) => (calls.push(init!), reply({ kind: 'ranges', ranges, filename: 'Emma.epub' })));
@@ -260,6 +269,25 @@ describe('AllDebrid collections', () => {
 		const calls = setup([ad.status], ad.status);
 		await (await openBook('ad', 't', adBook, vi.fn(), vi.fn())).release();
 		expect(calls).toEqual(['magnet/status', 'magnet/files', 'link/unlock']);
+	});
+	it('leaves a collection the user adds by hand while its book is read, and says so', async () => {
+		const warn = vi.fn();
+		const calls = setup([], ad.status);
+		const opened = await openBook('ad', 't', adBook, vi.fn(), warn);
+		await addMagnet('ad', 't', `magnet:?xt=urn:btih:${ad.upload.hash}`);
+		await opened.release();
+		expect(calls).not.toContain('magnet/delete');
+		expect(warn).toHaveBeenCalled();
+		// The person's delete of it, for the tests after this one.
+		gone(`ad:${ad.upload.id}`);
+	});
+	it('takes a collection out only once the last of its books is read', async () => {
+		const calls = setup([], ad.status);
+		const [first, second] = [await openBook('ad', 't', adBook, vi.fn(), vi.fn()), await openBook('ad', 't', adBook, vi.fn(), vi.fn())];
+		await first.release();
+		expect(calls).not.toContain('magnet/delete');
+		await second.release();
+		expect(calls.filter((call) => call === 'magnet/delete')).toHaveLength(1);
 	});
 	it('leaves a row it cannot prove is its own, and says so', async () => {
 		const warn = vi.fn();

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DmmFetch } from './dmmCall';
-import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, torBoxPlan, usenetTransfers } from './usenet';
+import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, usenetTransfers, watchTorBoxPlan } from './usenet';
 
 const proof = async () => ({ 'x-dmm-app-token': 't', 'x-dmm-app-hash': 'h' });
 const dmm = (status: number, body: unknown) => vi.fn<DmmFetch>(async () => ({ status, json: async () => body }));
@@ -37,38 +37,33 @@ describe('TorBox\'s plan', () => {
 	it('offers a send on Pro, and while the plan is not known', () => {
 		expect([0, 1, 2, 3, null].map(takesUsenet)).toEqual([false, false, true, false, true]);
 	});
-	it('is asked once per login, and again only when TorBox gave no answer', async () => {
-		const pro = says(2);
-		expect(await Promise.all([torBoxPlan('pro-key', pro), torBoxPlan('pro-key', pro)])).toEqual([2, 2]);
-		expect(await torBoxPlan('pro-key', pro)).toBe(2);
-		expect(pro).toHaveBeenCalledTimes(1);
-		const standard = says(3);
-		expect(await torBoxPlan('other-key', standard)).toBe(3);
-		expect(standard).toHaveBeenCalledWith('other-key');
-		const silent = says(null);
-		expect([await torBoxPlan('slow-key', silent), await torBoxPlan('slow-key', silent)]).toEqual([null, null]);
-		expect(silent).toHaveBeenCalledTimes(2);
-	});
 	it('holds back a send on another plan, and lets one through when the plan is unknown', async () => {
 		await expect(checkTorBox('essential-key', says(1))).rejects.toThrow('Pro plan only');
 		await expect(checkTorBox('unknown-key', says(null))).resolves.toBeUndefined();
 		await expect(checkTorBox('pro-key-2', says(2))).resolves.toBeUndefined();
 	});
-	it('is asked again after a while, and always right before a send', async () => {
-		vi.useFakeTimers();
-		const ask = vi.fn<(key: string) => Promise<number | null>>().mockResolvedValueOnce(3).mockResolvedValueOnce(2).mockResolvedValueOnce(1);
-		expect(await torBoxPlan('changing-key', ask)).toBe(3);
-		vi.advanceTimersByTime(10 * 60_000);
-		expect(await torBoxPlan('changing-key', ask)).toBe(2);
-		await expect(checkTorBox('changing-key', ask)).rejects.toThrow('Pro plan only');
-		expect(await torBoxPlan('changing-key', ask)).toBe(1);
+	it('is read again on every opening and once the app is back in front, so an upgrade shows at once', async () => {
+		const plans = [3, 2, 2];
+		const ask = vi.fn(async () => plans.shift()!);
+		let front = (_state: string) => undefined as unknown;
+		const remove = vi.fn();
+		const app = { addEventListener: (_type: string, listener: typeof front) => ((front = listener), { remove }) } as never;
+		const told: (number | null)[] = [];
+		const stop = watchTorBoxPlan(async () => 'key', (plan) => told.push(plan), app, ask);
+		await vi.waitFor(() => expect(told).toEqual([3]));
+		front('background');
+		front('active');
+		await vi.waitFor(() => expect(told).toEqual([3, 2]));
+		stop();
+		expect(remove).toHaveBeenCalled();
+		watchTorBoxPlan(async () => 'key', (plan) => told.push(plan), app, ask);
+		await vi.waitFor(() => expect(told).toEqual([3, 2, 2]));
 		expect(ask).toHaveBeenCalledTimes(3);
-		vi.useRealTimers();
 	});
 	it('sends and asks nothing for the demo login', async () => {
 		const ask = says(2);
 		await expect(checkTorBox(null, ask)).rejects.toThrow('Connect TorBox');
-		expect(await torBoxPlan(null, ask)).toBeNull();
-		expect(ask).not.toHaveBeenCalled();
+		const told = await new Promise((resolve) => watchTorBoxPlan(async () => null, resolve, { addEventListener: () => ({ remove: () => undefined }) } as never, ask));
+		expect([told, ask.mock.calls.length]).toEqual([null, 0]);
 	});
 });

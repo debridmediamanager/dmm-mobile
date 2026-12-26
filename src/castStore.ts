@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { CAST_SERVICES, castSettings, easynewsLogin, updateCast, type CastLogin, type CastService } from './cast';
 import { http, type Http } from './dmmCall';
+import type { ProviderId } from './model';
 import type { PrefName } from './webPrefs';
 
 /**
@@ -70,23 +71,27 @@ export const castStore = new CastStore();
 export interface CastApp {
 	login(provider: Exclude<CastService, 'en'>): Promise<CastLogin>;
 	easynewsLogin(): Promise<{ username: string; password: string } | null>;
+	loginScope(...logins: (ProviderId | 'dmm')[]): () => boolean;
+	/** The Easynews login as it is now, which no scope covers. */
+	easynews?: { readonly username: string | null } | null;
 }
-/** The login a service casts with; null when there is none. */
+/** The login a service casts with; null when there is none. A sponsor token for the same calls is read after it. */
 export async function castLogin(service: CastService, app: CastApp): Promise<CastLogin | null> {
-	if (service !== 'en') return app.login(service);
+	const still = app.loginScope('dmm', ...(service === 'en' ? [] : [service]));
+	if (service !== 'en') return { ...(await app.login(service)), still };
 	const account = await app.easynewsLogin();
-	return account && easynewsLogin(account.username, account.password);
+	return account && { ...easynewsLogin(account.username, account.password), still: () => still() && (!app.easynews || app.easynews.username === account.username) };
 }
 
 /** Sends changed casting settings to every addon set up here; one whose account is no longer signed in is left as it is. */
-async function pushOnce(app: CastApp, prefs: { get(name: PrefName): string; on(name: PrefName): boolean }, sponsor: string | null, store: CastStore = castStore, fetcher: Http = http): Promise<void> {
+async function pushOnce(app: CastApp, prefs: { get(name: PrefName): string; on(name: PrefName): boolean }, sponsor: () => Promise<string | null>, store: CastStore = castStore, fetcher: Http = http): Promise<void> {
 	const failed: string[] = [];
 	for (const service of await store.services()) {
 		const login = await castLogin(service, app).catch(() => null);
 		const token = login && (await store.token(service, login));
 		if (!token) continue;
 		try {
-			const next = await updateCast(service, login, token, castSettings(service, prefs), sponsor, fetcher);
+			const next = await updateCast(service, login, token, castSettings(service, prefs), await sponsor(), fetcher);
 			if (next !== token) await store.setToken(service, login, next);
 		} catch (error) {
 			failed.push(error instanceof Error ? error.message : String(error));

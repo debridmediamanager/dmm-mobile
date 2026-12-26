@@ -26,7 +26,7 @@ export function useCastSettingsSync() {
 		if (sent.current === null) return void webPrefs.load().then(() => { sent.current ??= JSON.stringify((['rd', 'ad', 'tb', 'pm', 'oc', 'dl', 'en'] as const).map((service) => castSettings(service, webPrefs))); });
 		if (sent.current === now) return;
 		sent.current = now;
-		void (async () => pushCastSettings(app, webPrefs, (await app.sponsor?.token()) ?? null))().catch((caught) => Alert.alert('Stremio still uses the old settings', reasonOf(caught)));
+		void pushCastSettings(app, webPrefs, async () => (await app.sponsor?.token()) ?? null).catch((caught) => Alert.alert('Stremio still uses the old settings', reasonOf(caught)));
 	}, [now, app]);
 }
 

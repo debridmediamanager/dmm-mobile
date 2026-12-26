@@ -57,25 +57,26 @@ export async function cleanNzb(release: Pick<UsenetResult, 'id' | 'title'>, proo
 	return { name: safeNzbName(release.title || release.id), text: await response.text() };
 }
 
-const PLAN_MS = 5 * 60_000;
-const plans = new Map<string, { at: number; plan: Promise<number | null> }>();
-/** TorBox's `plan` number for a key, kept a few minutes unless `fresh`; null when TorBox gave no answer, which is asked again next time. Without a key (none, or the demo's) nothing is asked. */
-export async function torBoxPlan(key: string | null, ask: (key: string) => Promise<number | null> = fetchTorBoxPlan, fresh = false): Promise<number | null> {
-	if (!key) return null;
-	const held = plans.get(key);
-	if (held && !fresh && Date.now() - held.at < PLAN_MS) return held.plan;
-	const plan = ask(key).then((answer) => {
-		if (answer === null && plans.get(key)?.plan === plan) plans.delete(key);
-		return answer;
-	});
-	plans.set(key, { at: Date.now(), plan });
-	return plan;
+type AskPlan = (key: string) => Promise<number | null>;
+/** Tells TorBox's `plan` number now and whenever the app is back in front, where an upgrade may have been bought meanwhile; null when TorBox gave no answer. Without a key (none, or the demo's) nothing is asked. Returns what ends it. */
+export function watchTorBoxPlan(readKey: () => Promise<string | null>, onPlan: (plan: number | null) => void, app: { addEventListener(type: 'change', listener: (state: string) => void): { remove(): void } }, ask: AskPlan = fetchTorBoxPlan): () => void {
+	let latest = 0;
+	const read = () => {
+		const own = ++latest;
+		void readKey().then((key) => (key ? ask(key) : null)).then((plan) => own === latest && onPlan(plan), () => undefined);
+	};
+	read();
+	const listening = app.addEventListener('change', (state) => state === 'active' && read());
+	return () => {
+		latest = -1;
+		listening.remove();
+	};
 }
 /** TorBox takes Usenet releases on Pro alone. A plan it did not tell is no reason to hold a paid account back. */
 export const takesUsenet = (plan: number | null): boolean => plan === null || plan === PRO_PLAN;
 
 /** The last check before a release goes to TorBox: the sheet may have opened before the plan was known, and the plan may have changed since. No key: none connected, or the demo's. */
-export async function checkTorBox(key: string | null, ask?: (key: string) => Promise<number | null>): Promise<void> {
+export async function checkTorBox(key: string | null, ask: AskPlan = fetchTorBoxPlan): Promise<void> {
 	if (!key) throw new Error('Connect TorBox in Accounts first.');
-	if (!takesUsenet(await torBoxPlan(key, ask, true))) throw new Error('TorBox takes Usenet releases on its Pro plan only.');
+	if (!takesUsenet(await ask(key))) throw new Error('TorBox takes Usenet releases on its Pro plan only.');
 }
