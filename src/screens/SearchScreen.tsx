@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Platform, SectionList, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -9,6 +9,7 @@ import { useAppTheme } from '../theme';
 import { DMM_ORIGIN } from '../tvLink';
 import { QrSheet } from './QrSheet';
 import { EmptyState, ErrorBanner, Pressable, Screen, SearchField, styles } from '../ui';
+import { webPrefs } from '../webPrefs';
 
 const ROW = 64;
 const DEBOUNCE_MS = 300;
@@ -30,13 +31,15 @@ export function SearchScreen() {
 	const [results, setResults] = useState<Results>({ query: '', titles: [], anime: [] });
 	const [opening, setOpening] = useState<string | null>(null);
 	const typed = query.trim();
+	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
+	const hideAnime = webPrefs.on('hideAnime');
 
 	useEffect(() => {
 		if (!typed || imdbIdIn(typed)) return;
 		let current = true;
 		const timer = setTimeout(() => {
 			// Anime is extra: its failure (the endpoint's 30 a minute) leaves the titles.
-			void Promise.all([searchTitles(typed).catch((error: unknown) => error as Error), searchAnime(typed).catch(() => [])]).then(([titles, anime]) => {
+			void Promise.all([searchTitles(typed).catch((error: unknown) => error as Error), hideAnime ? [] : searchAnime(typed).catch(() => [])]).then(([titles, anime]) => {
 				if (!current) return;
 				setResults(titles instanceof Error ? { query: typed, titles: [], anime, error: titles.message } : { query: typed, titles, anime });
 			});
@@ -45,7 +48,7 @@ export function SearchScreen() {
 			current = false;
 			clearTimeout(timer);
 		};
-	}, [typed]);
+	}, [hideAnime, typed]);
 
 	const open = async (row: SearchRow) => {
 		if (row.imdbId) {
@@ -79,7 +82,7 @@ export function SearchScreen() {
 		<Screen>
 			<View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 6, gap: 6 }}>
 				<Text style={{ color: theme.text, fontSize: 20, fontWeight: '700' }}>Search</Text>
-				<SearchField accessibilityLabel="Search DMM" value={query} onChangeText={setQuery} placeholder="Movie, show, anime or IMDb id" />
+				<SearchField accessibilityLabel="Search DMM" value={query} onChangeText={setQuery} placeholder={hideAnime ? 'Movie, show or IMDb id' : 'Movie, show, anime or IMDb id'} />
 			</View>
 			{results.error && results.query === typed ? <ErrorBanner message={results.error} /> : null}
 			{!typed ? (

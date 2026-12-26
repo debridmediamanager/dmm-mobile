@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, FlatList, Image, Linking, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -10,6 +10,7 @@ import type { RootStackParamList } from '../navigation';
 import { dmmPageUrl } from '../search';
 import { useAppTheme } from '../theme';
 import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, Screen, SearchField, styles, type IconName } from '../ui';
+import { webPrefs } from '../webPrefs';
 import { useLibraryTitles } from './hooks';
 import { PosterGrid, TvHeading } from './ListsScreen';
 import { PosterCard } from './TitlesView';
@@ -60,6 +61,7 @@ export function ExploreScreen({ navigation }: NativeStackScreenProps<RootStackPa
 	const theme = useAppTheme();
 	const [typed, setTyped] = useState('');
 	const word = typed.trim().toLowerCase();
+	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
 	const topics = word ? TOPICS.filter((topic) => topic.includes(word)) : TOPICS;
 	const open = (source: ShelfSource, title: string) => navigation.navigate('Shelves', { source, title });
 	const heading = (text: string) => <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 16, fontWeight: '700', paddingHorizontal: PADDING, paddingTop: 16, paddingBottom: 8 }}>{text}</Text>;
@@ -71,7 +73,7 @@ export function ExploreScreen({ navigation }: NativeStackScreenProps<RootStackPa
 				<HubRow preferred icon="update" title="Recently updated" detail="Titles with new releases" onPress={() => open({ type: 'recent' }, 'Recently updated')} />
 				<HubRow icon="movie-open-outline" title="Movies" detail="Trakt's popular, trending and coming soon" onPress={() => navigation.navigate('Browse', { kind: 'movies' })} />
 				<HubRow icon="television-classic" title="Shows" detail="Trakt's popular, trending and coming soon" onPress={() => navigation.navigate('Browse', { kind: 'shows' })} />
-				<HubRow icon="star-four-points-outline" title="Anime" detail="Recently updated seasons, films and OVAs" onPress={() => navigation.navigate('Anime')} />
+				{webPrefs.on('hideAnime') ? null : <HubRow icon="star-four-points-outline" title="Anime" detail="Recently updated seasons, films and OVAs" onPress={() => navigation.navigate('Anime')} />}
 				{heading('Genres')}
 				<View style={chips}>{GENRES.map(([slug, name]) => <FilterButton key={slug} label={name} active={false} onPress={() => open({ type: 'genre', genre: slug }, name)} />)}</View>
 				{heading('Lists about')}
