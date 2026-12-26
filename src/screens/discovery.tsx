@@ -33,7 +33,7 @@ import { MusicHost } from './MusicHost';
 import { MusicScreen } from './MusicScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { ReleasesScreen } from './ReleasesScreen';
-import { RequestButton, RequestsScreen } from './RequestsScreen';
+import { RequestsScreen } from './RequestsScreen';
 import { ScheduleScreen } from './ScheduleScreen';
 import { SearchScreen } from './SearchScreen';
 import { SEND_LABEL, SendToRd, TransfersScreen } from './TransfersScreen';
@@ -79,7 +79,6 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	canSendToRd,
 	SEND_LABEL,
 	RequestsScreen,
-	RequestButton,
 	WantedScreen,
 	WantedListsScreen,
 	WantedHistoryScreen,

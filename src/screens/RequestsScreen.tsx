@@ -8,7 +8,6 @@ import type { RootStackParamList } from '../navigation';
 import { boardFacts, boardLabel, canFulfil, canWithdraw, failureOf, fetchBoard, fetchLeaders, fetchMine, fetchSends, fileRequest, fulfil, linkSends, mineLabel, thank, towardReward, withdraw, type FulfillerStats, type Leader, type PublicRequest, type RdLogin } from '../requests';
 import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
-import { pageOf } from '../transfers';
 import { EmptyState, ErrorBanner, IconButton, Screen, styles, TextField } from '../ui';
 import { timeAgo } from '../web/utils/timeAgo';
 import { ActionRow, edges, PADDING, SmallButton, Tag, useKeys } from './dmmParts';
@@ -270,27 +269,4 @@ function Leaders() {
 			<View style={{ flexDirection: 'row', gap: 20 }}>{board('This week', data.week)}{board('All time', data.allTime)}</View>
 		</View>
 	);
-}
-
-/**
- * DMM web's Request button for one release Real-Debrid does not have. A request is for a release, not a title, so it
- * needs the hash. Nothing shows without Real-Debrid, or once the release is in it.
- */
-export function RequestButton({ hash, imdbId, kind, season, title, sizeBytes }: { hash: string; imdbId: string; kind: 'movie' | 'tv'; season?: number; title: string; sizeBytes?: number }) {
-	const { snapshot } = useApp();
-	const { hasRd } = useKeys();
-	const ask = useAsk();
-	const [state, setState] = useState<'idle' | 'asking' | 'asked' | 'delivered'>('idle');
-	if (!hasRd || snapshot.items.some((item) => item.provider === 'rd' && item.hash.toLowerCase() === hash.toLowerCase())) return null;
-	const request = async () => {
-		setState('asking');
-		try {
-			const filed = await ask({ hash, imdbId, title, mediaType: kind === 'tv' ? 'show' : 'movie', sizeBytes: sizeBytes && Math.round(sizeBytes), returnPath: pageOf(kind, imdbId, season) });
-			setState(filed.delivered ? 'delivered' : 'asked');
-		} catch (caught) {
-			setState('idle');
-			Alert.alert('Could not request it', errorText(caught));
-		}
-	};
-	return <SmallButton icon="hand-heart-outline" label={{ idle: 'Request', asking: 'Requesting…', asked: 'Requested', delivered: 'In your library' }[state]} accessibilityLabel={`Request ${title}`} disabled={state !== 'idle'} onPress={() => void request()} />;
 }
