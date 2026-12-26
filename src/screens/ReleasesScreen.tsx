@@ -6,7 +6,7 @@ import { PROVIDER_META, PROVIDERS, type LibraryItem, type ProviderId } from '../
 import type { RootStackParamList } from '../navigation';
 import { ReleaseSearch, SearchUnavailable, type ReleasePart, type ReleaseTarget } from '../releaseSearch';
 import { animeChips, availableOn, fileToPlay, heldByHash, isAnimeShow, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type PartChip } from '../releaseView';
-import { reportRelease, type ReportReason } from '../releaseReports';
+import { reportRelease, withLogin, type ReportReason } from '../releaseReports';
 import { dmmPageUrl } from '../search';
 import { searchToken } from '../searchToken';
 import { useAppTheme } from '../theme';
@@ -57,7 +57,7 @@ const read = async <T,>(path: string): Promise<T> => {
 };
 /** Track languages last as long as the app runs. */
 const trackStore = new Map<string, string>();
-const trackDeps = { storage: { getItem: (key: string) => trackStore.get(key) ?? null, setItem: (key: string, value: string) => void trackStore.set(key, value) }, post: ((path: string, init?: RequestInit) => dmmFetch(path, init)) as typeof fetch };
+const trackStorage = { getItem: (key: string) => trackStore.get(key) ?? null, setItem: (key: string, value: string) => void trackStore.set(key, value) };
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Releases'>;
 
@@ -149,7 +149,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	useEffect(() => {
 		if (!hashes) return;
 		const controller = new AbortController();
-		const deps = { ...trackDeps, remuxMovie, signal: controller.signal };
+		const deps = { storage: trackStorage, post: withLogin(searchLogins.identities) as typeof fetch, remuxMovie, signal: controller.signal };
 		const { known, missing } = cachedSubtitleLanguages(hashes.split(','), deps);
 		setProbes(known);
 		if (missing.length) {
@@ -159,7 +159,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			}, deps);
 		}
 		return () => controller.abort();
-	}, [hashes, remuxMovie]);
+	}, [hashes, remuxMovie, searchLogins]);
 	const scope = useMemo(() => (target.kind === 'season' && reader ? { read: reader, filter: part as TvEpisodeFilter | null, seasonSize: target.episodeCounts[target.season] ?? 0 } : undefined), [part, reader, target]);
 	const subs = useMemo(() => subtitleCoverage(state.rows, probes, scope), [probes, scope, state.rows]);
 	const audio = useMemo(() => subtitleCoverage(state.rows, withOriginalAudio(state.rows, audioProbes(probes), facts.original_language), scope), [facts.original_language, probes, scope, state.rows]);

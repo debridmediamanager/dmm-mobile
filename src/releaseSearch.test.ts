@@ -188,3 +188,20 @@ describe('search token', () => {
 		expect(send).toHaveBeenCalledTimes(1);
 	});
 });
+
+it('calls the platform fetch on its own, which a browser refuses as anyone\'s method', async () => {
+	const receivers: unknown[] = [];
+	vi.stubGlobal('fetch', function (this: unknown) {
+		receivers.push(this);
+		return Promise.resolve(new Response('{"results":[]}', { status: 200 }));
+	});
+	try {
+		const search = new ReleaseSearch({ kind: 'movie', imdbId: 'tt1254207', title: 'Big Buck Bunny' }, { keys: async () => ({}), sponsor: async () => null, sources: () => [], pause: 0 });
+		await search.start(null);
+		search.stop();
+	} finally {
+		vi.unstubAllGlobals();
+	}
+	expect(receivers.length).toBeGreaterThan(0);
+	expect(receivers.every((receiver) => receiver === undefined)).toBe(true);
+});

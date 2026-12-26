@@ -63,7 +63,7 @@ export class ReleaseSearch {
 	private readonly fetcher: FetchJson;
 
 	constructor(readonly target: ReleaseTarget, private readonly deps: ReleaseDeps) {
-		this.fetcher = deps.fetcher ?? (fetch as unknown as FetchJson);
+		this.fetcher = deps.fetcher ?? ((url, init) => (fetch as unknown as FetchJson)(url, init));
 	}
 
 	subscribe = (listener: () => void): (() => void) => {

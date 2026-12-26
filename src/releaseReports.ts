@@ -1,4 +1,5 @@
 import type { ProviderTokens } from './model';
+import type { SyncIdentity } from './sync';
 import { searchToken } from './searchToken';
 import { reporterIdFor } from './web/utils/reporterId';
 import { dmmFetch } from './webStubs/dmmFetch';
@@ -13,3 +14,7 @@ export async function reportRelease(hash: string, imdbId: string, type: ReportRe
 	const res = await post('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hash, imdbId, userId, type, dmmProblemKey, solution }) });
 	if (!res.ok) throw new Error(`DMM did not take the report (${res.status}).`);
 }
+
+/** DMM's stored track languages answer its pages, and the app only together with a provider login. */
+export const withLogin = (identities: () => SyncIdentity[], post: typeof dmmFetch = dmmFetch) => (path: string, init?: RequestInit): Promise<Response> =>
+	post(path, { ...init, body: JSON.stringify({ ...JSON.parse(String(init?.body ?? '{}')), identity: identities()[0] }) });

@@ -84,9 +84,9 @@ function OnDmm({ imdbId, kind }: { imdbId: string; kind: 'movie' | 'tv' }) {
 	}
 	return (
 		<View style={[styles.detailSection, { gap: 10 }]}>
-			<Text style={{ color: theme.muted, fontSize: 13.5, lineHeight: 19 }}>Not in your library. Its releases are on DMM: add one there and it shows up here.</Text>
-			<Pressable accessibilityRole="link" accessibilityLabel="Open on DMM" onPress={() => void open()} disabled={opening} style={[styles.primaryButton, { backgroundColor: theme.accent, alignSelf: 'flex-start', opacity: opening ? 0.6 : 1 }]}>
-				<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>{opening ? 'Opening…' : 'Open on DMM'}</Text>
+			<Text style={{ color: theme.muted, fontSize: 13.5, lineHeight: 19 }}>Add a release here or on DMM and it shows up in your library.</Text>
+			<Pressable accessibilityRole="link" accessibilityLabel="Open on DMM" onPress={() => void open()} disabled={opening} style={[styles.outlineButton, { borderColor: theme.accent, alignSelf: 'flex-start', opacity: opening ? 0.6 : 1 }]}>
+				<Text style={[styles.outlineButtonText, { color: theme.accent }]}>{opening ? 'Opening…' : 'Open on DMM'}</Text>
 			</Pressable>
 		</View>
 	);
