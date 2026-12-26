@@ -10,7 +10,7 @@ const bundle = readFileSync(join(directory, metadata.fileMetadata[platform].bund
 for (const marker of ['Try the demo library', '/api/browser-state', 'Search titles']) {
 	assert.ok(bundle.includes(marker), `Missing shared library feature: ${marker}`);
 }
-const discovery = ['/api/info/trakt?browse=', '/api/trakt/search', '/api/search/anime', '/api/handoff', 'Open on DMM'];
+const discovery = ['/api/info/trakt?browse=', '/api/trakt/search', '/api/search/anime', '/api/handoff', 'Open on DMM', '/api/transfers', '/api/requests', '/api/wanted', '/api/debrid-uploader', 'Send to Real-Debrid'];
 const present = discovery.filter((marker) => bundle.includes(marker));
 assert.deepEqual(present, platform === 'ios' ? [] : discovery, `Unexpected DMM discovery features in ${platform} export`);
 // No over-the-air updates on iPhone, iPad and Apple TV (App Review 2.5.19 and 5.6, docs/releasing.md): neither the

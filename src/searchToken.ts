@@ -67,3 +67,13 @@ export class SearchTokens {
 }
 
 export const searchToken = new SearchTokens();
+
+/** The search token as headers, for DMM routes that answer its own pages. Empty from a DMM that mints none for apps: it then refuses in its own words. */
+export async function appTokenHeaders(): Promise<Record<string, string>> {
+	try {
+		const [token, hash] = await searchToken.get();
+		return { 'x-dmm-app-token': token, 'x-dmm-app-hash': hash };
+	} catch {
+		return {};
+	}
+}

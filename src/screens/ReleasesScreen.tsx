@@ -33,6 +33,10 @@ import { webPrefs } from '../webPrefs';
 import { useRead } from './ExploreScreen';
 import { useOpenCopy } from './hooks';
 import { TvHeading } from './ListsScreen';
+import { useAsk } from './RequestsScreen';
+import { SeasonAdderSheet } from './SeasonAdderSheet';
+import { SEND_LABEL, useSend } from './TransfersScreen';
+import { UsenetReleases } from './UsenetReleases';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -62,10 +66,12 @@ const trackStorage = { getItem: (key: string) => trackStore.get(key) ?? null, se
 type Props = NativeStackScreenProps<RootStackParamList, 'Releases'>;
 
 /** What the page needs before it can search: the show's seasons, whether it is anime, an anime entry's IMDb id. */
-export function ReleasesScreen({ route }: Props) {
+export function ReleasesScreen({ route, navigation }: Props) {
 	const { params } = route;
 	const theme = useAppTheme();
 	const [season, setSeason] = useState(params.kind === 'tv' ? (params.season ?? 1) : 0);
+	const [usenet, setUsenet] = useState(() => params.kind !== 'anime' && webPrefs.get('defaultResultsTab') === 'usenet');
+	const [adding, setAdding] = useState(false);
 	const id = params.kind === 'anime' ? params.slug : params.imdbId;
 	const facts = useRead(`releases:${id}`, async () => {
 		const info = await read<ShowFacts>(params.kind === 'anime' ? `/api/info/anime?animeid=${params.slug}` : `/api/info/${params.kind === 'tv' ? 'show' : 'movie'}?imdbid=${params.imdbId}`);
@@ -85,17 +91,22 @@ export function ReleasesScreen({ route }: Props) {
 	return (
 		<Screen edges={edges}>
 			<TvHeading title={params.title} />
-			{seasons.length > 1 ? (
+			{params.kind === 'anime' ? null : (
 				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
-					{seasons.map((number) => <FilterButton key={number} label={`Season ${number}`} active={number === season} onPress={() => setSeason(number)} />)}
+					<FilterButton label={usenet ? 'Usenet' : 'Torrents'} accessibilityLabel={usenet ? 'Usenet, show torrents' : 'Torrents, show Usenet'} icon="swap-horizontal" active onPress={() => setUsenet(!usenet)} />
+					{seasons.length > 1 ? seasons.map((number) => <FilterButton key={number} label={`Season ${number}`} active={number === season} onPress={() => setSeason(number)} />) : null}
+					{seasons.length ? <FilterButton label="Add missing seasons" icon="plus" active={false} onPress={() => setAdding(true)} /> : null}
 				</ScrollView>
-			) : null}
+			)}
 			{facts.error ? <ErrorBanner message={facts.error} actionLabel="Retry" onAction={facts.reload} busy={facts.loading} /> : null}
-			{target && facts.data ? (
+			{target && facts.data && usenet ? (
+				<UsenetReleases key={season} target={{ imdbId: target.imdbId, season: target.kind === 'season' ? target.season : undefined, title: target.title }} onTransfers={() => navigation.navigate('Transfers')} />
+			) : target && facts.data ? (
 				<Results key={target.kind === 'season' ? target.season : id} target={target} facts={facts.data.info} episode={params.kind === 'tv' && season === params.season ? params.episode : undefined} />
 			) : facts.error ? null : (
 				<ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />
 			)}
+			{adding && target?.kind === 'season' ? <SeasonAdderSheet show={{ imdbId: target.imdbId, title: target.title, episodeCounts: target.episodeCounts, lastEpisodeToAir: facts.data?.info.last_episode_to_air }} onClose={() => setAdding(false)} /> : null}
 		</Screen>
 	);
 }
@@ -104,6 +115,8 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	const theme = useAppTheme();
 	const { snapshot, searchLogins, sponsor, addMany, remove, browserState } = useApp();
 	const openCopy = useOpenCopy();
+	const { send } = useSend();
+	const ask = useAsk();
 	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
 	const [part, setPart] = useState<ReleasePart>(episode ?? null);
 	const [query, setQuery] = useState(() => webPrefs.get('defaultTorrentsFilter'));
@@ -269,6 +282,20 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 					onPress: () => Alert.alert(`Remove from ${label}?`, row.title, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void working(row, 'Removing…', `Could not remove it from ${label}`, () => remove(provider, copy.id)) }]),
 				});
 			} else actions.push({ label: `Add to ${label}${availableOn(row, provider) ? ' · cached' : ''}`, onPress: () => void working(row, 'Adding…', `Could not add it to ${label}`, () => add(row, provider)) });
+		}
+		if (target.imdbId && connected.rd && !copyOn(row, 'rd') && !row.rdAvailable) {
+			const input = { hash: row.hash, imdbId: target.imdbId, title: row.title, sizeBytes: row.fileSize ? Math.round(row.fileSize * 1024 * 1024) : undefined };
+			const returnPath = target.kind === 'season' ? `/show/${target.imdbId}/${target.season}` : target.kind === 'movie' ? `/movie/${target.imdbId}` : undefined;
+			if (connected.tb && row.tbAvailable) {
+				actions.push({ label: SEND_LABEL, onPress: () => void working(row, 'Sending…', 'Could not send it to Real-Debrid', async () => {
+					const outcome = await send({ ...input, returnPath });
+					Alert.alert(outcome === 'done' ? 'In your Real-Debrid library' : 'Transfer started', outcome === 'done' ? row.title : 'Follow it under Browse, Transfers.');
+				}) });
+			}
+			actions.push({ label: 'Request from others', onPress: () => Alert.alert('Request this release?', 'Someone with TorBox can send it to you. DMM saves your Real-Debrid login so it can deliver the release later.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Request', onPress: () => void working(row, 'Requesting…', 'Could not request it', async () => {
+				const filed = await ask({ ...input, mediaType: target.kind === 'movie' ? 'movie' : 'show', returnPath });
+				Alert.alert(filed.delivered ? 'In your Real-Debrid library' : 'Requested', row.title);
+			}) }]) });
 		}
 		if (!Platform.isTV) actions.push({ label: 'Share magnet', onPress: () => void Share.share({ message: magnetForHash(row.hash, row.title) }).catch(() => undefined) });
 		if (providers.length) actions.push({ label: 'Report', onPress: () => report(row) });

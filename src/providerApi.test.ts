@@ -1,3 +1,5 @@
+import tbUsenetCreated from './test/fixtures/tb-usenet-create-2026-11-03.json';
+import tbUsenetRestricted from './test/fixtures/tb-usenet-create-plan-restricted-2026-11-03.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	_testing,
@@ -548,6 +550,25 @@ describe('torrent file uploads', () => {
 			// valid" (measured 2026-11-09), and a Blob read from a file:// URI has no type.
 			expect((part as Blob).type, provider).toBe('application/x-bittorrent');
 		}
+	});
+});
+
+describe('an NZB for TorBox', () => {
+	// Both answers are TorBox's own, 2026-11-03.
+	it('goes to its Usenet downloads, and a plan without Usenet says so', async () => {
+		const answers = [tbUsenetCreated, tbUsenetRestricted];
+		const sent: { url: string; body: FormData }[] = [];
+		vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit = {}) => {
+			if (url.startsWith('file://')) return Promise.resolve(new Response('<nzb/>'));
+			sent.push({ url, body: init.body as FormData });
+			return Promise.resolve(jsonResponse(answers[sent.length - 1]));
+		}));
+		const nzb = { uri: 'file:///cache/Some.Release.nzb', name: 'Some.Release.nzb' };
+		await addTorrentFile('tb', 'token', nzb);
+		expect(sent[0].url).toContain('/usenet/createusenetdownload');
+		expect((sent[0].body.get('file') as File).name).toBe('Some.Release.nzb');
+		expect((sent[0].body.get('file') as File).type).toBe('application/x-nzb');
+		await expect(addTorrentFile('tb', 'token', nzb)).rejects.toThrow('not available on your plan');
 	});
 });
 

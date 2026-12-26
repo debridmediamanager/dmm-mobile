@@ -38,6 +38,7 @@ import {
 } from '../core';
 import type { LibraryItem, MediaType, ProviderId, SortMode } from '../model';
 import { PROVIDERS, PROVIDER_META } from '../model';
+import { discovery } from './discovery';
 import type { BulkResult } from '../session';
 import type { PickedFile } from '../providerApi';
 import { loadSettings, saveSetting } from '../settings';
@@ -95,6 +96,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 	const [sheet, setSheet] = useState(false);
 	const [picker, setPicker] = useState<'sort' | 'provider' | 'media' | 'view' | null>(null);
 	const [rowMenu, setRowMenu] = useState<LibraryItem | null>(null);
+	const [sending, setSending] = useState<LibraryItem | null>(null);
 	const [progress, setProgress] = useState('');
 	const baseItems = snapshot.items;
 	const grouping = useMemo(() => groupLibrary(baseItems), [baseItems]);
@@ -276,6 +278,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 			{ label: 'Share magnet', onPress: () => shareMagnet(item) },
 			{ label: 'Share hash list link', onPress: () => shareHashlist([item]) },
 		]),
+		...(discovery?.canSendToRd(item, connectedProviders) ? [{ label: discovery.SEND_LABEL, onPress: () => setSending(item) }] : []),
 		...(item.reinsertable ? [{ label: 'Reinsert', onPress: () => confirmNativeAction('Reinsert?', item.title, () => void reinsert(item).catch((error) => Alert.alert('Reinsert failed', error instanceof Error ? error.message : String(error))), 'Reinsert') }] : []),
 		{ label: 'Delete', destructive: true, onPress: () => confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?`, () => void remove(item.provider, item.id).catch((error) => Alert.alert('Delete failed', error instanceof Error ? error.message : String(error))), 'Delete') },
 	];
@@ -354,6 +357,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 			)}
 			{picker ? <ActionSheet title={pickerSheets[picker].title} actions={pickerSheets[picker].actions} onClose={() => setPicker(null)} /> : null}
 			{rowMenu ? <ActionSheet title={rowMenu.title} detail={`${PROVIDER_META[rowMenu.provider].label} · ${formatBytes(rowMenu.size)}`} actions={rowActions(rowMenu)} onClose={() => setRowMenu(null)} /> : null}
+			{sending && discovery ? <discovery.SendToRd item={sending} onClose={() => setSending(null)} /> : null}
 			{sheet ? <ActionSheet title="Library actions" detail={`Acts on ${targetLabel}. Long press an item to select it.`} actions={actions} onClose={() => setSheet(false)} /> : null}
 			{adding ? <AddModal initialText={adding.text} initialFile={adding.file} connectedProviders={connectedProviders} onClose={() => setAdding(null)} /> : null}
 			{restoring ? <RestoreModal connectedProviders={connectedProviders} onClose={() => setRestoring(false)} /> : null}

@@ -56,6 +56,8 @@ interface AppContextValue {
 	browserState(): Promise<BrowserState>;
 	/** This device's logins for a release search: what vouches for it at DMM, and the keys the cache checks use. Never the demo key. */
 	searchLogins: { identities(): SyncIdentity[]; keys(): Promise<ProviderTokens> };
+	/** A connected provider's key, for DMM's transfers and requests; null without one, and for the demo. */
+	providerToken(provider: ProviderId): Promise<string | null>;
 	/** The library by title (Library's Titles view and the title page). */
 	titles: TitleIndex;
 	/** Trakt (scrobbling, watched history, resume points); null where nothing syncs (the QA build). */
@@ -175,6 +177,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 		return linked;
 	}), [run, session]);
 	const browserState = useCallback(() => session.browserState(), [session]);
+	const providerToken = useCallback((provider: ProviderId) => session.providerToken(provider), [session]);
 	const bulk = useCallback((action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void) => run(() => session.bulk(action, items, onProgress)), [run, session]);
 
 	const searchLogins = useMemo(() => ({ identities: () => session.titleIdentities(), keys: () => session.providerKeys() }), [session]);
@@ -201,6 +204,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			linkState,
 			browserState,
 			searchLogins,
+			providerToken,
 			titles,
 			trakt,
 			simkl,
@@ -208,7 +212,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			trackers,
 			trackersAvailable: session.titleIdentities().length > 0,
 		}),
-		[searchLogins, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[searchLogins, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, providerToken, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

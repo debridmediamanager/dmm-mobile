@@ -9,7 +9,8 @@ const MODULES = [
 	'utils/quickSearch', 'utils/bestMatch', 'utils/results', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/releaseTokens', 'utils/resolutionTokens',
 	'utils/tvEpisodes', 'utils/seasonFilter', 'utils/yearFilter', 'utils/mergeSearchResults', 'utils/tbHeldElsewhere', 'utils/seasonPacks', 'utils/trackLanguageOptions',
 	'utils/hashlistGrouping', 'utils/contentRequest', 'utils/wantedProgress', 'utils/nzbSanitize',
-	'utils/searchAvailability', 'utils/subtitleLanguageCache', 'utils/trackerStats', 'utils/seasonPaging', 'utils/searchNotice', 'utils/rdFilenameFilter', 'utils/originalAudio', 'utils/availabilityTokens', 'utils/episodeUtils', 'utils/reporterId', 'hooks/useExternalSources',
+	'utils/searchAvailability', 'utils/subtitleLanguageCache', 'utils/trackerStats', 'utils/seasonPaging', 'utils/searchNotice', 'utils/rdFilenameFilter', 'utils/originalAudio', 'utils/availabilityTokens', 'utils/episodeUtils', 'utils/reporterId', 'utils/nzbName', 'hooks/useExternalSources',
+	'utils/transferPhase', 'utils/transfers', 'utils/wantedUnread', 'utils/timeAgo', 'utils/zipEntry',
 ];
 /** Tests worth carrying: those that need only the modules here and their fixtures. */
 const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage'];
@@ -29,6 +30,9 @@ const CUT = {
 	'utils/results.tsx': { exports: ['torrentPrefix', 'btnIcon', 'btnLabel'], imports: ['lucide-react', '@/utils/providerColors'] },
 	// The addons' list and how their answers read; src/releaseSources.ts asks them.
 	'hooks/useExternalSources.ts': { from: "/** The key MediaFusion's URLs carry", imports: ['@/utils/browserStorage', '@/utils/token', 'axios', 'react'] },
+	'utils/transferPhase.ts': { exports: ['toastRdUnderway'], imports: ['react-hot-toast'] },
+	// The browser's own job lists: src/transfers.ts keeps the app's.
+	'utils/transfers.ts': { exports: ['ORIGIN_STYLES', 'toEntries', 'isTerminal'], imports: ['@/utils/providerColors', './debridUploader', './nzb2rd'] },
 };
 
 const web = process.argv[2];
@@ -51,7 +55,7 @@ while (todo.length) {
 	let text = readFileSync(join(from, file), 'utf8');
 	if (/\.tsx?$/.test(file)) {
 		for (const name of CUT[file]?.imports ?? []) text = cut(text, new RegExp(`^import [^;]*'${name}';\n`, 'm'), name);
-		for (const name of CUT[file]?.exports ?? []) text = cut(text, new RegExp(`^export const ${name} = [\\s\\S]*?;\n(?=\n)`, 'm'), name);
+		for (const name of CUT[file]?.exports ?? []) text = cut(text, new RegExp(`^export (?:const ${name}\\b[\\s\\S]*?;\n(?=\n)|function ${name}\\([\\s\\S]*?\n}\n)`, 'm'), name);
 		if (CUT[file]?.from) text = cut(text, new RegExp(`\\n${RegExp.escape(CUT[file].from)}[\\s\\S]*$`), CUT[file].from);
 		if (SWAP[file]) {
 			const [theirs, ours, line] = SWAP[file];

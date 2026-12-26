@@ -232,6 +232,11 @@ export class LibrarySession {
 		return this.currentToken(provider);
 	}
 
+	/** A provider's key for a DMM route that acts on the account with it; null when it is not connected, or is the demo. */
+	async providerToken(provider: ProviderId): Promise<string | null> {
+		return !this.tokens[provider] || this.isDemo(provider) ? null : this.tokenFor(provider);
+	}
+
 	private currentToken(provider: ProviderId): string {
 		const token = this.tokens[provider];
 		if (!token) throw new Error('Connect this provider in Accounts first.');

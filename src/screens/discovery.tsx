@@ -9,6 +9,7 @@ import type { RootStackParamList } from '../navigation';
 import { dmmPageUrl } from '../search';
 import type { BrowserState } from '../sync';
 import { useAppTheme } from '../theme';
+import { canSendToRd } from '../transfers';
 import { DMM_ORIGIN } from '../tvLink';
 import { Pressable, QrCode, styles } from '../ui';
 import { BrowseScreen } from './BrowseScreen';
@@ -16,7 +17,10 @@ import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './Explor
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
 import { ReleasesScreen } from './ReleasesScreen';
+import { RequestButton, RequestsScreen } from './RequestsScreen';
 import { SearchScreen } from './SearchScreen';
+import { SEND_LABEL, SendToRd, TransfersScreen } from './TransfersScreen';
+import { WantedButton, WantedHistoryScreen, WantedListsScreen, WantedScreen } from './WantedScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
 export const discovery = DMM_PAGE_LINK === 'none' ? null : {
@@ -28,6 +32,16 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	ReleasesScreen,
 	FindReleases,
 	TitleExtras,
+	TransfersScreen,
+	SendToRd,
+	canSendToRd,
+	SEND_LABEL,
+	RequestsScreen,
+	RequestButton,
+	WantedScreen,
+	WantedListsScreen,
+	WantedHistoryScreen,
+	WantedButton,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,
 	QrSheet,
@@ -41,7 +55,7 @@ function FindReleases({ imdbId, kind, title, season }: { imdbId: string; kind: '
 	const theme = useAppTheme();
 	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 	return (
-		<Pressable accessibilityRole="button" accessibilityLabel={`Find releases of ${title}`} onPress={() => navigation.navigate('Releases', { kind, imdbId, title, season })} style={[styles.primaryButton, { backgroundColor: theme.accent, alignSelf: 'flex-start', marginTop: 14 }]}>
+		<Pressable accessibilityRole="button" accessibilityLabel={`Find releases of ${title}`} onPress={() => navigation.navigate('Releases', { kind, imdbId, title, season })} style={[styles.primaryButton, { backgroundColor: theme.accent, alignSelf: 'flex-start' }]}>
 			<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>Find releases</Text>
 		</Pressable>
 	);

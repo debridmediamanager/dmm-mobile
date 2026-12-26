@@ -193,6 +193,11 @@ export function AppNavigation() {
 						{discovery ? <Stack.Screen name="Anime" component={discovery.AnimeScreen} options={{ title: 'Anime', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Releases" component={discovery.ReleasesScreen} options={({ route }) => ({ title: route.params.title, headerShown: !Platform.isTV })} /> : null}
 						{discovery ? <Stack.Screen name="Prefs" component={discovery.PrefsScreen} options={{ title: 'Search and results', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Transfers" component={discovery.TransfersScreen} options={{ title: 'Transfers', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Requests" component={discovery.RequestsScreen} options={{ title: 'Requests', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Wanted" component={discovery.WantedScreen} options={{ title: 'Wanted', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="WantedLists" component={discovery.WantedListsScreen} options={{ title: 'Followed lists', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="WantedHistory" component={discovery.WantedHistoryScreen} options={({ route }) => ({ title: route.params.title, headerShown: !Platform.isTV })} /> : null}
 						<Stack.Screen name="Calendar" component={CalendarScreen} options={{ title: 'Calendar', headerShown: !Platform.isTV }} />
 						<Stack.Screen name="Player" component={PlayerScreen} options={PLAYER_SCREEN} />
 					</>

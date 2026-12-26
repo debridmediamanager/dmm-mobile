@@ -1327,9 +1327,10 @@ export interface PickedFile {
 
 /** Uploads a .torrent file as each provider's own endpoint takes it. */
 export async function addTorrentFile(provider: ProviderId, token: string, file: PickedFile, signal?: AbortSignal): Promise<void> {
+	const nzb = provider === 'tb' && /\.nzb$/i.test(file.name);
 	// expo/fetch takes Blob parts only; a React Native {uri} part fails before any request is sent.
 	// A Blob read from file:// has no type, and TorBox refuses a part without one (BOZO_TORRENT).
-	const bytes = new Blob([await (await fetch(file.uri)).blob()], { type: 'application/x-bittorrent' });
+	const bytes = new Blob([await (await fetch(file.uri)).blob()], { type: nzb ? 'application/x-nzb' : 'application/x-bittorrent' });
 	const multipart = async <T,>(url: string, field: string): Promise<T> => {
 		const form = new FormData();
 		(form.append as (name: string, value: Blob, filename: string) => void)(field, bytes, file.name);
@@ -1348,7 +1349,7 @@ export async function addTorrentFile(provider: ProviderId, token: string, file: 
 			return;
 		}
 		case 'tb':
-			assertTorBox(await multipart<unknown>(`${TB_BASE}/torrents/createtorrent`, 'file'));
+			assertTorBox(await multipart<unknown>(`${TB_BASE}/${nzb ? 'usenet/createusenetdownload' : 'torrents/createtorrent'}`, 'file'));
 			return;
 		case 'pm':
 			assertPremiumize(await multipart<unknown>(`${PM_BASE}/transfer/create`, 'src'));

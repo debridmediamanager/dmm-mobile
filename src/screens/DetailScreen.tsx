@@ -14,12 +14,13 @@ import { formatBytes, isVideoName } from '../core';
 import { hashlistUrl } from '../share';
 import { openFileLink, playsBuiltIn } from '../player';
 import type { LibraryFile, LibraryItem } from '../model';
-import { PROVIDER_META, statusLabel } from '../model';
+import { PROVIDER_META, PROVIDERS, statusLabel } from '../model';
 import { isSafeExternalUrl, magnetForHash } from '../validation';
 import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
 import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, ProviderBadge, Screen, styles, useLayout, type IconName } from '../ui';
 import { confirmNativeAction } from '../confirmAction';
+import { discovery } from './discovery';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Detail'>;
 
@@ -38,6 +39,7 @@ export function DetailScreen({ route, navigation }: Props) {
 	const [error, setError] = useState('');
 	const [action, setAction] = useState('');
 	const [selectedIds, setSelectedIds] = useState<string[]>([]);
+	const [sending, setSending] = useState(false);
 
 	useEffect(() => {
 		connectionKeyRef.current = connectionKey;
@@ -211,6 +213,7 @@ export function DetailScreen({ route, navigation }: Props) {
 					{Platform.isTV ? null : actionButton('share-variant', 'Magnet', 'Share item magnet', shareMagnet)}
 					{Platform.isTV ? null : actionButton('format-list-bulleted', 'Hash list', 'Share hash list link', shareHashlist)}
 					{item.files.length > 0 && !Platform.isTV ? actionButton('link-variant', action.startsWith('links:') ? `Links ${action.slice(6)}…` : 'Links', 'Share all file links', () => void shareAllLinks(), Boolean(action)) : null}
+					{discovery?.canSendToRd(item, PROVIDERS.filter((provider) => snapshot.connected[provider])) ? actionButton('send-outline', discovery.SEND_LABEL, discovery.SEND_LABEL, () => setSending(true)) : null}
 					{item.reinsertable ? actionButton('restore', action === 'reinsert' ? 'Reinserting…' : 'Reinsert', 'Reinsert item', confirmReinsert, Boolean(action)) : null}
 					{actionButton('delete-outline', action === 'delete' ? 'Deleting…' : 'Delete', 'Delete item', confirmDelete, action === 'delete', theme.danger)}
 				</View>
@@ -235,6 +238,7 @@ export function DetailScreen({ route, navigation }: Props) {
 					{canSelect ? <Pressable accessibilityRole="button" accessibilityLabel="Select files for Real-Debrid" onPress={() => void saveSelection()} disabled={action === 'select' || selectedIds.length === 0 || (!item.needsFileSelection && !selectionChanged)} style={[styles.primaryButton, { backgroundColor: theme.accent, opacity: action === 'select' || selectedIds.length === 0 || (!item.needsFileSelection && !selectionChanged) ? 0.55 : 1, marginTop: 14 }]}><Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>{action === 'select' ? 'Selecting…' : item.needsFileSelection ? 'Select files for Real-Debrid' : `Save selection (${selectedIds.length}) and reinsert`}</Text></Pressable> : null}
 				</View>
 			</ScrollView>
+			{sending && discovery ? <discovery.SendToRd item={item} onClose={() => setSending(false)} /> : null}
 		</Screen>
 	);
 }

@@ -1,0 +1,173 @@
+import type { LibraryItem, ProviderId, ProviderTokens } from './model';
+import { cachedOnOffcloud, cachedOnPremiumize, cachedOnTorBox } from './releaseProviders';
+import type { UserTorrent } from './web/torrent/userTorrent';
+import { isVideo } from './web/utils/selectable';
+import { isRdBlockedName } from './web/utils/deInfringe';
+import { filenameParse } from './web/utils/filenameParse';
+import { airedEpisodeCount, getSeasonCoverage, planSeason, preferSharedPacks, summarisePlan, type SeasonCandidate, type SeasonPlanEntry } from './web/utils/seasonPacks';
+
+/** DMM web's "add every season": what the library lacks of a show, as cached packs, or episode by episode where no pack is cached. */
+interface Candidate extends SeasonCandidate {
+	rdAvailable?: boolean;
+	adAvailable?: boolean;
+	dlAvailable?: boolean;
+	files?: { filename: string }[];
+	episodes?: number[];
+}
+interface SeasonAnswer {
+	season: number;
+	packs: Candidate[];
+	episodes: Record<string, Candidate[]>;
+}
+export interface ShowSeasons {
+	imdbId: string;
+	title: string;
+	episodeCounts: Record<number, number>;
+	lastEpisodeToAir?: { season_number: number; episode_number: number } | null;
+}
+export interface SeasonPlan {
+	provider: ProviderId;
+	entries: SeasonPlanEntry[];
+	summary: ReturnType<typeof summarisePlan>;
+}
+export type AskSeasons = (seasons: number[], mode: 'packs' | 'episodes') => Promise<SeasonAnswer[]>;
+/** Cached hashes, with how many videos each holds where the service says. */
+export type AskCached = (provider: 'tb' | 'pm' | 'oc', key: string, hashes: string[]) => Promise<Map<string, number | undefined>>;
+
+const lower = (hash: string) => hash.toLowerCase();
+const askCached: AskCached = async (provider, key, hashes) => {
+	if (provider === 'tb') {
+		const found = Object.entries(await cachedOnTorBox(key, hashes)) as [string, { files?: { name?: string }[] } | null][];
+		return new Map(found.map(([hash, entry]) => [lower(hash), entry?.files?.filter((file) => isVideo({ path: file.name ?? '' })).length]));
+	}
+	const hits: { hash: string; cached: boolean }[] = await (provider === 'pm' ? cachedOnPremiumize : cachedOnOffcloud)(key, hashes);
+	return new Map(hits.filter((hit) => hit.cached).map((hit) => [lower(hit.hash), undefined]));
+};
+const mapCandidates = (answers: SeasonAnswer[], apply: (candidate: Candidate) => Candidate | null): SeasonAnswer[] => {
+	const all = (list: Candidate[]) => list.flatMap((candidate) => apply(candidate) ?? []);
+	return answers.map(({ season, packs, episodes }) => ({ season, packs: all(packs), episodes: Object.fromEntries(Object.entries(episodes ?? {}).map(([episode, list]) => [episode, all(list)])) }));
+};
+
+/** Real-Debrid, AllDebrid and Debrid-Link are answered by DMM; the others by the service itself. */
+async function servable(answers: SeasonAnswer[], provider: ProviderId, keys: ProviderTokens, ask: AskCached): Promise<SeasonAnswer[]> {
+	if (provider === 'rd') return mapCandidates(answers, (row) => (row.rdAvailable ? row : null));
+	if (provider === 'ad') return mapCandidates(answers, (row) => (row.adAvailable ? row : null));
+	if (provider === 'dl') return mapCandidates(answers, (row) => (row.dlAvailable ? row : null));
+	const key = keys[provider];
+	if (!key) return [];
+	const hashes = new Set(answers.flatMap(({ packs, episodes }) => [...packs, ...Object.values(episodes ?? {}).flat()].map((row) => row.hash)));
+	const cached = await ask(provider as 'tb' | 'pm' | 'oc', key, [...hashes]);
+	return mapCandidates(answers, (row) => (cached.has(lower(row.hash)) ? { ...row, videoCount: cached.get(lower(row.hash)) ?? row.videoCount } : null));
+}
+
+export async function planSeasons(show: ShowSeasons, provider: ProviderId, items: readonly LibraryItem[], keys: ProviderTokens, seasonsOf: AskSeasons, ask: AskCached = askCached): Promise<SeasonPlan> {
+	const seasons = Object.keys(show.episodeCounts).map(Number).filter((season) => season > 0).sort((a, b) => a - b);
+	const aired = Object.fromEntries(seasons.map((season) => [season, airedEpisodeCount(season, show.episodeCounts[season], show.lastEpisodeToAir)]));
+	const library = items.filter((item) => item.provider === provider).map((item) => ({ id: `${provider}:${item.id}`, hash: item.hash, info: filenameParse(item.filename || item.title, true) }) as unknown as UserTorrent);
+	const entriesOf = (answers: SeasonAnswer[]) =>
+		answers.map((answer) => {
+			const rows = [...answer.packs, ...Object.values(answer.episodes).flat()];
+			return planSeason({
+				season: answer.season,
+				expectedEpisodeCount: aired[answer.season] ?? 0,
+				episodeCounts: aired,
+				coverage: getSeasonCoverage(library, { season: answer.season, showTitle: show.title, servicePrefix: provider, knownHashes: new Set(rows.map((row) => lower(row.hash))) }),
+				// Real-Debrid refuses these names every time; every other service serves them.
+				packCandidates: provider === 'rd' ? answer.packs.filter((row) => !isRdBlockedName(row.title, (row.files ?? []).map((file) => file.filename))) : answer.packs,
+				episodeCandidates: new Map(Object.entries(answer.episodes).filter(([, list]) => list.length).map(([episode, list]) => [Number(episode), list])),
+			});
+		});
+	let entries = entriesOf(await servable(await seasonsOf(seasons, 'packs'), provider, keys, ask));
+	const lacking = entries.filter((entry) => entry.status === 'gap' && entry.missingEpisodes.length).map((entry) => entry.season);
+	if (lacking.length) {
+		const again = new Map(entriesOf(await servable(await seasonsOf(lacking, 'episodes'), provider, keys, ask)).map((entry) => [entry.season, entry]));
+		entries = entries.map((entry) => again.get(entry.season) ?? entry);
+	}
+	entries = preferSharedPacks(entries.sort((a, b) => a.season - b.season));
+	return { provider, entries, summary: summarisePlan(entries) };
+}
+
+const range = (seasons: number[]) => seasons.map((season) => `S${String(season).padStart(2, '0')}`).join(', ');
+/** What the run would do, for the person to agree to first. */
+export function describePlan({ summary }: SeasonPlan): string {
+	return [
+		summary.packs.length ? `Whole seasons: ${range(summary.packs.map((entry) => entry.season))}.` : '',
+		summary.upgrades.length ? `You have ${range(summary.upgrades.map((entry) => entry.season))} as single episodes; they stay.` : '',
+		summary.episodeAddCount ? `${summary.episodeAddCount} single episodes of ${range(summary.episodes.map((entry) => entry.season))}.` : '',
+		summary.held.length ? `Already there: ${range(summary.held.map((entry) => entry.season))}.` : '',
+		summary.gaps.length ? `Nothing cached for ${range(summary.gaps.map((entry) => entry.season))}.` : '',
+	].filter(Boolean).join('\n');
+}
+
+/** 'paused' is Real-Debrid refusing every add for a while; 'uncached' is this release alone, taken out again by `add`. */
+export type AddOutcome = 'added' | 'uncached' | 'paused';
+export type AddCached = (hash: string) => Promise<AddOutcome>;
+export interface SeasonRun {
+	added: number;
+	/** Seasons that did not come whole. */
+	missing: number[];
+	/** Real-Debrid refused for longer than it was ever seen to pause. */
+	refused: boolean;
+}
+
+/** Real-Debrid pauses an account after about four adds in three minutes (DMM web's RD_BULK_ADD_SPACING_MS). */
+export const RD_SPACING_MS = 60_000;
+/** How long DMM web waits before it tries a paused add again, and how many refusals are more than a pause. */
+const PAUSE_MS = 30_000;
+const GIVE_UP_AFTER = 5;
+
+/** One add at a time, the next candidate when one is not cached; a pack that covers several seasons is added once. */
+export async function runSeasonPlan(plan: SeasonPlan, add: AddCached, onSeason: (season: number) => void, stopped: () => boolean, wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<SeasonRun> {
+	const done = new Set<string>();
+	const run: SeasonRun = { added: 0, missing: plan.summary.gaps.map((entry) => entry.season), refused: false };
+	const spacing = plan.provider === 'rd' ? RD_SPACING_MS : 1_000;
+	let refusals = 0;
+	let started = false;
+	const over = () => stopped() || run.refused;
+	const once = async (hash: string): Promise<AddOutcome> => {
+		if (started) await wait(spacing);
+		started = true;
+		for (;;) {
+			if (over()) return 'paused';
+			const outcome = await add(hash);
+			if (outcome !== 'paused') {
+				refusals = 0;
+				return outcome;
+			}
+			run.refused = ++refusals >= GIVE_UP_AFTER;
+			if (!run.refused) await wait(PAUSE_MS);
+		}
+	};
+	const first = async (candidates: SeasonCandidate[]): Promise<Candidate | null> => {
+		for (const candidate of candidates) {
+			if (done.has(lower(candidate.hash))) return candidate;
+			if (over()) return null;
+			if ((await once(candidate.hash)) !== 'added') continue;
+			done.add(lower(candidate.hash));
+			run.added++;
+			return candidate;
+		}
+		return null;
+	};
+	for (const entry of plan.entries) {
+		if (entry.status === 'held' || entry.status === 'gap') continue;
+		if (over()) {
+			run.missing.push(entry.season);
+			continue;
+		}
+		onSeason(entry.season);
+		if (entry.status === 'pack') {
+			if (!(await first(entry.packCandidates))) run.missing.push(entry.season);
+			continue;
+		}
+		const covered = new Set<number>();
+		for (const [episode, candidates] of [...entry.episodeCandidates].sort(([a], [b]) => a - b)) {
+			if (covered.has(episode)) continue;
+			const got = await first(candidates);
+			for (const each of got ? (got.episodes ?? [episode]) : []) covered.add(each);
+		}
+		if (entry.missingEpisodes.some((episode) => !covered.has(episode))) run.missing.push(entry.season);
+	}
+	run.missing.sort((a, b) => a - b);
+	return run;
+}
