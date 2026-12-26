@@ -51,6 +51,8 @@ export interface TvPairing {
 	verifyUrl: string;
 	interval: number;
 	expiresIn: number;
+	/** The DMM server that made the code: another could collect the logins with it. */
+	origin: string;
 }
 
 export type TvPoll = { status: 'pending' } | { status: 'expired' } | { status: 'linked'; state: BrowserState };
@@ -61,14 +63,16 @@ const post = (fetcher: Fetch, path: string, body: unknown) =>
 	fetcher(`${DMM_ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 export async function startTvPairing(fetcher: Fetch = fetch as unknown as Fetch): Promise<TvPairing> {
+	const origin = DMM_ORIGIN;
 	const res = await post(fetcher, '/api/tv/pair', {});
 	const body = (await res.json().catch(() => ({}))) as Partial<TvPairing>;
 	if (res.status !== 200 || !body.userCode || !body.deviceCode || !body.verifyUrl) throw new Error(`DMM could not start linking (${res.status}). Try again in a minute.`);
-	return { userCode: body.userCode, deviceCode: body.deviceCode, verifyUrl: body.verifyUrl, interval: Math.max(2, Number(body.interval) || 3), expiresIn: Number(body.expiresIn) || 600 };
+	return { userCode: body.userCode, deviceCode: body.deviceCode, verifyUrl: body.verifyUrl, interval: Math.max(2, Number(body.interval) || 3), expiresIn: Number(body.expiresIn) || 600, origin };
 }
 
 /** 202 while waiting, the state once (200), 410 when the code expired or was already collected. */
-export async function pollTvPairing(deviceCode: string, fetcher: Fetch = fetch as unknown as Fetch): Promise<TvPoll> {
+export async function pollTvPairing({ deviceCode, origin }: Pick<TvPairing, 'deviceCode' | 'origin'>, fetcher: Fetch = fetch as unknown as Fetch): Promise<TvPoll> {
+	if (origin !== DMM_ORIGIN) return { status: 'expired' };
 	const res = await post(fetcher, '/api/tv/poll', { deviceCode });
 	if (res.status === 202) return { status: 'pending' };
 	if (res.status === 410) return { status: 'expired' };

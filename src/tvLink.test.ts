@@ -8,7 +8,7 @@ describe('linking a TV through DMM', () => {
 	it('starts a pairing at DMM and keeps the code, the QR link and the poll interval', async () => {
 		const fetcher = reply(200, { userCode: 'ABCD-EFGH', deviceCode: 'd'.repeat(43), verifyUrl: 'https://debridmediamanager.com/tv?code=ABCDEFGH', interval: 3, expiresIn: 600 });
 		const pairing = await startTvPairing(fetcher);
-		expect(pairing).toEqual({ userCode: 'ABCD-EFGH', deviceCode: 'd'.repeat(43), verifyUrl: 'https://debridmediamanager.com/tv?code=ABCDEFGH', interval: 3, expiresIn: 600 });
+		expect(pairing).toEqual({ userCode: 'ABCD-EFGH', deviceCode: 'd'.repeat(43), verifyUrl: 'https://debridmediamanager.com/tv?code=ABCDEFGH', interval: 3, expiresIn: 600, origin: DMM_ORIGIN });
 		expect(fetcher).toHaveBeenCalledWith('https://debridmediamanager.com/api/tv/pair', expect.objectContaining({ method: 'POST' }));
 	});
 
@@ -16,14 +16,19 @@ describe('linking a TV through DMM', () => {
 		await expect(startTvPairing(reply(503, { error: 'x' }))).rejects.toThrow('DMM could not start linking (503)');
 	});
 
+	it('never shows a code to another server than the one that made it', async () => {
+		const fetcher = reply(202);
+		expect(await pollTvPairing({ deviceCode: 'SECRET', origin: 'https://dmm.example' }, fetcher)).toEqual({ status: 'expired' });
+		expect(fetcher).not.toHaveBeenCalled();
+	});
 	it('waits on 202, stops on 410 and takes the state once, strings only', async () => {
-		expect(await pollTvPairing('d', reply(202))).toEqual({ status: 'pending' });
-		expect(await pollTvPairing('d', reply(410))).toEqual({ status: 'expired' });
-		const linked = await pollTvPairing('d', reply(200, { status: 'linked', state: { 'ad:apiKey': '"ADKEY"', bogus: 5 } }));
+		expect(await pollTvPairing({ deviceCode: 'd', origin: DMM_ORIGIN }, reply(202))).toEqual({ status: 'pending' });
+		expect(await pollTvPairing({ deviceCode: 'd', origin: DMM_ORIGIN }, reply(410))).toEqual({ status: 'expired' });
+		const linked = await pollTvPairing({ deviceCode: 'd', origin: DMM_ORIGIN }, reply(200, { status: 'linked', state: { 'ad:apiKey': '"ADKEY"', bogus: 5 } }));
 		expect(linked).toEqual({ status: 'linked', state: { 'ad:apiKey': '"ADKEY"' } });
 		// The device code goes in the body, never the URL.
 		const fetcher = reply(202);
-		await pollTvPairing('SECRET', fetcher);
+		await pollTvPairing({ deviceCode: 'SECRET', origin: DMM_ORIGIN }, fetcher);
 		expect(fetcher).toHaveBeenCalledWith('https://debridmediamanager.com/api/tv/poll', expect.objectContaining({ body: JSON.stringify({ deviceCode: 'SECRET' }) }));
 	});
 });
@@ -46,7 +51,7 @@ describe('a self-hosted DMM server', () => {
 		setDmmOrigin('http://192.168.1.5:3000');
 		try {
 			const fetcher = reply(202);
-			await pollTvPairing('d', fetcher);
+			await pollTvPairing({ deviceCode: 'd', origin: DMM_ORIGIN }, fetcher);
 			expect(fetcher).toHaveBeenCalledWith('http://192.168.1.5:3000/api/tv/poll', expect.anything());
 		} finally {
 			setDmmOrigin(OFFICIAL_DMM_ORIGIN);

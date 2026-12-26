@@ -446,7 +446,7 @@ export function TvLinkPanel({ onLinked, signedIn }: { onLinked: (state: BrowserS
 				const poll = async () => {
 					if (cancelled) return;
 					try {
-						const result = await pollTvPairing(current.deviceCode);
+						const result = await pollTvPairing(current);
 						if (cancelled) return;
 						// A code lives ten minutes; a TV left on this screen just gets a fresh one.
 						if (result.status === 'expired') return setAttempt((n) => n + 1);

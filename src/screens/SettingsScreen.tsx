@@ -16,7 +16,7 @@ import { pageCodeButton, scrollOncePerOpening } from '../pageCode';
 import { ActionSheet, DropdownChip, FilterButton, Pressable, QrCode, Screen, styles, type SheetAction, useLayout } from '../ui';
 import { OFFICIAL_DMM_ORIGIN } from '../tvLink';
 import { pollSimklLink, startSimklLink, type TrackerLink } from '../simkl';
-import { pollTraktLink, startTraktLink } from '../trakt';
+import { pollTraktLink, startTraktLink, type TraktLink, type TraktLogin } from '../trakt';
 import type { TrackerSync } from '../trackerSync';
 
 const addLabel = (choice: AddChoice): string => (choice === 'all' ? 'All of them' : PROVIDER_META[choice].label);
@@ -37,11 +37,11 @@ interface RowAccount<Login> {
  * A tracker: who is signed in, or a device code to link one (a QR on a TV, the approve page opened on a phone).
  * DMM web's Trakt login is picked up by itself, so most people never press Connect there.
  */
-function TrackerRow<Login>({ tracker, account, start, poll, signedOut, footer, reveal }: {
+function TrackerRow<Login, Link extends TrackerLink>({ tracker, account, start, poll, signedOut, footer, reveal }: {
 	tracker: TrackerSync<any>;
 	account: RowAccount<Login>;
-	start(): Promise<TrackerLink>;
-	poll(deviceCode: string): Promise<'pending' | 'slow_down' | 'expired' | Login>;
+	start(): Promise<Link>;
+	poll(link: Link): Promise<'pending' | 'slow_down' | 'expired' | Login>;
 	signedOut: string;
 	footer: React.ReactNode;
 	/** Scrolls the page to this card's top (y in the page). */
@@ -78,7 +78,7 @@ function TrackerRow<Login>({ tracker, account, start, poll, signedOut, footer, r
 				await wait(interval * 1000);
 				if (attempt.cancelled) return;
 				// A dropped poll is tried again on the next tick.
-				const result = await poll(started.deviceCode).catch(() => 'pending' as const);
+				const result = await poll(started).catch(() => 'pending' as const);
 				if (attempt.cancelled) return;
 				if (result === 'expired') throw new Error('That code expired or was declined. Try again.');
 				// Simkl: polling too fast keeps it refusing; wait 5 seconds more from now on.
@@ -225,7 +225,7 @@ export function SettingsScreen() {
 					null
 				) : null}
 				{trakt && trackersAvailable ? (
-					<TrackerRow
+					<TrackerRow<TraktLogin, TraktLink>
 						tracker={trakt}
 						account={trakt.account}
 						start={startTraktLink}
@@ -240,7 +240,7 @@ export function SettingsScreen() {
 						tracker={simkl}
 						account={simkl.account}
 						start={startSimklLink}
-						poll={pollSimklLink}
+						poll={({ deviceCode }) => pollSimklLink(deviceCode)}
 						signedOut="Scrobble what you play and keep watched marks and resume points in step with Simkl and your other devices. Each device connects to Simkl on its own."
 						reveal={reveal}
 						// Simkl's API rules: name Simkl where its data shows and link to it.

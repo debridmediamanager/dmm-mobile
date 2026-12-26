@@ -72,16 +72,20 @@ export interface TraktLink {
 	page: string;
 	interval: number;
 	expiresIn: number;
+	/** The DMM server that made the code: another could collect the login with it. */
+	origin: string;
 }
 
 export async function startTraktLink(post: Post = dmmPost): Promise<TraktLink> {
+	const origin = DMM_ORIGIN;
 	const { status, data } = await post('/api/kodi/tracker/start', { service: 'trakt' });
 	if (status !== 200 || !text(data?.userCode) || !text(data?.deviceCode) || !text(data?.verifyUrl)) throw new Error(data?.error || `DMM could not start linking Trakt (${status}).`);
-	return { userCode: data.userCode, deviceCode: data.deviceCode, verifyUrl: data.verifyUrl, page: data.verifyUrl.replace(/^https?:\/\//, '').replace(/\/[^/]*$/, ''), interval: Math.max(5, Number(data.interval) || 5), expiresIn: Number(data.expiresIn) || 600 };
+	return { userCode: data.userCode, deviceCode: data.deviceCode, verifyUrl: data.verifyUrl, page: data.verifyUrl.replace(/^https?:\/\//, '').replace(/\/[^/]*$/, ''), interval: Math.max(5, Number(data.interval) || 5), expiresIn: Number(data.expiresIn) || 600, origin };
 }
 
 /** 202 while waiting, 410 once the code expired or was denied, else the tokens and who approved. */
-export async function pollTraktLink(deviceCode: string, post: Post = dmmPost): Promise<'pending' | 'expired' | TraktLogin> {
+export async function pollTraktLink({ deviceCode, origin }: Pick<TraktLink, 'deviceCode' | 'origin'>, post: Post = dmmPost): Promise<'pending' | 'expired' | TraktLogin> {
+	if (origin !== DMM_ORIGIN) return 'expired';
 	const { status, data } = await post('/api/kodi/tracker/poll', { service: 'trakt', deviceCode });
 	if (status === 202) return 'pending';
 	if (status === 410) return 'expired';
