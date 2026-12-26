@@ -15,25 +15,30 @@ import { SIMKL } from './simklSync';
 import type { TraktAccount } from './trakt';
 import { TrackerSync } from './trackerSync';
 import { watched } from './watched';
+import { pmHashes } from './pmHashes';
 import { typeOverrides } from './typeOverrides';
 import { webPrefs } from './webPrefs';
 import type { EasynewsAccount } from './easynews';
 import type { SavedAccount, SavedAccounts } from './savedAccounts';
 import type { SponsorAccount } from './sponsor';
 
-/** The title index's memory between launches; the OS may clear it, which only costs a slower load. */
-const titleCache = (): File => new File(Paths.cache, 'titles-v1.json');
-const fileCacheStore: CacheStore = {
-	read: async () => {
-		const file = titleCache();
-		return file.exists ? file.text() : null;
-	},
-	write: async (text) => {
-		const file = titleCache();
-		if (!file.exists) file.create();
-		await file.write(text);
-	},
+/** Memory between launches; the OS may clear it, which only costs a slower load. */
+const cacheStore = (name: string): CacheStore => {
+	const cached = (): File => new File(Paths.cache, name);
+	return {
+		read: async () => {
+			const file = cached();
+			return file.exists ? file.text() : null;
+		},
+		write: async (text) => {
+			const file = cached();
+			if (!file.exists) file.create();
+			await file.write(text);
+		},
+	};
 };
+const fileCacheStore = cacheStore('titles-v1.json');
+pmHashes.store = cacheStore('pm-hashes-v1.json');
 
 interface AppContextValue {
 	ready: boolean;

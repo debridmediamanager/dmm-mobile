@@ -581,6 +581,18 @@ describe('Premiumize finished transfers', () => {
 	});
 });
 
+describe('Premiumize info hashes', () => {
+	it("lists a transfer with the hash its source names, so the library knows a release it holds", async () => {
+		const hash = '432657c77bc96e9aa558b059b207911b6e22412b';
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			if (url.includes('/transfer/list')) return jsonResponse({ status: 'success', transfers: [{ id: '67RalMd4WY0LPdvGmdPJRQ', name: 'big-buck-bunny-2008-1080p-60fps', status: 'finished', progress: null, folder_id: 'f', file_id: null }] });
+			if (url.includes('/job/src')) return { status: 302, headers: { get: () => `magnet:?xt=urn:btih:${hash}&dn=Big+Buck+Bunny` } };
+			return jsonResponse({ status: 'success', content: [], files: [] });
+		}));
+		expect((await listLibrary('pm', 'secret-token')).map((item) => item.hash)).toEqual([hash]);
+	});
+});
+
 describe('Real-Debrid files outside the selection', () => {
 	it('says an unselected file is not selected, not that the selection was packed into an archive', async () => {
 		vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(rdVideoOnly))));

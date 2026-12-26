@@ -1,3 +1,4 @@
+import { pmHashes } from './pmHashes';
 import { findProgram } from './web/utils/programFiles';
 import type {
 	LibraryFile,
@@ -809,11 +810,11 @@ async function listPremiumize(token: string, signal?: AbortSignal): Promise<Libr
 	const transfersBody = assertPremiumize(transferResult.body);
 	const rootBody = assertPremiumize(rootResult.body);
 	const filesBody = assertPremiumize(filesResult.body);
-	return buildPremiumizeItems(
+	return pmHashes.fill(buildPremiumizeItems(
 		asArray<PremiumizeTransfer>(transfersBody.transfers).filter((entry) => entry && typeof entry.id === 'string'),
 		asArray<PremiumizeEntry>(rootBody.content),
 		asArray<PremiumizeEntry>(filesBody.files)
-	);
+	), token, signal);
 }
 
 async function listOffcloud(token: string, signal?: AbortSignal): Promise<LibraryItem[]> {
@@ -1014,7 +1015,7 @@ async function detailPremiumize(token: string, itemId: string, signal?: AbortSig
 	const files = asArray<PremiumizeEntry>(assertPremiumize(filesResult.body).files);
 	const item = buildPremiumizeItems(transfers, root, files).find((entry) => entry.id === itemId);
 	if (!item) throw new ProviderApiError('pm', 'Premiumize did not return the requested item.', 'not_found');
-	return item;
+	return (await pmHashes.fill([item], token, signal))[0];
 }
 
 async function detailOffcloud(token: string, itemId: string, signal?: AbortSignal): Promise<LibraryItem> {
@@ -1359,7 +1360,9 @@ export async function addMagnet(
 		}
 		case 'pm': {
 			const result = await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/transfer/create`, token, { src: magnet }, signal);
-			assertPremiumize(result.body);
+			const { id } = assertPremiumize(result.body);
+			const hash = /urn:btih:([a-f0-9]{40})/i.exec(magnet)?.[1];
+			if (hash && typeof id === 'string') await pmHashes.learn(id, hash);
 			return;
 		}
 		case 'oc': {
