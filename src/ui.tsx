@@ -10,6 +10,7 @@ import { PROVIDER_META, statusLabel } from './model';
 import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvLink';
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
+import { plainError } from './offline';
 import { useAppTheme } from './theme';
 import { isWide, nativeSideInsets, pageSideInsets, screenCornerAdaptation, sheetSideInsets, type RailSide } from './layout';
 
@@ -244,7 +245,7 @@ export function ErrorBanner({ message, actionLabel, onAction, busy = false }: { 
 	const theme = useAppTheme();
 	return (
 		<View style={[styles.errorBanner, { backgroundColor: theme.dark ? '#3b1d2a' : '#fff0ef', borderColor: theme.danger }]}>
-			<Text style={[styles.errorText, { color: theme.danger }]}>{message}</Text>
+			<Text style={[styles.errorText, { color: theme.danger }]}>{plainError(message)}</Text>
 			{actionLabel && onAction ? <Pressable accessibilityRole="button" accessibilityLabel={actionLabel} onPress={onAction} disabled={busy} style={[styles.outlineButton, { borderColor: theme.danger, alignSelf: 'flex-start', marginTop: 8 }]}><Text style={[styles.outlineButtonText, { color: theme.danger }]}>{busy ? 'Retrying…' : actionLabel}</Text></Pressable> : null}
 		</View>
 	);
