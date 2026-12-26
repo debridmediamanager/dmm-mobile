@@ -74,7 +74,7 @@ export async function clearedToAdd(provider: ProviderId, token: string | null, h
 	return true;
 }
 
-/** Several adds with nobody to ask for each: fakes are left out as failures, and the rest go in with a word on what they hold. Once the service refuses to say, what is left stays out too. */
+/** Several adds with nobody to ask for each: fakes are left out as failures, and the rest go in with a word on what they hold. Once the service refuses to say, nothing goes in. */
 export async function addGuarded(
 	provider: ProviderId,
 	token: string | null,
@@ -94,6 +94,9 @@ export async function addGuarded(
 	}, nameOf) : { done: 0, failed: [] };
 	const refused = new Set(looked.failed.map(({ label }) => label));
 	const clear = entries.filter((entry) => !refused.has(nameOf(entry)));
+	// It would refuse the adds as well, and they would keep it from recovering.
+	const why = (refusal as Error | null)?.message;
+	if (why) return { done: 0, failed: [...looked.failed, ...clear.map((entry) => ({ label: nameOf(entry), message: why }))], warnings: [] };
 	const result: BulkResult = clear.length ? await add(clear) : { done: 0, failed: [] };
 	const failed = new Set(result.failed.map(({ label }) => label));
 	return { ...result, failed: [...looked.failed, ...result.failed], warnings: [...beside].flatMap(([hash, message]) => (failed.has(hash) ? [] : [message])) };
