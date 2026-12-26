@@ -3,6 +3,7 @@ import type { RootStackParamList } from './navigation';
 import { DMM_ORIGIN } from './tvLink';
 import type { Source, Stack } from './web/utils/rexCompose';
 import { providers } from './web/utils/rexCompose';
+import { readSetupHash } from './web/utils/rexComposeLink';
 import { HOST_OPTIONS, hostChoiceReason, NEED_OPTIONS, PLAYER_OPTIONS, PLEX_ROUTE_OPTIONS, PREFERENCE_OPTIONS, preferenceChoiceReason, SOURCE_OPTIONS, type SetupAnswers, type SetupSource } from './web/utils/setupQuestionnaire';
 
 /** The steps of DMM web's /choose-your-setup; the recommendation itself is DMM web's own module. */
@@ -97,4 +98,10 @@ export const withSources = (stack: Stack, sources: Stack['sources']): Stack => (
 export function toggleStackSource(stack: Stack, id: Source): Stack {
 	const { [id]: port, ...rest } = stack.sources;
 	return withSources(stack, port === undefined ? { ...rest, [id]: providers[id].port } : rest);
+}
+
+/** The settings in a setup link of DMM web's /rex-zurg, whichever DMM made it; null for anything else. */
+export function stackFromLink(link: string): Stack | null {
+	const at = link.indexOf('#setup=');
+	return at < 0 ? null : (readSetupHash(link.slice(at).trim())?.stack ?? null);
 }

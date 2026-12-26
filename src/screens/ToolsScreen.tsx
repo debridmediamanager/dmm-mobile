@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { useApp } from '../AppContext';
 import { CAST_SERVICES } from '../cast';
 import type { RootStackParamList } from '../navigation';
-import { REDDIT_URL, speedTests } from '../toolLinks';
+import { DISCORD_URL, REDDIT_URL, speedTests } from '../toolLinks';
 import { ActionSheet } from '../ui';
 import { Heading, ToolPage, ToolRow, useOpenLink } from './toolParts';
 
@@ -28,7 +28,7 @@ export function ToolsScreen({ navigation }: NativeStackScreenProps<RootStackPara
 			<ToolRow icon="pulse" title="TorBox status" onPress={() => navigation.navigate('ServiceStatus', { service: 'tb' })} />
 			<SpeedTest />
 			<Heading>Community</Heading>
-			<Reddit />
+			<Community />
 		</ToolPage>
 	);
 }
@@ -46,7 +46,12 @@ function SpeedTest() {
 	);
 }
 
-function Reddit() {
+function Community() {
 	const open = useOpenLink();
-	return <ToolRow icon="reddit" title="Reddit" detail="r/debridmediamanager" onPress={() => open('r/debridmediamanager', REDDIT_URL)} />;
+	return (
+		<>
+			<ToolRow icon="chat-outline" title="Discord" detail="Help and news" onPress={() => open('DMM on Discord', DISCORD_URL)} />
+			<ToolRow icon="reddit" title="Reddit" detail="r/debridmediamanager" onPress={() => open('r/debridmediamanager', REDDIT_URL)} />
+		</>
+	);
 }

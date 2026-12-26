@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { saveFiles } from '../deviceFiles';
-import { presetSources, toggleStackSource, withSources } from '../setup';
+import { presetSources, stackFromLink, toggleStackSource, withSources } from '../setup';
 import { useAppTheme } from '../theme';
 import { DMM_ORIGIN } from '../tvLink';
 import { ActionSheet, DropdownChip, FilterButton, styles, type SheetAction } from '../ui';
@@ -25,6 +25,7 @@ export function ComposeScreen() {
 	const [file, setFile] = useState('');
 	const [sheet, setSheet] = useState<{ title: string; actions: SheetAction[] } | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [link, setLink] = useState('');
 	const change = (patch: Partial<Stack>) => setStack((current) => ({ ...current, ...patch }));
 	const { sources, news, webdav } = stack;
 	const plex = stack.version === '1.x-plex';
@@ -44,6 +45,13 @@ export function ComposeScreen() {
 			<DropdownChip label={options[value]} active={false} onPress={() => setSheet({ title, actions: (Object.entries(options) as [T, string][]).map(([id, label]) => ({ label, checked: id === value, onPress: () => set(id) })) })} />
 		</View>
 	);
+	const openLink = () => {
+		const opened = stackFromLink(link);
+		if (!opened) return Alert.alert('That is not a setup link', 'Copy the whole address, from DMM web or from this page.');
+		setStack(opened);
+		setLink('');
+		Alert.alert('Settings opened', 'This page shows the settings of the link now.');
+	};
 	const save = async () => {
 		setBusy(true);
 		try {
@@ -120,6 +128,8 @@ export function ComposeScreen() {
 				</>
 			) : null}
 			<CopyRow label="Setup link, with these addresses in it" value={`${DMM_ORIGIN}/rex-zurg${setupHash({ ...initialForm, stack })}`} />
+			<ToolField label="Open a setup link" value={link} onChange={setLink} placeholder={`${DMM_ORIGIN}/rex-zurg#setup=1…`} onSubmit={openLink} />
+			<Wrap><ToolButton label="Open" accessibilityLabel="Open the setup link" disabled={!link.trim()} onPress={openLink} /></Wrap>
 			<Steps stack={stack} />
 		</ToolPage>
 	);

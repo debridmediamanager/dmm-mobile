@@ -1,8 +1,8 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import type { RootStackParamList } from '../navigation';
-import { fetchCdnNodes, fetchHistory, fetchStatus, isStale, RANGES, testCdnNode, type CdnNode, type CdnResult, type Health, type History, type Range } from '../status';
+import { fetchCdnNodes, fetchHistory, fetchStatus, isStale, RANGES, testCdnNode, type CdnNode, type CdnResult, type Health, type History, type Range, type RegionRate } from '../status';
 import { useAppTheme, type AppTheme } from '../theme';
 import { ErrorBanner, FilterButton, Icon, styles, type IconName } from '../ui';
 import { useRead } from './ExploreScreen';
@@ -90,19 +90,23 @@ function FromHere() {
 				<ToolButton label={busy ? 'Testing…' : 'Test again'} disabled={busy} onPress={() => setRun(run + 1)} />
 			</View>
 			{error ? <Note danger>{error}</Note> : <Note>{busy ? 'Reading one byte from each TorBox region.' : `${reached} of ${nodes.length} regions answered.`}</Note>}
-			<View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }}>
-				{nodes.map((node) => {
-					const health: Health = node.ok === undefined ? 'unknown' : node.ok ? 'up' : 'down';
-					return (
-						<View key={node.region} style={[styles.row, { minHeight: 28, flexGrow: 1, flexBasis: 280 }]}>
-							<Icon name={ICONS[health]} size={16} color={color(theme, health)} />
-							<Text numberOfLines={1} style={{ color: theme.text, fontSize: 13.5, flex: 1 }}>{node.name}{node.closest ? ' · nearest' : ''}</Text>
-							<Text style={{ color: theme.muted, fontSize: 13 }}>{node.value ?? '…'}</Text>
-						</View>
-					);
-				})}
-			</View>
+			<Regions list={nodes.map(({ name, closest, ok, value }) => ({ name: `${name}${closest ? ' · nearest' : ''}`, health: ok === undefined ? 'unknown' : ok ? 'up' : 'down', value: value ?? '…' }))} />
 		</>
+	);
+}
+
+function Regions({ list }: { list: readonly RegionRate[] }) {
+	const theme = useAppTheme();
+	return (
+		<View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }}>
+			{list.map(({ name, health, value }) => (
+				<View key={name} style={[styles.row, { minHeight: 28, flexGrow: 1, flexBasis: 280 }]}>
+					<Icon name={ICONS[health]} size={16} color={color(theme, health)} />
+					<Text numberOfLines={1} style={{ color: theme.text, fontSize: 13.5, flex: 1 }}>{name}</Text>
+					<Text style={{ color: theme.muted, fontSize: 13 }}>{value}</Text>
+				</View>
+			))}
+		</View>
 	);
 }
 
@@ -114,7 +118,12 @@ function Histories({ service }: { service: 'rd' | 'tb' }) {
 			<Heading>History</Heading>
 			<Wrap>{RANGES.map((entry) => <FilterButton key={entry} label={entry} active={entry === range} onPress={() => setRange(entry)} />)}</Wrap>
 			{error ? <Note danger>{error}</Note> : null}
-			{data?.map((history) => <Bars key={history.name} history={history} />)}
+			{data?.map((history) => (
+				<Fragment key={history.name}>
+					<Bars history={history} />
+					{history.regions ? <><Note>{`By region, last ${history.regions.hours} hours, from every device that checked`}</Note><Regions list={history.regions.list} /></> : null}
+				</Fragment>
+			))}
 		</>
 	);
 }

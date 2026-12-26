@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
-import { answerText, choose, isAnswered, NO_ANSWERS, openTarget, optionsFor, presetSources, questionsFor, settle, toggleStackSource, withSources } from './setup';
+import { answerText, choose, isAnswered, NO_ANSWERS, openTarget, optionsFor, presetSources, questionsFor, settle, stackFromLink, toggleStackSource, withSources } from './setup';
 import { rexZurgScripts } from './web/rexZurgScripts';
+import { initialForm, setupHash } from './web/utils/rexComposeLink';
 import { initialStack, projectFiles, projectZip } from './web/utils/rexCompose';
 import { recommendSetup, SOURCE_OPTIONS, type SetupAnswers } from './web/utils/setupQuestionnaire';
 
@@ -66,6 +67,12 @@ describe('the Compose project', () => {
 		expect(toggleStackSource(stack, 'pm')).toMatchObject({ sources: { rd: '1234' }, wanted: '' });
 		expect(toggleStackSource(stack, 'oc').sources.oc).toBe('9993');
 		expect(withSources(stack, presetSources(stack.sources))).toMatchObject({ sources: { rd: '1234', ad: '9998', tb: '9997', usenet: '9996' }, wanted: '' });
+	});
+
+	it('opens a setup link, and nothing else', () => {
+		const stack = { ...initialStack, version: '2.x' as const, lan: '192.168.1.20', sources: { rd: '1234', tb: '' } };
+		expect(stackFromLink(` https://debridmediamanager.com/rex-zurg${setupHash({ ...initialForm, stack })}\n`)).toEqual(stack);
+		for (const other of ['', 'https://debridmediamanager.com/rex-zurg', 'https://debridmediamanager.com/rex-zurg#setup=2&version=2.x', 'https://debridmediamanager.com/rex-zurg#setup=1&version=9']) expect(stackFromLink(other)).toBeNull();
 	});
 
 	it('packs the files with the vendored scripts', () => {

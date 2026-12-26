@@ -91,6 +91,13 @@ export interface History {
 	/** Success rates from old to new. */
 	points: { time: string; rate: number; health: Health }[];
 	average: number | null;
+	/** TorBox's servers: how each region did over the last hours, from every device that tried it. */
+	regions?: { hours: number; list: RegionRate[] };
+}
+export interface RegionRate {
+	name: string;
+	health: Health;
+	value: string;
 }
 const HISTORIES: Record<StatusService, [name: string, type: string, up: number, degraded: number][]> = {
 	rd: [['Download servers', 'stream', 0.8, 0.5], ['API', 'rd', 0.95, 0.8], ['Torrentio', 'torrentio', 0.8, 0.4]],
@@ -108,9 +115,24 @@ export function readHistory(name: string, rows: readonly HistoryRow[], up: numbe
 }
 export async function fetchHistory(service: StatusService, range: Range, fetcher: Http = http): Promise<History[]> {
 	return Promise.all(HISTORIES[service].map(async ([name, type, up, degraded]) => {
-		const { data } = await dmmCall<{ data?: HistoryRow[] }>(`/api/observability/history?type=${type}&range=${range}`, 'Reading the history', {}, fetcher);
-		return readHistory(name, Array.isArray(data) ? data : [], up, degraded);
+		const { data, regions, regionWindowHours } = await dmmCall<{ data?: HistoryRow[]; regions?: HistoryRow[]; regionWindowHours?: number }>(`/api/observability/history?type=${type}&range=${range}`, 'Reading the history', {}, fetcher);
+		const list = readRegions(regions);
+		return { ...readHistory(name, Array.isArray(data) ? data : [], up, degraded), ...(list.length ? { regions: { hours: regionWindowHours ?? 24, list } } : {}) };
 	}));
+}
+/** A region with fewer checks than this says nothing yet (DMM web's CDN_MIN_REGION_SAMPLE). */
+const MIN_REGION_CHECKS = 10;
+function readRegions(rows: unknown): RegionRate[] {
+	return (Array.isArray(rows) ? (rows as HistoryRow[]) : []).flatMap(({ region, okCount, failCount, rate, avgLatencyMs }) => {
+		if (typeof region !== 'string' || typeof rate !== 'number') return [];
+		const checks = Number(okCount) + Number(failCount);
+		const enough = checks >= MIN_REGION_CHECKS;
+		return [{
+			name: REGIONS[region] ?? region.toUpperCase(),
+			health: enough ? graded(rate, 0.9, 0.5) : 'unknown',
+			value: [typeof avgLatencyMs === 'number' ? `${Math.round(avgLatencyMs)} ms` : '', enough ? `${(rate * 100).toFixed(1)}%` : `${checks} ${checks === 1 ? 'check' : 'checks'}`].filter(Boolean).join(' · '),
+		}];
+	});
 }
 
 const REGIONS: Record<string, string> = { ceur: 'Central Europe', weur: 'Western Europe', neur: 'Northern Europe', seur: 'Southern Europe', nord: 'Nordics', slav: 'Eastern Europe', enam: 'Eastern North America', cnam: 'Central North America', wnam: 'Western North America', snam: 'Southern North America', latm: 'Latin America', apac: 'Asia-Pacific', japn: 'Japan', indi: 'India', zafr: 'Southern Africa', hare: 'Anycast (Bunny)', erth: 'Anycast (Cloudflare)' };

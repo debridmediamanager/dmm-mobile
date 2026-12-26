@@ -45,6 +45,12 @@ describe('service status', () => {
 		expect(asked).toEqual(['type=torbox-api&range=30d', 'type=torbox-cdn&range=30d']);
 		expect(history.map(({ points }) => points.length)).toEqual([30, 24]);
 		expect(history[1].average).toBeGreaterThan(0.9);
+		// Below ten checks a region has no verdict.
+		expect(history[1].regions).toMatchObject({ hours: 24, list: expect.arrayContaining([{ name: 'Anycast (Cloudflare)', health: 'up', value: '411 ms · 90.7%' }]) });
+		expect(history[1].regions?.list).toHaveLength(16);
+		expect(history[0].regions).toBeUndefined();
+		const [, few] = await fetchHistory('tb', '24h', async () => answer({ data: [], regions: [{ region: 'zafr', okCount: 1, failCount: 0, rate: 1, avgLatencyMs: null }] }));
+		expect(few.regions?.list).toEqual([{ name: 'Southern Africa', health: 'unknown', value: '1 check' }]);
 		const [servers] = await fetchHistory('rd', '24h', async () => answer(streamHistory));
 		expect(servers).toMatchObject({ name: 'Download servers', average: 1 });
 	});

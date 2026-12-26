@@ -1,4 +1,5 @@
 /** DMM web's links out, from its Settings and its library footer. */
+export const DISCORD_URL = 'https://discord.com/invite/7u4YjMThXP';
 export const REDDIT_URL = 'https://www.reddit.com/r/debridmediamanager/';
 
 export const SPEED_TESTS: readonly [service: string, url: string][] = [

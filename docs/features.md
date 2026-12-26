@@ -545,7 +545,7 @@ everything but the library.
 limits, cast links), addresses and keys for Radarr, Sonarr, Prowlarr, Jellyfin,
 Emby and AI apps, linking a TV or Kodi by code, an NZB cleaner that works on the
 device, setup help with a Docker Compose generator, Real-Debrid and TorBox
-status, the providers' speed tests and Reddit. The NZB cleaner, the generator and the
+status, the providers’ speed tests, Discord and Reddit. The NZB cleaner, the generator and the
 speed tests are not on a TV.
 
 **Code shared with DMM web.** `tools/vendor-web.mjs` copies DMM web's own parsers,
