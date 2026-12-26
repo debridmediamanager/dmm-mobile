@@ -40,6 +40,7 @@ import { UsenetReleases } from './UsenetReleases';
 import { useCachedAdd } from './useCachedAdd';
 import { useCast } from './castParts';
 import { reportAdd } from '../availabilityReports';
+import { clearedToAdd } from '../programGuard';
 import { castName, episodesToCast } from '../cast';
 import { airedEpisodeCount } from '../web/utils/seasonPacks';
 import { addRuns, pause, RUN_BUSY, spacingFor } from '../addRuns';
@@ -244,21 +245,24 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			setBusy(({ [row.hash]: _done, ...rest }) => rest);
 		}
 	};
-	const add = async (row: SearchResult, provider: ProviderId, cachedOnly = false) => {
+	/** False when someone thought better of a release with a program in it. */
+	const add = async (row: SearchResult, provider: ProviderId, cachedOnly = false): Promise<boolean> => {
 		const made: { id: string; ready?: boolean }[] = [];
 		const marked = availableOn(row, provider);
 		const token = await providerToken(provider);
+		if (!(await clearedToAdd(provider, token, row.hash))) return false;
 		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')), onAdded: (id, ready) => made.push({ id, ready }) });
 		// An add that failed half-way (the file choice, say) shows nothing about the cache.
 		for (const { id, ready } of made) if (token && (!failed.length || ready === false)) void reportAdd({ provider, token, hash: row.hash, id, imdbId: target.imdbId }, ready, marked);
 		if (failed.length) throw new Error(failed[0].message);
+		return true;
 	};
 	/** Adds the release when the library lacks it, then opens its video. */
 	const play = (row: SearchResult, provider: ProviderId, name?: string) =>
 		working(row, 'Opening…', `Could not play from ${PROVIDER_META[provider].label}`, async () => {
 			const find = () => latest.current.get(row.hash.toLowerCase())?.find((item) => item.provider === provider);
 			let item: LibraryItem | undefined = find();
-			if (!item) await add(row, provider, true);
+			if (!item && !(await add(row, provider, true))) return;
 			for (const until = Date.now() + LISTED_WITHIN_MS; (item = find())?.status !== 'finished' && Date.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 300));
 			if (item?.status !== 'finished') throw new Error(`It was added, but ${PROVIDER_META[provider].label} does not have it ready yet. It is in your library.`);
 			let which = false;
@@ -419,7 +423,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 					destructive: true,
 					onPress: () => Alert.alert(`Remove from ${label}?`, row.title, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void working(row, 'Removing…', `Could not remove it from ${label}`, () => remove(provider, copy.id)) }]),
 				});
-			} else actions.push({ label: `Add to ${label}${availableOn(row, provider) ? ' · cached' : ''}`, onPress: () => void working(row, 'Adding…', `Could not add it to ${label}`, () => add(row, provider)) });
+			} else actions.push({ label: `Add to ${label}${availableOn(row, provider) ? ' · cached' : ''}`, onPress: () => void working(row, 'Adding…', `Could not add it to ${label}`, async () => void (await add(row, provider))) });
 		}
 		for (const provider of providers.filter(hasCache)) {
 			const send = castable(row, provider);
@@ -570,7 +574,7 @@ const ReleaseRow = memo(function ReleaseRow({ row, line, audio, subs, providers,
 	const cached = providers.filter((provider) => availableOn(row, provider));
 	const mine = providers.filter((provider) => held?.some((item) => item.provider === provider));
 	const spoken = [audio && languagesOf(audio), subs && languagesOf(subs) && `subs ${languagesOf(subs)}`].filter(Boolean).join(' · ');
-	const label = [row.title, line, cached.length ? `cached on ${cached.map((provider) => PROVIDER_META[provider].label).join(', ')}` : 'not known to be cached', mine.length ? `in your library on ${mine.map((provider) => PROVIDER_META[provider].label).join(', ')}` : '', busy].filter(Boolean).join(', ');
+	const label = [row.title, line, cached.length ? `cached on ${cached.map((provider) => PROVIDER_META[provider].label).join(', ')}` : 'not known to be cached', mine.length ? `in your library on ${mine.map((provider) => PROVIDER_META[provider].label).join(', ')}` : '', row.program ? `contains a program: ${row.program.name}` : '', busy].filter(Boolean).join(', ');
 	return (
 		<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={Boolean(busy)} onPress={() => onOpen(row)} style={({ pressed, focused }) => ({ gap: 4, paddingHorizontal: PADDING, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' })}>
 			<Text numberOfLines={3} style={{ color: theme.text, fontSize: 14, lineHeight: 19 }}>{row.title}</Text>
@@ -581,6 +585,7 @@ const ReleaseRow = memo(function ReleaseRow({ row, line, audio, subs, providers,
 						<Text style={{ fontSize: 10.5, fontWeight: '800', color: provider === 'tb' || provider === 'pm' ? '#fff' : '#111827' }}>{SHORT[provider]}</Text>
 					</View>
 				))}
+				{row.program ? <Text numberOfLines={1} style={{ color: theme.danger, fontSize: 12.5 }}>Contains a program: {row.program.name}</Text> : null}
 				<Text style={{ color: busy ? theme.accent : theme.muted, fontSize: 12.5 }}>{[busy ?? line, spoken].filter(Boolean).join(' · ')}</Text>
 			</View>
 		</Pressable>

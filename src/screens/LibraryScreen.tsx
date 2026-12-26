@@ -39,6 +39,7 @@ import {
 } from '../core';
 import type { LibraryItem, MediaType, ProviderId, SortMode } from '../model';
 import { addChoiceFor, addTargets, addToServices, type AddChoice } from '../multiAdd';
+import { addGuarded } from '../programGuard';
 import { PROVIDERS, PROVIDER_META } from '../model';
 import { discovery } from './discovery';
 import type { BulkResult } from '../session';
@@ -411,7 +412,7 @@ function useAddProvider(connectedProviders: ProviderId[]): [AddChoice | null, (c
 function AddModal({ initialText, initialFile, connectedProviders, onClose }: { initialText: string; initialFile?: PickedFile; connectedProviders: ProviderId[]; onClose: () => void }) {
 	const theme = useAppTheme();
 	const sheetStyles = useSheetStyles();
-	const { addMany, addFile } = useApp();
+	const { addMany, addFile, providerToken } = useApp();
 	const [choice, setChoice] = useAddProvider(connectedProviders);
 	const targets = addTargets(choice, connectedProviders);
 	const added = useRef(new Set<string>());
@@ -436,7 +437,13 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 		}
 		setBusy('Adding…');
 		try {
-			const result = await addToServices(targets, entries, (provider, todo, onProgress) => addMany(provider, todo, {}, onProgress), added.current, (finished, total) => setBusy(`Adding ${finished}/${total}…`));
+			const warnings: string[] = [];
+			const result = await addToServices(targets, entries, async (provider, todo, onProgress) => {
+				const done = await addGuarded(provider, await providerToken(provider), todo, (clear) => addMany(provider, clear, {}, onProgress));
+				warnings.push(...done.warnings);
+				return done;
+			}, added.current, (finished, total) => setBusy(`Adding ${finished}/${total}…`));
+			if (warnings.length) Alert.alert('Added, with a program inside', [...new Set(warnings)].slice(0, 3).join('\n'));
 			if (result.failed.length === 0 && invalid.length === 0) onClose();
 			else setError(`${summarize('Added', result)}${invalid.length ? `\nSkipped ${invalid.length} unreadable: ${invalid.slice(0, 3).join(', ')}` : ''}`);
 		} finally {
