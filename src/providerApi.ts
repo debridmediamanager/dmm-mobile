@@ -1525,20 +1525,27 @@ export async function reinsertItem(token: string, item: LibraryItem, fileIds?: s
 	const selection = fileIds && fileIds.length > 0 ? fileIds : oldSelection;
 	const added = await formRequest<Record<string, unknown>>('rd', `${RD_BASE}/torrents/addMagnet`, token, { magnet: `magnet:?xt=urn:btih:${item.hash}` }, signal);
 	const newId = rdAddedId(added.body);
-	if (selection.length > 0) await formRequest('rd', `${RD_BASE}/torrents/selectFiles/${encodeURIComponent(newId)}`, token, { files: selection.join(',') }, signal);
-	else await selectRdDefault(token, newId, signal);
-	if (whole || (fileIds && fileIds.length > 0 && old.progress === 100)) {
-		// RD caches a torrent's whole file set, not each subset: narrowing a finished one can start a fresh download.
-		const fresh = await info(newId);
-		const narrows = selection.length < oldSelection.length && selection.every((id) => oldSelection.includes(id));
-		const held = new Set(rdFiles(fresh, false).filter((file) => file.selected).map((file) => file.id));
-		const short = rdStatus(fresh.status) !== 'finished' || asArray(fresh.links).length === 0 || !selection.every((id) => held.has(id));
-		if (whole ? short : fresh.progress !== 100 && narrows) {
-			await request('rd', `${RD_BASE}/torrents/delete/${encodeURIComponent(newId)}`, { method: 'DELETE', headers: authHeaders(token) }, signal);
-			throw new ProviderApiError('rd', 'Real-Debrid has not cached this selection and would download it again; your torrent was left as it was.', 'not_cached');
+	const remove = (id: string) => request('rd', `${RD_BASE}/torrents/delete/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders(token) });
+	try {
+		if (selection.length > 0) await formRequest('rd', `${RD_BASE}/torrents/selectFiles/${encodeURIComponent(newId)}`, token, { files: selection.join(',') }, signal);
+		else await selectRdDefault(token, newId, signal);
+		if (whole || (fileIds && fileIds.length > 0 && old.progress === 100)) {
+			// RD caches a torrent's whole file set, not each subset: narrowing a finished one can start a fresh download.
+			const fresh = await info(newId);
+			const narrows = selection.length < oldSelection.length && selection.every((id) => oldSelection.includes(id));
+			const held = new Set(rdFiles(fresh, false).filter((file) => file.selected).map((file) => file.id));
+			// Fewer links than files: some expired, or all are in an archive that cannot be checked.
+			const short = rdStatus(fresh.status) !== 'finished' || asArray(fresh.links).length !== held.size || !selection.every((id) => held.has(id));
+			if (whole ? short : fresh.progress !== 100 && narrows) throw new ProviderApiError('rd', 'Real-Debrid has not cached this selection and would download it again; your torrent was left as it was.', 'not_cached');
 		}
+	} catch (error) {
+		// The old one stays, so the new one goes, even when it was `signal` that stopped this.
+		await remove(newId).catch(() => {
+			if (error instanceof ProviderApiError) throw new ProviderApiError('rd', `${error.message} The unfinished copy it added could not be deleted: delete it in your library.`, error.code, error.status, error.reason);
+		});
+		throw error;
 	}
-	await request('rd', `${RD_BASE}/torrents/delete/${encodeURIComponent(oldId)}`, { method: 'DELETE', headers: authHeaders(token) }, signal);
+	await remove(oldId);
 }
 
 const magnetHash = (magnet: string): string => {
