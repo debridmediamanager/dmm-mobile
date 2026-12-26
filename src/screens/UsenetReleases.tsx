@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, Platform, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
@@ -13,7 +13,7 @@ import { appTokenHeaders } from '../searchToken';
 import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Pressable, SearchField, styles, type SheetAction } from '../ui';
-import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, torBoxPlan, usenetTransfers, type UsenetResult } from '../usenet';
+import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, usenetTransfers, watchTorBoxPlan, type UsenetResult } from '../usenet';
 import type { ReleaseTarget } from '../releaseSearch';
 import { seasonChips } from '../releaseView';
 import { hasTerm, markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm, zurgState } from '../usenetView';
@@ -100,12 +100,7 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 	// On focus: another TorBox account may have been switched to in Accounts meanwhile.
 	useFocusEffect(
 		useCallback(() => {
-			if (!hasTb) return;
-			let current = true;
-			void providerToken('tb').then((key) => torBoxPlan(key)).then((plan) => current && setTbPlan(plan), () => undefined);
-			return () => {
-				current = false;
-			};
+			return hasTb ? watchTorBoxPlan(() => providerToken('tb'), setTbPlan, AppState) : undefined;
 		}, [hasTb, providerToken])
 	);
 	const reader = useMemo(() => (show ? createTvEpisodeReader(show) : null), [show]);
