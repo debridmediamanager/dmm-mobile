@@ -139,6 +139,7 @@ async function openAd(token: string, book: BookRecord, warn: () => void, signal?
 			if (!adReady(added)) throw new Error(UNAVAILABLE);
 		}
 		const { magnets } = await providerCall.ad<{ magnets?: { id: string | number; files?: unknown[]; error?: unknown }[] }>(token, 'magnet/files', { 'id[]': String(id) });
+		unlessStopped(signal);
 		const listing = magnets?.[0];
 		if (!listing || magnets!.length !== 1 || String(listing.id) !== String(id) || listing.error || !Array.isArray(listing.files)) throw new Error(UNAVAILABLE);
 		const files = flattenAdFiles(listing.files).filter((file) => samePath(file.name, book.path));
