@@ -58,8 +58,9 @@ export async function cleanNzb(release: Pick<UsenetResult, 'id' | 'title'>, proo
 }
 
 const plans = new Map<string, Promise<number | null>>();
-/** TorBox's `plan` number for a key, asked once while the app runs; null when TorBox gave no answer, which is asked again next time. */
-export function torBoxPlan(key: string, ask: (key: string) => Promise<number | null> = fetchTorBoxPlan): Promise<number | null> {
+/** TorBox's `plan` number for a key, asked once while the app runs; null when TorBox gave no answer, which is asked again next time. Without a key (none, or the demo's) nothing is asked. */
+export async function torBoxPlan(key: string | null, ask: (key: string) => Promise<number | null> = fetchTorBoxPlan): Promise<number | null> {
+	if (!key) return null;
 	let plan = plans.get(key);
 	if (!plan) {
 		plan = ask(key).then((answer) => {

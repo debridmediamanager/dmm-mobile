@@ -102,7 +102,7 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 		useCallback(() => {
 			if (!hasTb) return;
 			let current = true;
-			void providerToken('tb').then((key) => (key ? torBoxPlan(key) : null)).then((plan) => current && setTbPlan(plan), () => undefined);
+			void providerToken('tb').then((key) => torBoxPlan(key)).then((plan) => current && setTbPlan(plan), () => undefined);
 			return () => {
 				current = false;
 			};

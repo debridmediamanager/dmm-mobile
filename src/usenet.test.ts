@@ -57,6 +57,7 @@ describe('TorBox\'s plan', () => {
 	it('sends and asks nothing for the demo login', async () => {
 		const ask = says(2);
 		await expect(checkTorBox(null, ask)).rejects.toThrow('Connect TorBox');
+		expect(await torBoxPlan(null, ask)).toBeNull();
 		expect(ask).not.toHaveBeenCalled();
 	});
 });
