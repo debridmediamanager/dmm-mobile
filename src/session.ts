@@ -149,8 +149,6 @@ export class LibrarySession {
 	private readonly labels: Partial<Record<ProviderId, string>> = {};
 	private readonly failures = new Map<ProviderId, ProviderFailure>();
 	private readonly loading = new Set<ProviderId>();
-	/** Beside the login and not in it: the log knows a login by the id stored with it (accountOf), which has to be the same after a restart. */
-	private readonly foundIds = new WeakMap<StoredCredential, string>();
 	private readonly generations: Record<ProviderId, number> = {
 		rd: 0,
 		ad: 0,
@@ -340,7 +338,8 @@ export class LibrarySession {
 			const renewed = await this.api.renewCredential(provider, credential);
 			// Another sign-in under way is no reason to drop it: it may fail, and a refresh token that works once is used up.
 			if (generation !== this.generations[provider]) return;
-			this.credentials[provider] = renewed;
+			const id = renewed.id ?? this.credentials[provider]?.id;
+			this.credentials[provider] = id ? { ...renewed, id } : renewed;
 			this.tokens[provider] = renewed.token;
 			await this.keepLogin(provider);
 		})().finally(() => this.renewals.delete(provider));
@@ -365,14 +364,30 @@ export class LibrarySession {
 		const signedIn = (await this.providerToken(provider)) && this.credentials[provider];
 		if (!signedIn) return null;
 		// Installs from before accounts were told apart kept no id.
-		if (!signedIn.id && !this.foundIds.has(signedIn)) {
-			const { id } = await this.api.validateCredential(provider, signedIn.token);
-			if (id) this.foundIds.set(signedIn, id);
-		}
-		const id = this.idOf(signedIn);
-		return id ? { id, token: signedIn.token } : null;
+		await this.nameLogin(provider);
+		const now = this.credentials[provider];
+		return now?.id ? { id: now.id, token: now.token } : null;
 	}
-	private idOf = (credential: StoredCredential | undefined): string | undefined => credential && (credential.id ?? this.foundIds.get(credential));
+	/**
+	 * Finds and stores whose login it is, for one from before accounts were told apart. The log knows a login by this
+	 * (accountOf), so it is there before the login is first read or saved to: known by another name later, all that was
+	 * changed here would count as missed and go over what DMM holds.
+	 */
+	private async nameLogin(provider: ProviderId): Promise<void> {
+		if (!this.credentials[provider] || this.credentials[provider]!.id) return;
+		const generation = this.generations[provider];
+		const { id } = await this.api.validateCredential(provider, await this.tokenFor(provider));
+		if (generation !== this.generations[provider]) throw new Error('The login changed meanwhile.');
+		const credential = this.credentials[provider]!;
+		if (!id || credential.id) return;
+		this.credentials[provider] = { ...credential, id };
+		try {
+			await this.keepLogin(provider);
+		} catch (error) {
+			if (this.credentials[provider]?.id === id && generation === this.generations[provider]) this.credentials[provider] = credential;
+			throw error;
+		}
+	}
 
 	private currentToken(provider: ProviderId): string {
 		const token = this.tokens[provider];
@@ -621,6 +636,7 @@ export class LibrarySession {
 
 	/** What DMM holds behind a login, with the changes made here that it was not reached by. */
 	private async readRow(identity: SyncIdentity): Promise<BrowserState | null> {
+		if (identity.service !== 'dmm') await this.nameLogin(identity.service);
 		const account = this.accountOf(identity);
 		const found = await this.sync!.restore(identity);
 		await this.log.load();
@@ -654,6 +670,7 @@ export class LibrarySession {
 		for (const identity of this.newestFirst(identities)) {
 			check();
 			try {
+				if (identity.service !== 'dmm') await this.nameLogin(identity.service);
 				if (!state || this.log.unread(identity.service)) {
 					const found = await this.readRow(identity);
 					if (found) state = unionStates(found, state ?? {});
@@ -687,7 +704,7 @@ export class LibrarySession {
 
 	/** The parked accounts of a provider, without the one signed in, which another device may have parked. */
 	savedAccounts(provider: ProviderId): SavedAccount[] {
-		return (this.accounts?.list(provider) ?? []).filter((account) => account.id !== this.idOf(this.credentials[provider]));
+		return (this.accounts?.list(provider) ?? []).filter((account) => account.id !== this.credentials[provider]?.id);
 	}
 
 	async forgetAccount(provider: ProviderId, id: string): Promise<void> {
@@ -738,7 +755,7 @@ export class LibrarySession {
 		} finally {
 			if (parking !== undefined) this.parking--;
 		}
-		const id = this.idOf(this.credentials[provider]);
+		const id = this.credentials[provider]?.id;
 		// Only its place in the list: what could not be written now is with the next change.
 		if (id) await this.accounts?.remove(provider, id).catch(() => undefined);
 		void this.restoreAfterLogin(provider);
@@ -760,7 +777,7 @@ export class LibrarySession {
 		await this.sponsor?.load();
 		for (const provider of Object.keys(this.credentials) as ProviderId[]) {
 			if (this.parking) return this.schedulePush();
-			await this.accounts?.remove(provider, this.idOf(this.credentials[provider]) ?? '');
+			await this.accounts?.remove(provider, this.credentials[provider]?.id ?? '');
 		}
 		const settings = await loadSettings();
 		// Signed out, in elsewhere or renewed meanwhile: this save would carry the wrong logins. No wait from here to the request.
@@ -887,7 +904,7 @@ export class LibrarySession {
 
 	/** `account`: the only one it is meant for. */
 	async add(provider: ProviderId, magnet: string, account?: string): Promise<void> {
-		if (account !== undefined && this.idOf(this.credentials[provider]) !== account) throw new Error('This was meant for another account. Switch to it first.');
+		if (account !== undefined && this.credentials[provider]?.id !== account) throw new Error('This was meant for another account. Switch to it first.');
 		await this.inLine(provider, (token, still) => this.api.addMagnet(provider, token, magnet, undefined, { still }));
 		await this.refreshAfterAdd(provider);
 	}

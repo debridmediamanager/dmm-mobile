@@ -906,23 +906,72 @@ describe('what was changed here', () => {
 		for (const row of [rows['ad:ann'], rows['tb:ann']]) expect(row[`settings:${PREF}`]).toBe('new');
 	});
 
-	it('does not win over DMM web after a restart where an older install’s login had its account looked up', async () => {
+	/** An install from before accounts were told apart: 1080p was chosen here and saved, then 2160p on DMM web. */
+	const older = async () => {
+		const { rows, sync } = dmm();
+		const kept = storage();
+		const provider = api();
+		await kept.set('rd', 'ann-1');
+		const session = new LibrarySession(kept, provider, sync);
+		await session.loadCredentials();
+		await webPrefs.set(PREF, '1080p');
+		session.schedulePush();
+		await settle();
+		const choose = () => void (rows['rd:ann'] = { ...rows['rd:ann'], [`settings:${PREF}`]: '2160p' });
+		const holds = async (at: LibrarySession) => {
+			at.schedulePush();
+			await settle();
+			expect([webPrefs.get(PREF), rows['rd:ann'][`settings:${PREF}`]]).toEqual(['2160p', '2160p']);
+		};
+		return { rows, sync, kept, provider, session, choose, holds };
+	};
+	it.each(['a restart', 'signing in to the same account again', 'a disconnect with put.io still there', 'another account in between'])('does not go over what DMM web changed since, on an older install after %s', async (what) => {
+		const { sync, kept, provider, session, choose, holds } = await older();
+		if (what === 'a restart') {
+			await session.providerAccount('rd');
+			await webPrefs.set('hideAnime', 'true');
+			session.schedulePush();
+			await settle();
+			choose();
+			const again = new LibrarySession(kept, provider, sync);
+			await again.loadCredentials();
+			return holds(again);
+		}
+		if (what === 'signing in to the same account again') {
+			choose();
+			await session.addAccount('rd', 'ann-2');
+		} else if (what === 'a disconnect with put.io still there') {
+			await session.connect('pt', 'ann-3');
+			await settle();
+			await session.disconnect('rd');
+			choose();
+			await session.connect('rd', 'ann-2');
+		} else {
+			await session.addAccount('rd', 'bob-1');
+			await settle();
+			choose();
+			await session.switchAccount('rd', 'ann');
+		}
+		await holds(session);
+	});
+	it('still saves when whose login it is cannot be found out just now, once it can', async () => {
 		const { rows, sync } = dmm();
 		const kept = storage();
 		await kept.set('rd', 'ann-1');
-		const first = new LibrarySession(kept, api(), sync);
-		await first.loadCredentials();
+		const provider = api();
+		const known = vi.mocked(provider.validateCredential).getMockImplementation()!;
+		vi.mocked(provider.validateCredential).mockRejectedValue(new Error('Real-Debrid is down'));
+		const session = new LibrarySession(kept, provider, sync);
+		await session.loadCredentials();
+		await session.connect('ad', 'ann-2').catch(() => undefined);
 		await webPrefs.set(PREF, '1080p');
-		await first.providerAccount('rd');
-		await webPrefs.set('hideAnime', 'true');
-		first.schedulePush();
+		session.schedulePush();
 		await settle();
-		rows['rd:ann'] = { ...rows['rd:ann'], [`settings:${PREF}`]: '2160p' };
-		const again = new LibrarySession(kept, api(), sync);
-		await again.loadCredentials();
-		again.schedulePush();
-		await settle();
-		expect([webPrefs.get(PREF), rows['rd:ann'][`settings:${PREF}`]]).toEqual(['2160p', '2160p']);
+		expect(rows['rd:ann']).toBeUndefined();
+		vi.mocked(provider.validateCredential).mockImplementation(known);
+		await vi.advanceTimersByTimeAsync(20 * 60_000);
+		expect(rows['rd:ann'][`settings:${PREF}`]).toBe('1080p');
+		expect(JSON.parse((await kept.get('rd'))!)).toMatchObject({ token: 'ann-1', id: 'ann' });
 	});
 
 	it('is not undone by what an earlier missed save held', async () => {
