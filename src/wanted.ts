@@ -72,9 +72,10 @@ export function wantedApi(token: () => Promise<string | null>, fetcher?: DmmFetc
 	};
 	const id = (imdbId: string) => `?imdbId=${encodeURIComponent(imdbId)}`;
 	return {
-		async list(): Promise<{ items: WantedItem[]; lastPolledAt: string | null }> {
+		/** `takes`: what the zurg that last read the list said it can take, `nzb` or `torrent`; null when it did not say. */
+		async list(): Promise<{ items: WantedItem[]; lastPolledAt: string | null; takes: string[] | null }> {
 			const data = await call('');
-			return { items: Array.isArray(data.items) ? data.items : [], lastPolledAt: data.lastPolledAt ?? null };
+			return { items: Array.isArray(data.items) ? data.items : [], lastPolledAt: data.lastPolledAt ?? null, takes: Array.isArray(data.takes) ? data.takes : null };
 		},
 		/** The list in one row, without its titles. */
 		status: (): Promise<WantedSummary> => call('/status'),

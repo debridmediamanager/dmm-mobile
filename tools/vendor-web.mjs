@@ -15,9 +15,10 @@ const MODULES = [
 	'utils/hashlistSource', 'utils/mediaType', 'utils/score', 'utils/uniqueByHash',
 	'services/books/archive', 'services/books/locate', 'services/books/rar', 'services/books/bookSpan', 'services/books/audiobookMagnet', 'services/books/doi',
 	'components/music/player/queue', 'components/music/routes',
+	'utils/torboxPlan',
 ];
 /** Tests worth carrying: those that need only the modules here and their fixtures. */
-const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/putioRow', 'utils/rexComposeLink', 'components/music/player/queue'];
+const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/putioRow', 'utils/rexComposeLink', 'components/music/player/queue', 'utils/torboxPlan'];
 /** The helpers a rex + zurg Compose project carries, read as text by DMM's /rex-zurg. */
 const SCRIPTS = ['setup', 'plex', 'webdav'];
 /** Written by hand for the app in src/webStubs: these reach the network, the DOM or web-only packages. */

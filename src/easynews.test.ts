@@ -8,9 +8,11 @@ const file = { path: 'abc.mkv/Show.S01E02.1080p.mkv', title: 'Show.S01E02.1080p.
 const account = (send: EasynewsSend) => new EasynewsAccount(() => undefined, send, { read: async () => JSON.stringify({ login: { username: 'u', password: 'p' } }), write: async () => undefined });
 
 it('pins a file for zurg with the login and the sponsor proof', async () => {
-	const send = vi.fn<EasynewsSend>(async () => ({ status: 200, data: { item: {} } }));
-	await account(send).sendToZurg(file, { imdbId: 'tt1', kind: 'show', title: 'Show' }, 'proof');
+	const item = { imdbId: 'tt1', pins: [{ id: 'abc', release: 'Show.S01E01.mkv' }] };
+	const send = vi.fn<EasynewsSend>(async () => ({ status: 200, data: { item } }));
+	const now = await account(send).sendToZurg(file, { imdbId: 'tt1', kind: 'show', title: 'Show' }, 'proof');
 	expect(send).toHaveBeenCalledWith('/api/easynews/send', { path: file.path, sig: 's', size: 900, imdbId: 'tt1', kind: 'show', title: 'Show', username: 'u', password: 'p' }, { 'x-dmm-sponsor': 'proof' });
+	expect(now).toEqual(item);
 });
 
 it('says why DMM refused', async () => {

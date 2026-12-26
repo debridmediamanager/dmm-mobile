@@ -1,6 +1,7 @@
 import { secureText } from './storage';
 import type { BrowserState } from './sync';
 import { DMM_ORIGIN } from './tvLink';
+import type { WantedItem } from './wanted';
 import { safeNzbName } from './web/utils/nzbName';
 import type { EasynewsResult } from './webStubs/services/easynews';
 
@@ -171,10 +172,11 @@ export class EasynewsAccount {
 		return url;
 	}
 
-	/** Pins this exact file on a sponsor's wanted list, for their zurg to grab. */
-	async sendToZurg(result: EasynewsResult, title: { imdbId: string; kind: 'movie' | 'show'; title: string }, sponsorToken: string): Promise<void> {
+	/** Pins this exact file on a sponsor's wanted list, for their zurg to grab; the title as the list has it now. */
+	async sendToZurg(result: EasynewsResult, title: { imdbId: string; kind: 'movie' | 'show'; title: string }, sponsorToken: string): Promise<WantedItem | null> {
 		await this.load();
-		await this.ask('/api/easynews/send', this.stored.login, { path: result.path, sig: result.sig, size: result.size, ...title }, { 'x-dmm-sponsor': sponsorToken });
+		const { item } = await this.ask('/api/easynews/send', this.stored.login, { path: result.path, sig: result.sig, size: result.size, ...title }, { 'x-dmm-sponsor': sponsorToken });
+		return (item as WantedItem | undefined) ?? null;
 	}
 
 	/** The file's NZB, cleaned by DMM like an indexer's. */

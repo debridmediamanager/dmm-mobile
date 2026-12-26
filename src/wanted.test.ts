@@ -57,6 +57,12 @@ describe('the routes', () => {
 		expect(fetcher).not.toHaveBeenCalled();
 	});
 
+	it('passes on what the zurg says it takes', async () => {
+		expect((await server(200, { items: [], lastPolledAt: null, takes: ['torrent'] }).api.list()).takes).toEqual(['torrent']);
+		expect((await server(200, { items: [], lastPolledAt: null, takes: null }).api.list()).takes).toBeNull();
+		expect((await server(200, { items: [] }).api.list()).takes).toBeNull();
+	});
+
 	it('changes, removes one and removes several', async () => {
 		const { calls, api } = server(200, { item: stored([1, 3]) });
 		const title = { imdbId: 'tt0115082', kind: 'show' as const, title: '3rd Rock' };
