@@ -113,6 +113,8 @@ describe('adding from the listed releases', () => {
 		expect(await adds(plan([short, whole]), (each) => (each === '8' ? 'uncached' : 'added'))).toEqual(['87', 1]);
 		expect(await adds(plan([short, whole], ['7']))).toEqual(['8', 1]);
 		expect(plan([short, whole], ['8'])).toBeNull();
+		// The one held already is no answer to the other being gone.
+		expect(await adds(plan([short, whole], ['7']), () => 'uncached')).toEqual(['8', 0]);
 		// Alone it is still worth having, once.
 		expect(await adds(plan([short]))).toEqual(['7', 1]);
 		expect(plan([short], ['7'])).toBeNull();

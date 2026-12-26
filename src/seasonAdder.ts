@@ -124,7 +124,7 @@ export function listedSeason(rows: readonly SearchResult[], provider: CachedProv
 	// An episode the library already has from this list needs no second copy.
 	for (const [episode, list] of episodes) if (list.some((row) => held.has(lower(row.hash)))) episodes.delete(episode);
 	if (whole ? !packs.length || (there && (!doubtful(there) || doubtful(packs[0]))) : !episodes.size) return null;
-	const entry = { season, status: whole ? 'pack' : 'episodes', expectedEpisodeCount: expected, missingEpisodes: whole ? [] : [...episodes.keys()], packCandidates: whole ? packs : [], episodeCandidates: episodes, addCount: whole ? 1 : episodes.size } as unknown as SeasonPlanEntry;
+	const entry = { season, status: whole ? 'pack' : 'episodes', expectedEpisodeCount: expected, missingEpisodes: whole ? [] : [...episodes.keys()], packCandidates: whole ? packs.filter((row) => !held.has(lower(row.hash))) : [], episodeCandidates: episodes, addCount: whole ? 1 : episodes.size } as unknown as SeasonPlanEntry;
 	return { provider, entries: [entry], summary: summarisePlan([entry]) };
 }
 
