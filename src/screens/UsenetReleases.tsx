@@ -195,6 +195,8 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 		}
 		if (!Platform.isTV) actions.push({ label: 'Save the NZB', onPress: () => void working(row, 'Cleaning the NZB…', () => save(row)) });
 		if (hasRd && indexer) actions.push({ label: 'Open Transfers', onPress: onTransfers });
+		// A TV saves no files, so without one of these there is nothing it can do with a posting.
+		if (!actions.length) return Alert.alert(row.title, 'Sending a posting needs Real-Debrid, or TorBox on its Pro plan. Connect one in Accounts, or save the NZB on your phone.');
 		setSheet({ title: row.title, detail: formatBytes(row.size), actions });
 	};
 
