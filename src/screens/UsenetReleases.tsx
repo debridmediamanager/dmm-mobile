@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Text, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import { formatBytes } from '../core';
 import { errorText } from '../dmmCall';
+import type { EasynewsResult } from '../easynews';
+import type { RootStackParamList } from '../navigation';
+import { openFileLink, playsBuiltIn } from '../player';
 import { pickFolder, saveText } from '../saveFiles';
 import { appTokenHeaders } from '../searchToken';
 import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
 import { ActionSheet, EmptyState, ErrorBanner, FilterButton, Pressable, SearchField, styles, type SheetAction } from '../ui';
 import { cleanNzb, searchUsenet, sendUsenetToRd, usenetTransfers, type UsenetResult } from '../usenet';
-import { filterReleases } from '../web/utils/usenetMerge';
+import { bestMatchScores, byBestMatch } from '../web/utils/bestMatch';
+import { filterReleases, mergeReleases, type UsenetRelease } from '../web/utils/usenetMerge';
+import { webPrefs } from '../webPrefs';
 import { timeAgo } from '../web/utils/timeAgo';
 import { PADDING, useKeys } from './dmmParts';
 import { useRead } from './ExploreScreen';
@@ -18,9 +25,11 @@ import { useRead } from './ExploreScreen';
 const SENT = { started: 'Transfer started', joined: 'Joined a running transfer', held: 'In your Real-Debrid library' } as const;
 
 /** DMM web's Usenet tab. DMM's indexers list the postings; Real-Debrid gets one through DMM, TorBox from this device. */
-export function UsenetReleases({ target, onTransfers }: { target: { imdbId: string; season?: number; title: string }; onTransfers: () => void }) {
+export function UsenetReleases({ target, onTransfers }: { target: { imdbId: string; season?: number; title: string; year?: string; countries?: string[] }; onTransfers: () => void }) {
 	const theme = useAppTheme();
-	const { addFile, browserState } = useApp();
+	const { addFile, browserState, easynews, sponsor } = useApp();
+	const isSponsor = Boolean(sponsor?.apiKey);
+	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 	const { read, sponsorToken, hasRd, hasTb } = useKeys();
 	const [query, setQuery] = useState('');
 	const [packs, setPacks] = useState(false);
@@ -28,6 +37,9 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 	const [sent, setSent] = useState<Record<string, string>>({});
 	const [sheet, setSheet] = useState<{ title: string; detail: string; actions: SheetAction[] } | null>(null);
 	const { data, error, loading, reload } = useRead(`usenet:${target.imdbId}:${target.season ?? ''}`, () => searchUsenet(target, appTokenHeaders));
+	const kind = target.season === undefined ? 'movie' as const : 'show' as const;
+	// The person's own Easynews, beside DMM's indexers: one failing leaves the other's rows.
+	const own = useRead(`easynews:${easynews?.username ?? ''}:${target.imdbId}:${target.season ?? ''}`, async () => (easynews?.username ? easynews.search({ title: target.title, year: target.year, seasonNum: target.season, countries: target.countries }) : []));
 	const [known, setKnown] = useState<Awaited<ReturnType<typeof usenetTransfers>>>(new Map());
 	useEffect(() => {
 		if (!data?.length) return;
@@ -37,18 +49,24 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 			current = false;
 		};
 	}, [data, read]);
-	const hasPacks = Boolean(data?.some((row) => row.isPack));
-	const rows = useMemo(() => filterReleases(query, (data ?? []).filter((row) => !packs || row.isPack)), [data, packs, query]);
+	const all = useMemo(() => {
+		const merged = mergeReleases(data ?? [], own.data ?? []).sort((a, b) => b.size - a.size);
+		const wish = webPrefs.get('bestMatch').trim();
+		return wish ? byBestMatch(merged, bestMatchScores(wish, merged, filterReleases)) : merged;
+	}, [data, own.data]);
+	const hasPacks = all.some((row) => row.isPack);
+	const rows = useMemo(() => filterReleases(query, all.filter((row) => !packs || row.isPack)), [all, packs, query]);
+	const searched = Boolean(data || own.data?.length);
 
-	const working = async (row: UsenetResult, label: string, work: () => Promise<string>) => {
-		setBusy((all) => ({ ...all, [row.id]: label }));
+	const working = async (row: { key: string }, label: string, work: () => Promise<string>) => {
+		setBusy((all) => ({ ...all, [row.key]: label }));
 		try {
 			const outcome = await work();
-			setSent((all) => ({ ...all, [row.id]: outcome }));
+			setSent((all) => ({ ...all, [row.key]: outcome }));
 		} catch (caught) {
 			Alert.alert('Usenet', errorText(caught));
 		} finally {
-			setBusy(({ [row.id]: _done, ...rest }) => rest);
+			setBusy(({ [row.key]: _done, ...rest }) => rest);
 		}
 	};
 	const toRd = async (row: UsenetResult) => {
@@ -73,27 +91,44 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 		}
 		return 'Sent to TorBox';
 	};
-	const save = async (row: UsenetResult) => {
+	const play = async (file: EasynewsResult) => {
+		const url = await easynews!.link(file, { imdbId: target.imdbId, kind });
+		const name = `${file.title.replace(/\.(mkv|mp4|avi|m4v|ts|webm)$/i, '')}.${/\.(\w+)\//.exec(file.path)?.[1] ?? 'mkv'}`;
+		// Not in any library: `demo` keeps its position out of the history that names library copies.
+		if (await playsBuiltIn(name)) navigation.navigate('Player', { url, fileId: file.path, item: { demo: true, id: `en:${file.path}`, provider: 'rd', title: file.title, filename: name, hash: '', size: file.size, progress: 100, status: 'finished', serviceStatus: 'Easynews', added: '', files: [{ id: file.path, name, size: file.size }] } });
+		else await openFileLink(url, name);
+		return '';
+	};
+	const toZurg = async (file: EasynewsResult) => {
+		const token = await sponsorToken();
+		if (!token) throw new Error('Sending to zurg is for sponsors.');
+		await easynews!.sendToZurg(file, { imdbId: target.imdbId, kind, title: target.title }, token);
+		return 'Sent to zurg';
+	};
+	const save = async ({ indexer, easynews: file }: UsenetRelease) => {
 		const folder = await pickFolder();
 		if (!folder) return '';
-		const nzb = await cleanNzb(row, appTokenHeaders);
+		const nzb = indexer ? await cleanNzb(indexer, appTokenHeaders) : await easynews!.nzb(file!, { imdbId: target.imdbId, kind });
 		await saveText(folder, nzb.name, nzb.text);
 		return 'NZB saved';
 	};
-	const stateOf = (row: UsenetResult): string => {
-		if (busy[row.id] || sent[row.id]) return busy[row.id] || sent[row.id];
-		const transfer = known.get(row.id);
+	const stateOf = (row: UsenetRelease): string => {
+		if (busy[row.key] || sent[row.key]) return busy[row.key] || sent[row.key];
+		const transfer = row.indexer && known.get(row.indexer.id);
 		if (!transfer) return '';
 		if (transfer.status === 'completed') return 'Already fetched: sending adds it at once';
 		if (transfer.status === 'failed') return `Failed before${transfer.error ? `: ${transfer.error}` : ''}`;
 		return transfer.yours ? 'On its way to you' : 'Being fetched: sending joins it';
 	};
-	const open = (row: UsenetResult) => {
+	const open = (row: UsenetRelease) => {
 		const actions: SheetAction[] = [];
-		if (hasRd) actions.push({ label: 'Send to Real-Debrid', onPress: () => void working(row, 'Sending…', () => toRd(row)) });
-		if (hasTb) actions.push({ label: 'Send to TorBox (Pro plan)', onPress: () => void working(row, 'Sending…', () => toTorBox(row)) });
+		const { indexer, easynews: file } = row;
+		if (file) actions.push({ label: 'Play from Easynews', onPress: () => void working(row, 'Opening…', () => play(file)) });
+		if (hasRd && indexer) actions.push({ label: 'Send to Real-Debrid', onPress: () => void working(row, 'Sending…', () => toRd(indexer)) });
+		if (hasTb && indexer) actions.push({ label: 'Send to TorBox (Pro plan)', onPress: () => void working(row, 'Sending…', () => toTorBox(indexer)) });
+		if (file && isSponsor) actions.push({ label: 'Send to zurg', onPress: () => void working(row, 'Sending…', () => toZurg(file)) });
 		if (!Platform.isTV) actions.push({ label: 'Save the NZB', onPress: () => void working(row, 'Cleaning the NZB…', () => save(row)) });
-		if (hasRd) actions.push({ label: 'Open Transfers', onPress: onTransfers });
+		if (hasRd && indexer) actions.push({ label: 'Open Transfers', onPress: onTransfers });
 		setSheet({ title: row.title, detail: formatBytes(row.size), actions });
 	};
 
@@ -101,23 +136,24 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 		<>
 			<FlatList
 				data={rows}
-				keyExtractor={(row) => row.id}
+				keyExtractor={(row) => row.key}
 				keyboardShouldPersistTaps="handled"
 				contentContainerStyle={{ paddingBottom: 24 }}
 				ListHeaderComponent={
 					<View style={{ gap: 10, padding: PADDING }}>
 						<SearchField accessibilityLabel="Filter postings" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={setQuery} />
 						{hasPacks ? <View style={styles.row}><FilterButton label="Season packs" active={packs} onPress={() => setPacks(!packs)} /></View> : null}
-						{data ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12.5 }}>{rows.length} of {data.length} Usenet postings</Text> : null}
+						{searched ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12.5 }}>{rows.length} of {all.length} Usenet postings</Text> : null}
 						{error ? <ErrorBanner message={error} actionLabel="Retry" onAction={reload} busy={loading} /> : null}
+						{own.error ? <ErrorBanner message={`Easynews: ${own.error}`} actionLabel="Retry" onAction={own.reload} busy={own.loading} /> : null}
 					</View>
 				}
-				ListEmptyComponent={data ? <EmptyState title={data.length ? 'No posting matches' : 'Nothing on Usenet'} detail={data.length ? 'Clear the filter.' : 'DMM’s indexers list no posting of this title.'} /> : error ? undefined : <ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />}
+				ListEmptyComponent={searched ? <EmptyState title={all.length ? 'No posting matches' : 'Nothing on Usenet'} detail={all.length ? 'Clear the filter.' : 'DMM’s indexers list no posting of this title.'} /> : error ? undefined : <ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />}
 				renderItem={({ item }) => {
 					const state = stateOf(item);
-					const facts = [formatBytes(item.size), item.isPack ? 'Season pack' : '', item.pubDate ? timeAgo(item.pubDate) : ''].filter(Boolean).join(' · ');
+					const facts = [formatBytes(item.size), item.isPack ? 'Season pack' : '', item.indexer?.pubDate ? timeAgo(item.indexer.pubDate) : '', item.easynews ? (item.indexer ? 'Also on Easynews' : 'Easynews') : ''].filter(Boolean).join(' · ');
 					return (
-						<Pressable accessibilityRole="button" accessibilityLabel={[item.title, facts, state].filter(Boolean).join(', ')} disabled={Boolean(busy[item.id])} onPress={() => open(item)} style={({ pressed, focused }) => ({ gap: 4, paddingHorizontal: PADDING, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' })}>
+						<Pressable accessibilityRole="button" accessibilityLabel={[item.title, facts, state].filter(Boolean).join(', ')} disabled={Boolean(busy[item.key])} onPress={() => open(item)} style={({ pressed, focused }) => ({ gap: 4, paddingHorizontal: PADDING, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' })}>
 							<Text numberOfLines={3} style={{ color: theme.text, fontSize: 14, lineHeight: 19 }}>{item.title}</Text>
 							<Text style={{ color: theme.muted, fontSize: 12.5 }}>{facts}</Text>
 							{state ? <Text numberOfLines={2} style={{ color: theme.accent, fontSize: 12.5 }}>{state}</Text> : null}

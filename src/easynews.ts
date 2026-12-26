@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import type { BrowserState } from './sync';
 import { DMM_ORIGIN } from './tvLink';
+import { safeNzbName } from './web/utils/nzbName';
 import type { EasynewsResult } from './webStubs/services/easynews';
 
 export type { EasynewsResult };
@@ -29,10 +30,11 @@ interface Stored {
 	/** The username signed out here: a copy DMM still holds is not taken back. */
 	declined?: string;
 }
-export type EasynewsSend = (path: string, body: Record<string, unknown>) => Promise<{ status: number; data: Record<string, unknown> | null }>;
+const SIGN_IN = 'Sign in to Easynews in Accounts first.';
+export type EasynewsSend = (path: string, body: Record<string, unknown>, headers?: Record<string, string>) => Promise<{ status: number; data: Record<string, unknown> | null }>;
 
-const dmmSend: EasynewsSend = async (path, body) => {
-	const res = await fetch(`${DMM_ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const dmmSend: EasynewsSend = async (path, body, headers) => {
+	const res = await fetch(`${DMM_ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 	return { status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
 };
 
@@ -137,9 +139,9 @@ export class EasynewsAccount {
 		if (sent[KEY] && sent[KEY] === this.state()[KEY]) await this.save({ login: this.stored.login });
 	}
 
-	private async ask(path: string, login: EasynewsLogin | undefined, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-		if (!login) throw new Error('Sign in to Easynews in Accounts first.');
-		const { status, data } = await this.send(path, { ...body, ...login });
+	private async ask(path: string, login: EasynewsLogin | undefined, body: Record<string, unknown>, headers?: Record<string, string>): Promise<Record<string, unknown>> {
+		if (!login) throw new Error(SIGN_IN);
+		const { status, data } = await this.send(path, { ...body, ...login }, ...(headers ? [headers] : []));
 		if (status === 200 && data) return data;
 		throw new Error(typeof data?.error === 'string' ? data.error : `DMM answered ${status} for Easynews.`);
 	}
@@ -160,6 +162,21 @@ export class EasynewsAccount {
 		const { url } = await this.ask('/api/easynews/link', this.stored.login, { path: result.path, ...(title && { ...title, sig: result.sig, size: result.size }) });
 		if (typeof url !== 'string') throw new Error('Easynews did not hand out a link.');
 		return url;
+	}
+
+	/** Pins this exact file on a sponsor's wanted list, for their zurg to grab. */
+	async sendToZurg(result: EasynewsResult, title: { imdbId: string; kind: 'movie' | 'show'; title: string }, sponsorToken: string): Promise<void> {
+		await this.load();
+		await this.ask('/api/easynews/send', this.stored.login, { path: result.path, sig: result.sig, size: result.size, ...title }, { 'x-dmm-sponsor': sponsorToken });
+	}
+
+	/** The file's NZB, cleaned by DMM like an indexer's. */
+	async nzb(result: EasynewsResult, title: { imdbId: string; kind: 'movie' | 'show' }, get: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init)): Promise<{ name: string; text: string }> {
+		await this.load();
+		if (!this.stored.login) throw new Error(SIGN_IN);
+		const res = await get(`${DMM_ORIGIN}/api/easynews/nzb`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...title, path: result.path, sig: result.sig, size: result.size, ...this.stored.login }) });
+		if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error || `DMM answered ${res.status} for Easynews.`);
+		return { name: safeNzbName(result.title), text: await res.text() };
 	}
 }
 
