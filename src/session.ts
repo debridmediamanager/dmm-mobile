@@ -35,8 +35,8 @@ import type { AddEntry } from './share';
 import { browserStateApi, credentialsFromState, identitiesFor, LoginNotAccepted, mergeState, settingsFromState, stateFromApp, type BrowserState, type BrowserStateApi, type SyncIdentity } from './sync';
 import { createEasynews } from './easynews';
 import { createSavedAccounts, unionStates, type SavedAccount, type SavedAccounts } from './savedAccounts';
-import { MissedSaves } from './missedSaves';
 import { createSponsor } from './sponsor';
+import { SyncLog } from './syncLog';
 import { webPrefs } from './webPrefs';
 import { loadSettings, saveSetting, type SettingName } from './settings';
 import { isDemoToken, withDemo } from './demo';
@@ -186,18 +186,16 @@ export class LibrarySession {
 	readonly accounts: SavedAccounts | null;
 	/** Saved state read behind a login just left, whose row the next save does not read: it goes along. */
 	private carried: BrowserState = {};
-	/** Logins made here whose saved state is in no save yet: until one that holds it went through, each save reads it first. */
-	private readonly unread = new Set<Login>();
-	/** Logins that missed a save which reached the others. */
-	private readonly missed = new MissedSaves();
+	/** When that was read, by the log. */
+	private carriedAt = 0;
+	/** The changes made here, and which logins they reached. */
+	private readonly log = new SyncLog();
 	/** The DMM server the logins were last read from: another one's states are all unread. */
 	private server = DMM_ORIGIN;
 	/** Counts the times everything was signed out: what DMM answers to a request from before is the last person's. */
 	private epoch = 0;
 	/** Set while `forgetAll` runs, or a key on its way out would make a guest of whoever just signed out. */
 	private leaving = false;
-	/** Providers removed in the app since it started: their logins leave the saved state. */
-	private readonly removedLogins = new Set<ProviderId>();
 	/** Switches that have parked the account they replace and not taken the next yet: a save now would see one account in both places. */
 	private parking = 0;
 	/** The save under way: the next waits for it, or the older one could land last. */
@@ -231,8 +229,8 @@ export class LibrarySession {
 
 	/** The DMM API key or the Easynews login changed: either may be all there is to being signed in. */
 	private keyChanged(linked = false): void {
-		if (linked) this.unread.add('dmm');
-		if (linked || !this.sponsor?.apiKey) void this.missed.forget('dmm').catch(() => undefined);
+		// The key may be another person's.
+		if (linked) void Promise.all([this.log.markUnread(['dmm']), this.log.unsee((account) => account === 'dmm')]).catch(() => undefined);
 		const alone = !Object.values(this.tokens).some(Boolean);
 		if (alone && !this.isGuest) void this.forgetAll();
 		// A DMM key alone brings back what is saved behind it, as a provider login does.
@@ -250,10 +248,7 @@ export class LibrarySession {
 		this.leaving = true;
 		this.epoch++;
 		this.carried = {};
-		this.unread.clear();
-		// Those stay saved behind the logins just left, and are not the next person's to remove.
-		this.removedLogins.clear();
-		await Promise.allSettled([this.trakt?.forget(), this.simkl?.disconnect(), this.sponsor?.forget(), this.easynews?.forget(), this.accounts?.forget(), this.missed.forget()]);
+		await Promise.allSettled([this.trakt?.forget(), this.simkl?.disconnect(), this.sponsor?.forget(), this.easynews?.forget(), this.accounts?.forget(), this.log.forget()]);
 		this.leaving = false;
 		this.notify();
 	}
@@ -312,9 +307,8 @@ export class LibrarySession {
 		}
 		this.notify();
 		if (!this.sync) return;
-		await this.missed.load();
-		for (const service of this.missed.services) if (this.missed.unread(service)) this.unread.add(service);
-		if (this.missed.services.length > 0) this.schedulePush();
+		await this.log.load();
+		if (!this.allReached()) this.schedulePush();
 	}
 
 	snapshot(): SessionSnapshot {
@@ -416,14 +410,11 @@ export class LibrarySession {
 	}
 
 	private activate(provider: ProviderId, credential: StoredCredential): void {
-		// The same account again still missed what it missed.
-		if (!credential.id || credential.id !== this.credentials[provider]?.id) void this.missed.forget(provider).catch(() => undefined);
 		this.dropLibrary(provider);
 		this.credentials[provider] = credential;
 		this.tokens[provider] = credential.token;
 		if (credential.label) this.labels[provider] = credential.label;
-		this.removedLogins.delete(provider);
-		this.unread.add(provider);
+		if (this.sync && provider !== 'pt') void this.log.markUnread([provider]).catch(() => undefined);
 		this.notify();
 	}
 
@@ -441,13 +432,12 @@ export class LibrarySession {
 	}
 
 	async disconnect(provider: ProviderId): Promise<void> {
-		this.removedLogins.add(provider);
+		if (this.sync) void this.log.change([provider]).catch(() => undefined);
 		this.schedulePush();
 		this.connectionOperations[provider] += 1;
 		this.dropLibrary(provider);
 		delete this.tokens[provider];
 		delete this.credentials[provider];
-		void this.missed.forget(provider).catch(() => undefined);
 		if (!Object.values(this.tokens).some(Boolean)) void this.forgetAll();
 		this.notify();
 		try {
@@ -470,9 +460,7 @@ export class LibrarySession {
 		if (!identity) return this.schedulePush();
 		const still = this.scope(provider ?? 'dmm');
 		try {
-			await this.missed.load();
-			const found = await this.sync.restore(identity);
-			const state = found && this.missed.catchUp(identity.service, found);
+			const state = await this.readRow(identity);
 			// Signed out again, or in as someone else, while DMM answered.
 			if (state && still()) await this.adoptState(state, still);
 		} catch {
@@ -489,9 +477,7 @@ export class LibrarySession {
 	async adoptState(state: BrowserState, still: Scope = this.scope()): Promise<ProviderId[]> {
 		if (!(await this.adoptInto([this.trakt, this.sponsor, this.easynews, this.accounts, webPrefs], state, still))) return [];
 		const restored = credentialsFromState(state);
-		// What DMM holds now wins over a removal made here earlier: another device saved it again.
 		const others = (Object.keys(restored) as ProviderId[]).filter((other) => still(other));
-		for (const other of others) this.removedLogins.delete(other);
 		await Promise.all(
 			others
 				.filter((other) => !this.tokens[other])
@@ -523,7 +509,7 @@ export class LibrarySession {
 			if (!still()) return false;
 			const key = this.sponsor?.apiKey;
 			await keeper?.adopt(state);
-			if (this.sponsor?.apiKey !== key) this.unread.add('dmm');
+			if (this.sponsor?.apiKey !== key) await this.log.markUnread(['dmm']);
 		}
 		return still();
 	}
@@ -531,12 +517,13 @@ export class LibrarySession {
 	/** Saves this device's logins and settings behind every login it holds, a moment after the last change, and again until it reached them all. */
 	schedulePush(delayMs = 2000, retries = 0): void {
 		if (!this.sync) return;
+		if (retries === 0) this.logChange();
 		if (this.pushTimer) clearTimeout(this.pushTimer);
 		this.pushTimer = setTimeout(() => {
 			this.pushTimer = null;
 			this.pushing = this.pushing
 				.then(() => this.push())
-				.then(() => this.missed.services.length === 0, () => false)
+				.then(() => this.allReached(), () => false)
 				.then((done) => {
 					if (!done && !this.pushTimer) this.schedulePush(RETRY_SAVE_MS * 2 ** Math.min(retries, RETRY_DOUBLINGS), retries + 1);
 				});
@@ -605,14 +592,39 @@ export class LibrarySession {
 	/** DMM's saved state behind this device's logins, read fresh; null when nothing syncs or nothing is saved. */
 	private async pull(): Promise<BrowserState | null> {
 		if (!this.sync) return null;
-		await this.missed.load();
-		const identities = this.titleIdentities();
-		const identity = identities.find(({ service }) => !this.missed.has(service)) ?? identities[0];
+		await this.log.load();
+		const [identity] = this.newestFirst(this.titleIdentities());
 		if (!identity) return null;
 		const still = this.scope(identity.service);
-		const found = await this.sync.restore(identity);
-		const state = found && this.missed.catchUp(identity.service, found);
+		const state = await this.readRow(identity);
 		return state && (await this.adoptInto([webPrefs, this.sponsor, this.easynews, this.accounts], state, still)) ? state : null;
+	}
+
+	/** Whose row an identity proves; DMM keeps one per account. */
+	private accountOf = ({ service }: SyncIdentity): string => (service === 'dmm' ? service : `${service}:${this.credentials[service]?.id ?? ''}`);
+
+	/** Whether every login holds all that was changed here. */
+	private allReached(): boolean {
+		return identitiesFor(this.credentials, this.sponsor?.apiKey).every((identity) => !this.log.unread(identity.service) && this.log.seen(this.accountOf(identity)) === this.log.at);
+	}
+
+	private newestFirst(identities: SyncIdentity[]): SyncIdentity[] {
+		return [...identities].sort((a, b) => this.log.seen(this.accountOf(b)) - this.log.seen(this.accountOf(a)));
+	}
+
+	/** What DMM holds behind a login, with the changes made here that it was not reached by. */
+	private async readRow(identity: SyncIdentity): Promise<BrowserState | null> {
+		const account = this.accountOf(identity);
+		const found = await this.sync!.restore(identity);
+		await this.log.load();
+		return found && this.log.update(found, this.log.seen(account));
+	}
+
+	/** Into the log at once, which a restart does not lose: that something is to be saved, and which of Trakt, Easynews and the DMM key was disconnected. */
+	private logChange(): void {
+		const removed = ([['en', this.easynews], ['trakt', this.trakt], ['dmm', this.sponsor]] as const).filter(([, account]) => account?.removed);
+		for (const [, account] of removed) account!.removed = false;
+		void this.log.change(removed.map(([login]) => login)).catch(() => undefined);
 	}
 
 	/**
@@ -623,24 +635,21 @@ export class LibrarySession {
 	private async readSaved(identities: SyncIdentity[], still: Scope): Promise<{ state: BrowserState | null; accepted: SyncIdentity[] }> {
 		let state: BrowserState | null = null;
 		const accepted: SyncIdentity[] = [];
-		await this.missed.load();
 		if (this.server !== DMM_ORIGIN) {
-			for (const { service } of identities) this.unread.add(service);
-			await this.missed.forget();
+			this.server = DMM_ORIGIN;
+			await Promise.all([this.log.markUnread(identities.map(({ service }) => service)), this.log.unsee(() => true)]);
 		}
-		this.server = DMM_ORIGIN;
 		const services = identities.map(({ service }) => service);
 		const check = () => {
 			if (!still(...services)) throw new Error('The logins changed meanwhile.');
 		};
 		let failure: unknown;
-		// Those that missed a save last: any other's state is newer.
-		for (const identity of [...identities].sort((a, b) => Number(this.missed.has(a.service)) - Number(this.missed.has(b.service)))) {
+		for (const identity of this.newestFirst(identities)) {
 			check();
 			try {
-				if (!state || this.unread.has(identity.service)) {
-					const found = await this.sync!.restore(identity);
-					if (found) state = unionStates(this.missed.catchUp(identity.service, found), state ?? {});
+				if (!state || this.log.unread(identity.service)) {
+					const found = await this.readRow(identity);
+					if (found) state = unionStates(found, state ?? {});
 				}
 				accepted.push(identity);
 			} catch (error) {
@@ -699,7 +708,8 @@ export class LibrarySession {
 			// What is saved behind the current account goes along to the next one's row.
 			const state = await this.readSaved(identitiesFor(this.credentials, this.sponsor?.apiKey), still).then((read) => read.state, () => null);
 			stillWanted();
-			if (state) this.carried = unionStates(this.carried, state);
+			this.carried = unionStates(this.log.update(this.carried, this.carriedAt), state ?? {});
+			this.carriedAt = this.log.at;
 			current = { id, label: (label ?? id).split('@')[0] };
 		}
 		const login = typeof input === 'string' ? input : await this.renewed(provider, input);
@@ -730,12 +740,14 @@ export class LibrarySession {
 	private async push(): Promise<void> {
 		const identities = identitiesFor(this.credentials, this.sponsor?.apiKey);
 		if (!this.sync || identities.length === 0) return;
-		const { carried, epoch } = this;
+		await this.log.load();
+		const { carried, carriedAt, epoch } = this;
+		const readAt = this.log.at;
 		const server = DMM_ORIGIN;
 		const still = this.scope(...PROVIDERS, 'dmm');
 		// Read fresh each time: another device may have saved since, and a cached copy would erase its changes.
 		const { state: saved, accepted } = await this.readSaved(identities, still);
-		const remote = unionStates(carried, saved ?? {});
+		const remote = unionStates(this.log.update(carried, carriedAt), saved ?? {});
 		// A Trakt login renewed or signed in elsewhere since is newer than ours: ours may be dead already.
 		if (!(await this.adoptInto([this.trakt, webPrefs, this.easynews, this.accounts], remote, still))) return this.schedulePush();
 		await this.sponsor?.load();
@@ -746,14 +758,12 @@ export class LibrarySession {
 		const settings = await loadSettings();
 		// Signed out, in elsewhere or renewed meanwhile: this save would carry the wrong logins. No wait from here to the request.
 		if (!still() || this.parking || JSON.stringify(identities) !== JSON.stringify(identitiesFor(this.credentials, this.sponsor?.apiKey))) return this.schedulePush();
-		const removedLogins = [...this.removedLogins];
-		const unlinked = ([['en', this.easynews], ['trakt', this.trakt], ['dmm', this.sponsor]] as const).filter(([, account]) => account?.removed);
-		const removed = [...removedLogins, ...unlinked.map(([login]) => login)];
+		const now = this.log.begin();
 		const prefs = webPrefs.pending();
 		const prefsAt = webPrefs.version;
 		const easynews = this.easynews?.state() ?? {};
 		const parked = this.accounts?.pending() ?? {};
-		const merged = mergeState(remote, { ...stateFromApp(this.credentials, settings), ...prefs, ...this.trakt?.state(), ...this.sponsor?.state(), ...easynews }, removed);
+		const merged = mergeState(this.log.update(remote, readAt), { ...stateFromApp(this.credentials, settings), ...prefs, ...this.trakt?.state(), ...this.sponsor?.state(), ...easynews }, []);
 		const state = this.accounts?.apply(merged) ?? merged;
 		const reached = await this.sync.save(accepted, state);
 		if (!still()) {
@@ -763,21 +773,12 @@ export class LibrarySession {
 			return;
 		}
 		// DMM says how many it saved, not which: with one missing, any of them may be.
-		const saves = typeof reached === 'number' && reached < accepted.length ? [] : accepted.map(({ service }) => service);
-		const missing = identities.map(({ service }) => service).filter((service) => !saves.includes(service));
+		const saves = typeof reached === 'number' && reached < accepted.length ? [] : accepted;
+		const missing = identities.filter((identity) => !saves.includes(identity)).map(({ service }) => service);
 		// None of those saved was known to hold what the missing ones do: theirs is still to be read.
-		if (saves.every((service) => this.unread.has(service))) for (const service of missing) this.unread.add(service);
-		for (const service of saves) this.unread.delete(service);
+		const unread = saves.every(({ service }) => this.log.unread(service)) ? missing : missing.filter(this.log.unread);
 		if (this.carried === carried) this.carried = {};
-		// Those logins are gone from DMM now; a later save must not erase them if another device adds them back.
-		for (const provider of removedLogins) this.removedLogins.delete(provider);
-		for (const [, account] of unlinked) account!.removed = false;
-		await Promise.all([
-			this.missed.saved(saves, missing, { removed, sent: { ...prefs, ...easynews, ...this.accounts?.listsOf(state, parked) } }, (service) => this.unread.has(service)),
-			webPrefs.saved(prefsAt),
-			this.accounts?.saved(state, parked),
-			this.easynews?.saved(easynews),
-		]);
+		await Promise.all([this.log.saved(now, state, saves.map(this.accountOf), unread), webPrefs.saved(prefsAt), this.accounts?.saved(state, parked), this.easynews?.saved(easynews)]);
 	}
 
 	async refreshProvider(provider: ProviderId): Promise<void> {

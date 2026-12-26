@@ -51,6 +51,30 @@ export function unionStates(older: BrowserState, newer: BrowserState): BrowserSt
 	return union;
 }
 
+/** A state with every parked account on its own, by its list's key and its id. A list this app cannot read says nothing: its `known` accounts stay. */
+export function splitAccounts(state: BrowserState, known: BrowserState): BrowserState {
+	const split: BrowserState = {};
+	for (const [key, value] of Object.entries(state)) {
+		if (!key.startsWith(PREFIX)) split[key] = value;
+		else if (readList(value)) for (const account of readList(value)!.filter(isAccount)) split[`${key}/${account.id}`] = JSON.stringify(account);
+		else for (const entry of Object.keys(known)) if (entry.startsWith(`${key}/`)) split[entry] = known[entry];
+	}
+	return split;
+}
+
+/** Puts an account `splitAccounts` named into `state`, or takes it out (null). False when `entry` is none; a list this app cannot read is left as it is. */
+export function changeAccount(state: BrowserState, entry: string, account: string | null): boolean {
+	if (!entry.startsWith(PREFIX)) return false;
+	const slash = entry.indexOf('/');
+	const [key, id] = [entry.slice(0, slash), entry.slice(slash + 1)];
+	const list = readList(state[key]);
+	if (!list) return true;
+	const kept = [...list.filter((other) => idOf(other) !== id), ...(account === null ? [] : [JSON.parse(account) as unknown])];
+	if (kept.length) state[key] = JSON.stringify(kept);
+	else delete state[key];
+	return true;
+}
+
 const secureStore = secureText('dmm.library.accounts');
 
 /** Accounts parked (the account) or taken out (null) here since DMM last saved, by provider and account id. */
@@ -128,9 +152,6 @@ export class SavedAccounts {
 
 	/** What `apply` is about to send, to tell it later from changes made while it was on its way. */
 	pending = (): Changes => this.changes;
-
-	/** The lists of `state` that carry the changes `sent`, an emptied one included. */
-	listsOf = (state: BrowserState, sent: Changes): BrowserState => Object.fromEntries((Object.keys(sent) as ProviderId[]).map((provider) => [accountsKey(provider), state[accountsKey(provider)] ?? '[]']));
 
 	/** DMM holds `state` now, with the changes `sent`. */
 	async saved(state: BrowserState, sent: Changes): Promise<void> {
