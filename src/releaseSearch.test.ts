@@ -38,6 +38,19 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('release search', () => {
+	it('publishes nothing when a sort leaves the order as it was', async () => {
+		const { fetcher } = server([['/api/torrents/movie', () => answer(200, { results: [row('a'.repeat(40), 'Big.Buck.Bunny.720p', 1), row('b'.repeat(40), 'Big.Buck.Bunny.1080p', 2)] })]]);
+		const found = search(movie, fetcher);
+		await found.start();
+		found.sort = (rows) => rows.sort((a, b) => b.fileSize - a.fileSize);
+		// The release page sorts again whenever the rows' track languages change, and those are read off the rows: a new list each time never settles.
+		let sorts = 0;
+		found.subscribe(() => ++sorts < 10 && found.resort());
+		found.resort();
+		expect(found.state.rows.map((r) => r.fileSize)).toEqual([2, 1]);
+		expect(sorts).toBe(1);
+	});
+
 	it('lists a film once however many sources name it, under DMM\'s name', async () => {
 		const { fetcher } = server([
 			['/api/torrents/movie', () => answer(200, { results: [row(HASH, 'Big.Buck.Bunny.2008.2160p.x265', 7270)] })],
