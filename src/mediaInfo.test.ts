@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { askProbes, channelLabel, copyDetails, copyFacts, filmProbe, languageCode, languageName, playerBadges, probeFor, releaseProbes, type FileProbe, type MediaInfoAnswer } from './mediaInfo';
+import { askProbes, channelLabel, copyDetails, copyFacts, fileMedia, filmProbe, languageCode, languageName, playerBadges, probeFor, releaseProbes, type FileProbe, type MediaInfoAnswer } from './mediaInfo';
 import type { LibraryItem } from './model';
 import { TitleIndex, type CacheStore } from './titleIndex';
 import { LoginRefused, showEpisodes, type Post } from './titles';
@@ -107,6 +107,13 @@ describe('matching probes to files', () => {
 		expect(probeFor(sightingsProbes, { name: 'Sightings - 1x02 - Ghosts.mp4', path: 'Sightings', size: 0 })).toBe(probe);
 		// a size no probe has is another file, whatever its name
 		expect(probeFor(sightingsProbes, { name: 'Sightings - 1x02 - Ghosts.mp4', size: 123 })).toBeUndefined();
+	});
+
+	it("describes each probed file of a release's page, and only those", () => {
+		const shown = rdFiles.flatMap((file) => fileMedia(sightingsProbes, file, 'Sightings') ?? []);
+		expect(shown).toHaveLength(4);
+		expect(shown[0].line).toBe('SD · H264 · AAC 2.0');
+		expect(fileMedia([], rdFiles[0], 'Sightings')).toBeUndefined();
 	});
 
 	it('takes a film copy as its largest probed file only when that is most of the release', () => {

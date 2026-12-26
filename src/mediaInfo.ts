@@ -329,6 +329,14 @@ export function copyFacts(probe: FileProbe, name: string): { picture: string[]; 
 	return { picture: picture.filter(Boolean), sound: sound.filter(Boolean) };
 }
 
+/** A file's row on a release's page: its probe and that probe in one line, nothing for a file DMM stores none of. */
+export function fileMedia(probes: readonly FileProbe[], file: Pick<LibraryFile, 'name' | 'path' | 'size'>, release: string): { probe: FileProbe; line: string } | undefined {
+	const probe = probeFor(probes, file);
+	if (!probe) return undefined;
+	const { picture, sound } = copyFacts(probe, release);
+	return { probe, line: [...picture, ...sound].join(' · ') };
+}
+
 const duration = (seconds: number): string => {
 	const minutes = Math.round(seconds / 60);
 	return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;

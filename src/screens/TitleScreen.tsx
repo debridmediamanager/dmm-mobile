@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Modal, Platform, Pressable as RNPressable, ScrollView, Text, TVFocusGuideView, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Platform, ScrollView, Text, TVFocusGuideView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import { discovery } from './discovery';
 import { simklPage } from '../simkl';
 import { formatBytes } from '../core';
-import { copyDetails, copyFacts, filmProbe, probeFor, type FileProbe } from '../mediaInfo';
+import { copyFacts, filmProbe, probeFor, type FileProbe } from '../mediaInfo';
 import type { LibraryFile, LibraryItem } from '../model';
 import { PROVIDER_META } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
 import { mainFile, posterUrls, qualityOf, seasonRange, smallerTmdb, type EpisodeCopy, type TitleInfo } from '../titles';
-import { ActionSheet, EmptyState, FilterButton, Icon, Pressable, Screen, styles, TV_SCALE, TvScale, useLayout, useSheetStyles, type SheetAction } from '../ui';
+import { ActionSheet, EmptyState, FilterButton, Icon, Pressable, Screen, styles, useLayout, type SheetAction } from '../ui';
 import { progressOf, resumable, rowRefs, rowsUpTo, seasonRows, historyFor, watchKey, type HeldEpisode } from '../watched';
+import { CopyDetails } from './CopyDetails';
 import { useOpenCopy, useWatch } from './hooks';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Title'>;
@@ -289,44 +290,6 @@ export function TitleScreen({ route, navigation }: Props) {
 			{menu ? <ActionSheet title={menu.title} actions={menu.actions} onClose={() => setMenu(null)} /> : null}
 			{details ? <CopyDetails {...details} onClose={() => setDetails(null)} /> : null}
 		</Screen>
-	);
-}
-
-/**
- * Everything ffprobe knows of one copy: the file, the picture, every audio and subtitle track with its flags.
- * On a TV each row takes focus, so the remote scrolls the list.
- */
-function CopyDetails({ title, probe, name, onClose }: { title: string; probe: FileProbe; name: string; onClose: () => void }) {
-	const theme = useAppTheme();
-	const sheetStyles = useSheetStyles();
-	const listHeight = useWindowDimensions().height / TV_SCALE - 170;
-	return (
-		<Modal visible animationType="slide" transparent onRequestClose={onClose}>
-			<TvScale>
-				<RNPressable focusable={false} style={sheetStyles.backdrop} onPress={onClose} accessibilityLabel="Close media details">
-					<RNPressable focusable={false} style={[sheetStyles.sheet, { backgroundColor: theme.surface }]} onPress={() => undefined}>
-						<View style={styles.rowBetween}>
-							<Text style={[styles.modalTitle, { flex: 1, color: theme.text, fontSize: 19 }]}>{title}</Text>
-							<Pressable hasTVPreferredFocus={Platform.isTV} accessibilityRole="button" accessibilityLabel="Close media details" onPress={onClose} hitSlop={10}><Icon name="close" size={24} color={theme.muted} /></Pressable>
-						</View>
-						<ScrollView style={{ maxHeight: listHeight }} contentContainerStyle={{ paddingBottom: 8 }}>
-							{copyDetails(probe, name).map((section) => (
-								<View key={section.title} style={{ marginTop: 10 }}>
-									<Text style={{ color: theme.muted, fontSize: 12.5, fontWeight: '700', textTransform: 'uppercase', marginBottom: 2 }}>{section.title}</Text>
-									{section.rows.map((row, n) => (
-										<Pressable key={n} focusable={Platform.isTV} style={{ paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-											<Text style={{ color: theme.text, fontSize: 14.5, lineHeight: 20 }}>{row.text}</Text>
-											{row.note ? <Text style={{ color: theme.muted, fontSize: 12.5, lineHeight: 17 }}>{row.note}</Text> : null}
-										</Pressable>
-									))}
-								</View>
-							))}
-							<Text style={{ color: theme.muted, fontSize: 12, marginTop: 10 }}>From DMM: what ffprobe read of this file when someone's zurg or app played it.</Text>
-						</ScrollView>
-					</RNPressable>
-				</RNPressable>
-			</TvScale>
-		</Modal>
 	);
 }
 

@@ -147,7 +147,8 @@ about 6 s, smooth scrolling, search under a second per keystroke).
   providers connected, **All of them** adds to each; after a failure Add tries again only what failed.
 - **Backup and restore** use DMM web's `.dmm.json`, so either side restores the
   other's; TorBox and AllDebrid can restore only what is cached.
-- **Item detail**: files, open a file in another app, share its links, reinsert
+- **Item detail**: files, with each one's picture, sound and subtitles where DMM knows them
+  (tap for every track), open a file in another app, share its links, reinsert
   (Real-Debrid; active TorBox torrents; failed AllDebrid magnets), and choose
   Real-Debrid files, including on a finished torrent.
 
@@ -529,8 +530,8 @@ Settings (video player, the provider adds start on) use DMM web's
 `settings:player` and `settings:addMagnetProvider`; the built-in player and
 "Browser or default app" stay on the device, as DMM web has neither.
 
-Not in the app, because they need DMM's servers: casting from DMM web, sending
-to Real-Debrid through DMM's uploader and the media info panel.
+Not in the app, because they need DMM's servers: casting from DMM web, and
+sending to Real-Debrid through DMM's uploader.
 
 ## Fixes over the air
 

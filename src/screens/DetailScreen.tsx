@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
 	ActivityIndicator,
 	Alert,
@@ -13,6 +13,7 @@ import { useApp } from '../AppContext';
 import { deleteNote, formatBytes, isVideoName } from '../core';
 import { hashlistUrl } from '../share';
 import { openFileLink, playsBuiltIn } from '../player';
+import { fileMedia, type FileProbe } from '../mediaInfo';
 import type { LibraryFile, LibraryItem } from '../model';
 import { PROVIDER_META, PROVIDERS, statusLabel } from '../model';
 import { isSafeExternalUrl, magnetForHash } from '../validation';
@@ -20,6 +21,7 @@ import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
 import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, ProviderBadge, Screen, styles, useLayout, type IconName } from '../ui';
 import { confirmNativeAction } from '../confirmAction';
+import { CopyDetails } from './CopyDetails';
 import { discovery } from './discovery';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Detail'>;
@@ -29,7 +31,8 @@ export function DetailScreen({ route, navigation }: Props) {
 	const { wide } = useLayout();
 	// TVs hide the header (the remote goes back), so the screen keeps the top safe area itself.
 	const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
-	const { snapshot, detail, openFile, remove, selectFiles, reinsert } = useApp();
+	const { snapshot, detail, openFile, remove, selectFiles, reinsert, titles } = useApp();
+	useSyncExternalStore(titles.subscribe, titles.getVersion);
 	const original = snapshot.items.find((entry) => entry.id === route.params.itemId);
 	const connectionKey = original ? `${original.provider}:${original.id}` : '';
 	const connectionKeyRef = useRef(connectionKey);
@@ -40,6 +43,11 @@ export function DetailScreen({ route, navigation }: Props) {
 	const [action, setAction] = useState('');
 	const [selectedIds, setSelectedIds] = useState<string[]>([]);
 	const [sending, setSending] = useState(false);
+	const [media, setMedia] = useState<{ title: string; probe: FileProbe } | null>(null);
+	// What ffprobe knows of its files, from DMM; asked once per release, then kept on the device.
+	useEffect(() => {
+		if (original) void titles.loadProbes([original]);
+	}, [original?.id, original?.hash, titles]);
 
 	useEffect(() => {
 		connectionKeyRef.current = connectionKey;
@@ -231,9 +239,15 @@ export function DetailScreen({ route, navigation }: Props) {
 					</View> : null}
 					{item.files.length === 0 ? <EmptyState title="No files reported yet" detail="Refresh after the provider finishes preparing this item." /> : item.files.map((file) => {
 						const selected = selectedIds.includes(file.id);
+						const known = fileMedia(titles.probesOf(item) ?? [], file, item.filename);
 						return <View key={file.id} style={[styles.fileRow, { borderBottomColor: theme.border }]}>
 							{canSelect ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={`Select ${file.name}`} onPress={() => toggleSelected(file)} style={[styles.outlineButton, { borderColor: selected ? theme.accent : theme.border, backgroundColor: selected ? theme.accent : 'transparent' }]}><Icon name={selected ? 'check' : 'checkbox-blank-outline'} size={18} color={selected ? theme.onAccent : theme.muted} /></Pressable> : null}
-							<Text numberOfLines={2} style={[styles.fileName, { color: theme.text }]}>{file.name}</Text>
+							{known ? (
+								<Pressable accessibilityRole="button" accessibilityLabel={`${file.name}: ${known.line}`} accessibilityHint="Shows every audio and subtitle track" onPress={() => setMedia({ title: file.name.split('/').pop() ?? file.name, probe: known.probe })} style={({ pressed }) => ({ flex: 1, borderRadius: 6, opacity: pressed ? 0.6 : 1 })}>
+									<Text numberOfLines={2} style={{ color: theme.text, fontSize: 15 }}>{file.name}</Text>
+									<Text style={{ color: theme.muted, fontSize: 12.5, lineHeight: 17 }}>{known.line} <Icon name="information-outline" size={13} color={theme.muted} /></Text>
+								</Pressable>
+							) : <Text numberOfLines={2} style={[styles.fileName, { color: theme.text }]}>{file.name}</Text>}
 							<Text numberOfLines={1} style={[styles.fileSize, { color: theme.muted }]}>{formatBytes(file.size)}</Text>
 							<Pressable accessibilityRole="button" accessibilityLabel={`Open ${file.name}`} onPress={() => void open(file)} disabled={action === `open:${file.id}`} style={[styles.fileButton, { backgroundColor: theme.accent, opacity: action === `open:${file.id}` ? 0.55 : 1 }]}><Text style={[styles.fileButtonText, { color: theme.onAccent }]}>{action === `open:${file.id}` ? 'Opening…' : 'Open'}</Text></Pressable>
 						</View>;
@@ -241,6 +255,7 @@ export function DetailScreen({ route, navigation }: Props) {
 					{canSelect ? <Pressable accessibilityRole="button" accessibilityLabel="Select files for Real-Debrid" onPress={() => void saveSelection()} disabled={action === 'select' || selectedIds.length === 0 || (!item.needsFileSelection && !selectionChanged)} style={[styles.primaryButton, { backgroundColor: theme.accent, opacity: action === 'select' || selectedIds.length === 0 || (!item.needsFileSelection && !selectionChanged) ? 0.55 : 1, marginTop: 14 }]}><Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>{action === 'select' ? 'Selecting…' : item.needsFileSelection ? 'Select files for Real-Debrid' : `Save selection (${selectedIds.length}) and reinsert`}</Text></Pressable> : null}
 				</View>
 			</ScrollView>
+			{media ? <CopyDetails {...media} name={item.filename} onClose={() => setMedia(null)} /> : null}
 			{sending && discovery ? <discovery.SendToRd item={item} onClose={() => setSending(false)} /> : null}
 		</Screen>
 	);
