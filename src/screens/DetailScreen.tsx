@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
-import { formatBytes, isVideoName } from '../core';
+import { deleteNote, formatBytes, isVideoName } from '../core';
 import { hashlistUrl } from '../share';
 import { openFileLink, playsBuiltIn } from '../player';
 import type { LibraryFile, LibraryItem } from '../model';
@@ -109,7 +109,7 @@ export function DetailScreen({ route, navigation }: Props) {
 
 	const confirmDelete = () => {
 		if (!item) return;
-		confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?`, () => {
+		confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?${deleteNote([item])}`, () => {
 			setAction('delete');
 			// Back to the library once it is gone; the "Item removed" state stays for a screen left open elsewhere.
 			void remove(item.provider, item.id).then(() => { setItem(undefined); if (mountedRef.current && navigation.canGoBack()) navigation.goBack(); }).catch((caught) => setError(caught instanceof Error ? caught.message : 'Could not remove this item.')).finally(() => setAction(''));

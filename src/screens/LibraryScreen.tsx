@@ -20,6 +20,7 @@ import { useFocusEffect, type RouteProp } from '@react-navigation/native';
 import { useApp } from '../AppContext';
 import {
 	addProviderFor,
+	deleteNote,
 	duplicatesToDelete,
 	EMPTY_QUERY,
 	filterLibrary,
@@ -186,7 +187,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 		const verb = action === 'delete' ? 'Deleting' : 'Reinserting';
 		confirmNativeAction(
 			action === 'delete' ? `Delete ${eligible.length}?` : `Reinsert ${eligible.length}?`,
-			`${action === 'delete' ? 'Remove' : 'Reinsert'} ${eligible.length} item${eligible.length === 1 ? '' : 's'} on their providers.${eligible.length < rows.length ? ` ${rows.length - eligible.length} cannot be reinserted and are skipped.` : ''}`,
+			`${action === 'delete' ? 'Remove' : 'Reinsert'} ${eligible.length} item${eligible.length === 1 ? '' : 's'} on their providers.${eligible.length < rows.length ? ` ${rows.length - eligible.length} cannot be reinserted and are skipped.` : ''}${action === 'delete' ? deleteNote(eligible) : ''}`,
 			() => runBulk(verb, action, eligible),
 			action === 'delete' ? 'Delete' : 'Reinsert'
 		);
@@ -230,7 +231,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 		const doomed = groups.flatMap((group) => group.slice(0, -1));
 		confirmNativeAction(
 			`Merge ${groups.length} hash${groups.length === 1 ? '' : 'es'}?`,
-			`Keeps one copy of each (${doomed.length} deleted) and reinserts the copy kept where the provider can.`,
+			`Keeps one copy of each (${doomed.length} deleted) and reinserts the copy kept where the provider can.${deleteNote(doomed)}`,
 			() => {
 				setProgress('Merging…');
 				void bulk('delete', doomed)
@@ -277,7 +278,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 			{ label: 'Share hash list link', onPress: () => shareHashlist([item]) },
 		]),
 		...(item.reinsertable ? [{ label: 'Reinsert', onPress: () => confirmNativeAction('Reinsert?', item.title, () => void reinsert(item).catch((error) => Alert.alert('Reinsert failed', error instanceof Error ? error.message : String(error))), 'Reinsert') }] : []),
-		{ label: 'Delete', destructive: true, onPress: () => confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?`, () => void remove(item.provider, item.id).catch((error) => Alert.alert('Delete failed', error instanceof Error ? error.message : String(error))), 'Delete') },
+		{ label: 'Delete', destructive: true, onPress: () => confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?${deleteNote([item])}`, () => void remove(item.provider, item.id).catch((error) => Alert.alert('Delete failed', error instanceof Error ? error.message : String(error))), 'Delete') },
 	];
 	const sortLabel = query.sort[0].toUpperCase() + query.sort.slice(1);
 	const viewLabel = visibleViews.find((view) => view.value === query.view)?.label ?? 'All';

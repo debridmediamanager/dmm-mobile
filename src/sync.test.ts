@@ -98,6 +98,22 @@ describe('DMM web state <-> app', () => {
 	});
 });
 
+describe('put.io across devices', () => {
+	it('rides along with another login, but proves none itself', () => {
+		const logins = { ad: { token: 'ADKEY' }, pt: { token: 'PTTOKEN' } };
+		expect(stateFromApp(logins, {})).toEqual({ 'ad:apiKey': '"ADKEY"', 'pt:accessToken': '"PTTOKEN"' });
+		expect(credentialsFromState({ 'pt:accessToken': '"PTTOKEN"' })).toEqual({ pt: { token: 'PTTOKEN' } });
+		expect(identitiesFor(logins)).toEqual([{ service: 'ad', apiKey: 'ADKEY' }]);
+		expect(identitiesFor({ pt: { token: 'PTTOKEN' } })).toEqual([]);
+	});
+
+	it('is dropped only when signed out here', () => {
+		const remote = { 'pt:accessToken': '"PT"', 'dmm:accounts:pt': '[{"id":"1"}]', 'en:account': '{}' };
+		expect(mergeState(remote, { 'ad:apiKey': '"AD"' }, [])).toEqual({ ...remote, 'ad:apiKey': '"AD"' });
+		expect(mergeState(remote, {}, ['pt'])).toEqual({ 'dmm:accounts:pt': '[{"id":"1"}]', 'en:account': '{}' });
+	});
+});
+
 describe('remember across devices in the session', () => {
 	const storage = (): CredentialStorage => {
 		const values = new Map<ProviderId, string>();
@@ -195,6 +211,25 @@ describe('remember across devices in the session', () => {
 			expect(session.snapshot().connected.ad).toBe(true);
 			expect(remote['ad:apiKey']).toBe('"ADKEY"');
 			expect(remote['trakt:userSlug']).toBe('"web"');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('saves nothing for put.io alone, still lets trackers follow it, and keeps it out of the browser handoff', async () => {
+		vi.useFakeTimers();
+		try {
+			const sync: BrowserStateApi = { restore: vi.fn(async () => null), save: vi.fn(async () => undefined) };
+			const session = new LibrarySession(storage(), api(), sync);
+			await session.connect('pt', 'PTTOKEN');
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(sync.restore).not.toHaveBeenCalled();
+			expect(sync.save).not.toHaveBeenCalled();
+			expect([session.hasRealLogin, session.titleIdentities()]).toEqual([true, []]);
+			await session.connect('ad', 'ADKEY');
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(sync.save).toHaveBeenCalledWith([{ service: 'ad', apiKey: 'ADKEY' }], { 'ad:apiKey': '"ADKEY"', 'pt:accessToken': '"PTTOKEN"' });
+			expect(await session.browserState()).toEqual({ 'ad:apiKey': '"ADKEY"' });
 		} finally {
 			vi.useRealTimers();
 		}

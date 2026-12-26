@@ -66,6 +66,8 @@ interface AppContextValue {
 	trackers: TrackerSync[];
 	/** Whether a real provider login is connected: the demo key alone never reaches a tracker. */
 	trackersAvailable: boolean;
+	/** Whether DMM can check one of the logins, so they and the settings are saved across devices: put.io alone it cannot. */
+	syncs: boolean;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -201,7 +203,8 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			simkl,
 			sponsor: session.sponsor,
 			trackers,
-			trackersAvailable: session.titleIdentities().length > 0,
+			trackersAvailable: session.hasRealLogin,
+			syncs: session.titleIdentities().length > 0,
 		}),
 		[titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);

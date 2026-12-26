@@ -146,7 +146,7 @@ export function SettingsScreen() {
 	const theme = useAppTheme();
 	const { wide } = useLayout();
 	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-	const { snapshot, trakt, simkl, trackersAvailable } = useApp();
+	const { snapshot, trakt, simkl, trackersAvailable, syncs } = useApp();
 	const [settings, setSettings] = useState<AppSettings>({});
 	const [picking, setPicking] = useState<SettingName | null>(null);
 	useEffect(() => {
@@ -262,7 +262,9 @@ export function SettingsScreen() {
 							<Switch accessibilityLabel="New-episode alerts" value={alerts} onValueChange={(next) => void switchAlerts(next)} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={Platform.OS === 'android' ? theme.surface : undefined} />
 						)
 					: null}
-				{demoOnly
+				{trackersAvailable && !syncs
+					? row('Remembered across devices', 'This device only. DMM cannot check a put.io login; signing in to any other provider too turns this on.', null)
+					: demoOnly
 					? row('Remembered across devices', 'This device only. Adding a provider in Accounts turns on sync for logins and settings. Use a private account.', null)
 					: row('Remembered across devices', 'Always on in the app. Sign in to any one provider here or on DMM web with "Remember my logins and settings across devices", and your other logins and these settings come back. Anyone who can sign in to one of those accounts gets all of them, so do not use a shared debrid account.', <Text style={{ color: theme.accent, fontWeight: '700' }}>On</Text>)}
 				<UpdateRows row={row} />

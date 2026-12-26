@@ -81,10 +81,10 @@ const defaultApi: SessionApi = withDemo({
 });
 
 const emptySnapshot = (): SessionSnapshot => ({
-	connected: { rd: false, ad: false, tb: false, pm: false, oc: false, dl: false },
+	connected: { rd: false, ad: false, tb: false, pm: false, oc: false, dl: false, pt: false },
 	labels: {},
 	items: [],
-	loading: { rd: false, ad: false, tb: false, pm: false, oc: false, dl: false },
+	loading: { rd: false, ad: false, tb: false, pm: false, oc: false, dl: false, pt: false },
 	failures: [],
 	rdUncachedChecked: false,
 });
@@ -109,6 +109,7 @@ export class LibrarySession {
 		pm: 0,
 		oc: 0,
 		dl: 0,
+		pt: 0,
 	};
 	private readonly controllers = new Map<ProviderId, AbortController>();
 	private readonly fetchedAt: Partial<Record<ProviderId, number>> = {};
@@ -121,6 +122,7 @@ export class LibrarySession {
 		pm: 0,
 		oc: 0,
 		dl: 0,
+		pt: 0,
 	};
 	private readonly storageTails: Partial<Record<ProviderId, Promise<void>>> = {};
 
@@ -366,9 +368,15 @@ export class LibrarySession {
 		return [...identities.filter((identity) => identity.service !== 'rd'), ...identities.filter((identity) => identity.service === 'rd')];
 	}
 
-	/** The app's logins and settings in DMM web's format, for a DMM page opened in the browser. */
+	/** Whether anyone is signed in for real, whom a tracker may follow: not the demo key alone. */
+	get hasRealLogin(): boolean {
+		return Boolean(this.sync) && (Object.keys(this.credentials) as ProviderId[]).some((provider) => !this.isDemo(provider));
+	}
+
+	/** The app's logins and settings in DMM web's format, for a DMM page opened in the browser. put.io's stays here, as DMM web's pairing keeps it. */
 	async browserState(): Promise<BrowserState> {
-		return stateFromApp(this.credentials, await loadSettings());
+		const { pt: _putio, ...credentials } = this.credentials;
+		return stateFromApp(credentials, await loadSettings());
 	}
 
 	/** DMM's saved state behind this device's logins, read fresh; null when nothing syncs or nothing is saved. */
@@ -507,8 +515,8 @@ export class LibrarySession {
 				},
 				(entry) => (entry.kind === 'url' ? entry.url : entry.hash),
 				onProgress,
-				// RD answers parallel adds with a pause; DMM web paces it too.
-				provider === 'rd' ? 1 : 4
+				// RD answers parallel adds with a pause, and one put.io refusal stands every call down for a minute.
+				provider === 'rd' || provider === 'pt' ? 1 : 4
 			);
 		} finally {
 			await this.refreshAfterAdd(provider);

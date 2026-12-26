@@ -252,8 +252,12 @@ export function filterLibrary(
 export function bulkBlocker(action: 'delete' | 'reinsert', rows: readonly LibraryItem[]): { title: string; message: string } | null {
 	if (rows.length === 0) return { title: `Nothing to ${action}`, message: `No items are shown, so there is nothing to ${action}.` };
 	if (action === 'delete' || rows.some((item) => item.reinsertable)) return null;
-	return { title: 'Nothing to reinsert', message: 'Premiumize, Offcloud and Debrid-Link have no reinsert, TorBox reannounces only active torrents, and AllDebrid restarts only failed ones.' };
+	return { title: 'Nothing to reinsert', message: 'Premiumize, Offcloud, Debrid-Link and put.io have no reinsert, TorBox reannounces only active torrents, and AllDebrid restarts only failed ones.' };
 }
+
+/** What put.io does with deleted files depends on a setting of the account, so a delete says it first. */
+export const deleteNote = (rows: readonly LibraryItem[]): string =>
+	rows.some((item) => item.provider === 'pt') ? " put.io moves the files to its trash, or deletes them for good if its trash is off." : '';
 
 export type DuplicateRule = 'smaller' | 'bigger' | 'older' | 'newer';
 

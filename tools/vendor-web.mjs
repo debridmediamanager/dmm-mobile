@@ -8,10 +8,10 @@ import { dirname, join, relative } from 'node:path';
 const MODULES = [
 	'utils/quickSearch', 'utils/bestMatch', 'utils/results', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/releaseTokens', 'utils/resolutionTokens',
 	'utils/tvEpisodes', 'utils/seasonFilter', 'utils/yearFilter', 'utils/mergeSearchResults', 'utils/tbHeldElsewhere', 'utils/seasonPacks', 'utils/trackLanguageOptions',
-	'utils/hashlistGrouping', 'utils/contentRequest', 'utils/wantedProgress', 'utils/nzbSanitize',
+	'utils/hashlistGrouping', 'utils/contentRequest', 'utils/wantedProgress', 'utils/nzbSanitize', 'services/putio', 'utils/putioRow',
 ];
 /** Tests worth carrying: those that need only the modules here and their fixtures. */
-const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage'];
+const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/putioRow'];
 /** Written by hand for the app in src/webStubs: these reach the network, the DOM or web-only packages. */
 const STUBS = ['services/allDebrid', 'services/easynews', 'services/nzb2rd'];
 /** Web markup inside otherwise shared modules: these exports, and imports only they use, are left out. */

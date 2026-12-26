@@ -14,7 +14,7 @@ export type BrowserState = Record<string, string>;
 
 export type SyncIdentity =
 	| { service: 'rd'; clientId: string; clientSecret: string; refreshToken: string }
-	| { service: ProviderId; apiKey: string };
+	| { service: Exclude<ProviderId, 'pt'> | 'dmm'; apiKey: string };
 
 
 type Credentials = Partial<Record<ProviderId, StoredCredential>>;
@@ -28,6 +28,8 @@ const LOGIN_KEYS: Record<ProviderId | 'trakt' | 'dmm', string[]> = {
 	oc: ['oc:apiKey'],
 	dl: ['dl:accessToken', 'dl:refreshToken', 'dl:tokenExpiry', 'dl:apiKey'],
 	trakt: ['trakt:accessToken', 'trakt:refreshToken', 'trakt:userSlug'],
+	// put.io rides along with another login; it is no identity on DMM's side.
+	pt: ['pt:accessToken'],
 	dmm: ['dmm:apiKey', 'dmm:sponsorToken'],
 };
 
@@ -44,6 +46,7 @@ export function identitiesFor(all: Credentials): SyncIdentity[] {
 	const credentials = withoutDemo(all);
 	const identities: SyncIdentity[] = [];
 	for (const provider of PROVIDERS) {
+		if (provider === 'pt') continue;
 		const credential = credentials[provider];
 		if (!credential?.token && !credential?.refresh) continue;
 		if (provider === 'rd' && credential.clientId && credential.clientSecret && credential.refresh) {
@@ -71,6 +74,7 @@ export function stateFromApp(all: Credentials, settings: AppSettings): BrowserSt
 	}
 	const pm = credentials.pm;
 	if (pm?.token) state[isDeviceLogin(pm) ? 'pm:accessToken' : 'pm:apiKey'] = json(pm.token);
+	if (credentials.pt?.token) state['pt:accessToken'] = json(credentials.pt.token);
 	const dl = credentials.dl;
 	if (dl?.token && isDeviceLogin(dl)) {
 		state['dl:accessToken'] = expiring(dl.token, dl.expiresAt);
@@ -116,6 +120,7 @@ export function credentialsFromState(state: BrowserState): Credentials {
 	const pmToken = read('pm:accessToken');
 	if (pmToken) found.pm = { token: pmToken, expiresAt: Date.now() + 10 * 365 * 24 * 3600 * 1000 };
 	else if (read('pm:apiKey')) found.pm = { token: read('pm:apiKey')! };
+	if (read('pt:accessToken')) found.pt = { token: read('pt:accessToken')! };
 	const dlRefresh = read('dl:refreshToken');
 	const dlToken = read('dl:accessToken');
 	if (dlRefresh) found.dl = { token: dlToken ?? '', refresh: dlRefresh, expiresAt: dlToken ? Number(read('dl:tokenExpiry')) || 1 : 1 };
@@ -142,7 +147,7 @@ export function mergeState(remote: BrowserState, app: BrowserState, removed: Ite
 	for (const login of removed) for (const key of LOGIN_KEYS[login]) delete merged[key];
 	for (const key of Object.keys(app)) {
 		// An app login replaces the provider's every key, so a pasted key never sits beside stale OAuth data.
-		const login = (Object.keys(LOGIN_KEYS) as (keyof typeof LOGIN_KEYS)[]).find((id) => key.startsWith(`${id}:`));
+		const login = (Object.keys(LOGIN_KEYS) as (keyof typeof LOGIN_KEYS)[]).find((id) => LOGIN_KEYS[id].includes(key));
 		if (login) for (const stale of LOGIN_KEYS[login]) if (!(stale in app)) delete merged[stale];
 	}
 	return { ...merged, ...app };
