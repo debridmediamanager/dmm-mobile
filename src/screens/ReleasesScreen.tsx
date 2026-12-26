@@ -6,11 +6,12 @@ import { PROVIDER_META, PROVIDERS, type LibraryItem, type ProviderId } from '../
 import type { RootStackParamList } from '../navigation';
 import { ReleaseSearch, SearchUnavailable, type ReleasePart, type ReleaseTarget } from '../releaseSearch';
 import { animeChips, availableOn, fileToPlay, hasCache, heldByHash, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type CachedProvider, type PartChip } from '../releaseView';
-import { animeEntries, animeSite, archiveOn, cacheNotes, entryLabels, hasVideos, hasWord, movedCopy, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, toggleVideos, toggleWord, toStats, transferred, videoChips, wordChips, type AnimeEntry } from '../releaseExtras';
+import { animeEntries, animeSite, archiveOn, cacheNotes, entryLabels, hasVideos, movedCopy, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, toggleVideos, toStats, transferred, videoChips, wordChips, type AnimeEntry } from '../releaseExtras';
 import { reportMany, reportRelease, seeders, withLogin, type ReportReason } from '../releaseReports';
 import { dmmPageUrl } from '../search';
 import { searchToken } from '../searchToken';
 import { useAppTheme } from '../theme';
+import { hasTerm, toggleTerm } from '../usenetView';
 import type { TitleInfo } from '../titles';
 import { DMM_ORIGIN } from '../tvLink';
 import { magnetForHash } from '../validation';
@@ -607,7 +608,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				{languageChip('subs', 'Subtitles')}
 				{hasTrackToken(query, 'audio') || hasTrackToken(query, 'subs') ? <FilterButton label="Include unknown" active={unsure} onPress={() => setUnsure(!unsure)} /> : null}
 				{byVideos.map((chip) => <FilterButton key={chip.label} label={`${chip.label} ${chip.count}`} accessibilityLabel={`${chip.label}, ${chip.count} releases`} active={hasVideos(query, chip.query)} onPress={() => setQuery(toggleVideos(query, chip.query))} />)}
-				{byWord.map((chip) => <FilterButton key={chip.label} label={chip.label} active={hasWord(query, chip.query)} onPress={() => setQuery(toggleWord(query, chip.query))} />)}
+				{byWord.map((chip) => <FilterButton key={chip.label} label={chip.label} active={hasTerm(query, chip.query)} onPress={() => setQuery(toggleTerm(query, chip.query))} />)}
 				{webPrefs.on('showMassReportButtons') && query.trim() && shown.length ? <FilterButton label="Report listed" active={false} onPress={reportShown} /> : null}
 			</ScrollView>
 			<View style={[styles.row, { gap: 8, paddingHorizontal: PADDING }]}>

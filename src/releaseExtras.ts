@@ -8,6 +8,7 @@ import { getColorScale, getExpectedEpisodeCount, getQueryForEpisodeCount, withVi
 import { isMovieDigitallyReleased, type MovieReleaseFields } from './web/utils/movieReleaseDates';
 import { buildSeasonRegex } from './web/utils/seasonFilter';
 import { buildYearRegex } from './web/utils/yearFilter';
+import { titleTerms } from './usenetView';
 import { webPrefs } from './webPrefs';
 import { dmmFetch } from './webStubs/dmmFetch';
 
@@ -30,19 +31,14 @@ export interface QueryChip {
 	query: string;
 }
 
-/** A sign may be missing in a release's name: "spider-man" finds "spiderman". One that means something in a pattern is escaped. */
-const symbolsOptional = (word: string) => word.replace(/[^a-z0-9]/g, (sign) => `${sign.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}?`);
-
 const QUALITY: QueryChip = { label: 'Quality releases', query: 'web.?dl|web.?rip|blu.?ray|remux|dovi|hdr10|2160p' };
 
 /** The title's words and its year or season; for a film that is out digitally, the good sources too. */
 export function wordChips(target: ReleaseTarget, facts: { year?: number | string } & Omit<MovieReleaseFields, 'year'>): QueryChip[] {
-	const last = target.kind === 'season' ? `s${String(target.season).padStart(2, '0')}` : target.kind === 'movie' ? String(facts.year || '') : '';
-	const chips = [...new Set([...words(target.title.toLowerCase().replace(/:/g, '')), last])].filter(Boolean).map((word) => ({ label: word, query: symbolsOptional(word) }));
+	const year = target.kind === 'movie' ? String(facts.year || '') : '';
+	const chips = titleTerms(target.title, target.kind === 'season' ? target.season : undefined, year).map(({ label, term }) => ({ label, query: term }));
 	return target.kind === 'movie' && isMovieDigitallyReleased({ ...facts, year: String(facts.year ?? '') }) ? [QUALITY, ...chips] : chips;
 }
-export const hasWord = (query: string, word: string): boolean => words(query).includes(word);
-export const toggleWord = (query: string, word: string): string => (hasWord(query, word) ? words(query).filter((other) => other !== word) : [...words(query), word]).join(' ');
 
 /** How many videos a release holds against what the title should have; `query` is the whole filter it would give. */
 export function videoChips(target: ReleaseTarget, animeEpisodes: number): QueryChip[] {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android', isTV: false } }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined }));
 import { summarize } from './mediaInfo';
-import { animeEntries, animeSite, archiveOn, cacheNotes, entryLabels, evidence, hasVideos, hasWord, movedCopy, releaseSections, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, toggleVideos, toggleWord, transferred, videoChips, wordChips } from './releaseExtras';
+import { animeEntries, animeSite, archiveOn, cacheNotes, entryLabels, evidence, hasVideos, movedCopy, releaseSections, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, toggleVideos, transferred, videoChips, wordChips } from './releaseExtras';
 import type { ReleaseTarget } from './releaseSearch';
 import animeByImdb from './test/fixtures/dmm-anime-by-imdb-frieren-2026-12-26.json';
 import franchise from './test/fixtures/dmm-anime-franchise-frieren-2026-12-26.json';
@@ -36,7 +36,7 @@ describe('ready filters', () => {
 	it('offers the title\'s words and year, with signs a release may leave out', () => {
 		const chips = wordChips(movie, { year: 2999 });
 		expect(chips.map(({ label }) => label)).toEqual(['spider-man', 'far', '(500)', 'home', '2999']);
-		expect(found(chips[0].query, ['Spiderman 2019', 'Spider Woman'])).toEqual(['Spiderman 2019']);
+		expect(found(chips[0].query, ['Spiderman 2019', 'Spider.Man.2021', 'Spider Woman'])).toEqual(['Spiderman 2019', 'Spider.Man.2021']);
 		expect(found(chips[2].query, ['500 Days', '(500) Days', 'Days'])).toHaveLength(2);
 		expect(wordChips(season, {}).map(({ label }) => label)).toEqual(['show', 's02']);
 		expect(wordChips({ kind: 'anime', slug: 'anidb-1', imdbId: '', title: 'Frieren' }, { year: 2023 }).map(({ label }) => label)).toEqual(['frieren']);
@@ -46,12 +46,6 @@ describe('ready filters', () => {
 		expect(quality.label).toBe('Quality releases');
 		expect(found(quality.query, ['Film WEB-DL', 'Film BluRay', 'Film HDTS'])).toHaveLength(2);
 		expect(wordChips(movie, { year: 2999, digitalReleaseAvailable: true })[0].label).toBe('Quality releases');
-	});
-	it('puts a word in and takes it out again', () => {
-		const once = toggleWord('1080p', 'home');
-		expect(once).toBe('1080p home');
-		expect(hasWord(once, 'home')).toBe(true);
-		expect(toggleWord(once, 'home')).toBe('1080p');
 	});
 	it('counts videos against the season\'s episodes, one choice at a time', () => {
 		expect(videoChips(movie, 0).map(({ query }) => query)).toEqual(['videos:1', 'videos:>1']);
