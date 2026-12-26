@@ -1,3 +1,4 @@
+import { inTurn, mayTakeOut, moment } from './addTurns';
 import { flattenAdFiles, providerCall, ProviderApiError } from './providerApi';
 import type { BookRecord } from './webStubs/services/books/catalog';
 import { BookNotFoundError, samePath, type RangeReader, type Span } from './web/services/books/locate';
@@ -98,46 +99,63 @@ async function adRow(token: string, hash: string): Promise<{ row?: AdMagnet; ids
 	return { row: rows[0], ids: new Set(magnets.map((row) => row.id)) };
 }
 
+/** AllDebrid collections in the library only to read a book from. Two books of one collection share it, and the last one read takes it out. */
+const temporary = new Map<string, { id: number; readers: number; takeOut(): Promise<void> }>();
+
 async function openAd(token: string, book: BookRecord, warn: () => void, signal?: AbortSignal): Promise<OpenBook> {
 	const hash = book.btih.toLowerCase();
-	const { row: existing, ids } = await adRow(token, hash);
-	unlessStopped(signal);
-	let id: number;
-	let cleanup = async (): Promise<void> => undefined;
+	let added: NonNullable<ReturnType<typeof temporary.get>> | undefined;
+	// In turn with every add of this collection: one made by hand meanwhile makes it the user's.
+	const leave = () =>
+		inTurn('ad', hash, async () => {
+			if (!added || --added.readers) return;
+			if (temporary.get(hash) === added) temporary.delete(hash);
+			await added.takeOut();
+		});
 	try {
-		if (existing) {
-			// In the library already: used, never deleted.
-			if (!adReady(existing)) throw new Error('This collection is not ready in your AllDebrid library.');
-			id = existing.id;
-		} else {
+		const id = await inTurn('ad', hash, async () => {
+			const listedAt = moment();
+			const { row: existing, ids } = await adRow(token, hash);
+			unlessStopped(signal);
+			if (existing) {
+				// In the library already: used, never deleted, unless it is there for another book alone.
+				if (!adReady(existing)) throw new Error('This collection is not ready in your AllDebrid library.');
+				const other = temporary.get(hash);
+				if (other?.id === existing.id) (added = other).readers++;
+				return existing.id;
+			}
 			const start = Math.floor(Date.now() / 1000);
 			const { magnets } = await providerCall.ad<{ magnets?: { id: number; hash: string; ready?: boolean; error?: unknown }[] }>(token, 'magnet/upload', { 'magnets[]': magnetForHash(hash) });
 			const end = Math.floor(Date.now() / 1000);
 			const upload = magnets?.[0];
 			if (!upload || magnets!.length !== 1 || upload.error || upload.hash?.toLowerCase() !== hash || !Number.isSafeInteger(upload.id) || ids.has(upload.id)) throw new Error(UNAVAILABLE);
-			id = upload.id;
+			const { id } = upload;
 			// AllDebrid reuses ids, deleted ones too: only a row stamped during this upload is known to be ours.
-			const { row: added } = await adRow(token, hash)
+			const { row } = await adRow(token, hash)
 				.catch(() => adRow(token, hash))
 				.catch((error) => {
 					warn();
 					throw error;
 				});
-			if (!added || added.id !== id) {
+			if (!row || row.id !== id) {
 				warn();
 				throw new Error(UNAVAILABLE);
 			}
-			const stamp = added.uploadDate;
+			const stamp = row.uploadDate;
 			if (Number.isSafeInteger(stamp) && stamp! >= start && stamp! <= end) {
-				cleanup = async () => {
-					const { row } = await adRow(token, hash);
-					if (row?.id === id && row.uploadDate === stamp) await providerCall.ad(token, 'magnet/delete', { id: String(id) });
+				const takeOut = async () => {
+					const { row: now } = await adRow(token, hash);
+					if (now?.id !== id || now.uploadDate !== stamp) return;
+					if (mayTakeOut('ad', hash, `ad:${id}`, listedAt)) await providerCall.ad(token, 'magnet/delete', { id: String(id) });
+					else warn();
 				};
+				temporary.set(hash, (added = { id, readers: 1, takeOut }));
 			} else warn();
 			unlessStopped(signal);
 			if (upload.ready !== true) throw new NotCachedError('AllDebrid no longer has this collection cached.');
-			if (!adReady(added)) throw new Error(UNAVAILABLE);
-		}
+			if (!adReady(row)) throw new Error(UNAVAILABLE);
+			return id;
+		});
 		const { magnets } = await providerCall.ad<{ magnets?: { id: string | number; files?: unknown[]; error?: unknown }[] }>(token, 'magnet/files', { 'id[]': String(id) });
 		unlessStopped(signal);
 		const listing = magnets?.[0];
@@ -147,9 +165,9 @@ async function openAd(token: string, book: BookRecord, warn: () => void, signal?
 		const { link, filesize } = await providerCall.ad<{ link?: string; filesize?: number }>(token, 'link/unlock', { link: files[0].link });
 		if (!link || !isHttps(link) || !Number.isSafeInteger(filesize) || filesize! <= 0 || filesize !== files[0].size) throw new Error(UNAVAILABLE);
 		let released: Promise<void> | undefined;
-		return { span: { parts: [{ url: link, size: filesize! }], start: 0, length: filesize! }, release: () => (released ??= cleanup().catch(warn)) };
+		return { span: { parts: [{ url: link, size: filesize! }], start: 0, length: filesize! }, release: () => (released ??= leave().catch(warn)) };
 	} catch (error) {
-		await cleanup().catch(warn);
+		await leave().catch(warn);
 		throw error;
 	}
 }
