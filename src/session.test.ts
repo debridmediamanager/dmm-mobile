@@ -275,4 +275,13 @@ describe('secure session lifecycle', () => {
 		await session.refreshAll();
 		expect(session.snapshot().items.filter((item) => item.uncached).map((item) => item.id)).toEqual(['rd:b']);
 	});
+
+	it('hands out a connected provider\'s key, never the demo\'s or one it lacks', async () => {
+		const saved = storage();
+		await saved.set('rd', 'token');
+		await saved.set('tb', 'dmmdemo');
+		const session = new LibrarySession(saved, api(vi.fn(async () => [])));
+		await session.loadCredentials();
+		expect([await session.providerToken('rd'), await session.providerToken('tb'), await session.providerToken('ad')]).toEqual(['token', null, null]);
+	});
 });

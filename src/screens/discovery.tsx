@@ -6,13 +6,17 @@ import { DMM_PAGE_LINK, showsSearchTab } from '../dmmPages';
 import { dmmPageUrl } from '../search';
 import type { BrowserState } from '../sync';
 import { useAppTheme } from '../theme';
+import { canSendToRd } from '../transfers';
 import { DMM_ORIGIN } from '../tvLink';
 import { Pressable, QrCode, styles } from '../ui';
 import { BrowseScreen } from './BrowseScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
+import { RequestButton, RequestsScreen } from './RequestsScreen';
 import { SearchScreen } from './SearchScreen';
+import { SendToRd, TransfersScreen } from './TransfersScreen';
+import { WantedButton, WantedHistoryScreen, WantedListsScreen, WantedScreen } from './WantedScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
 export const discovery = DMM_PAGE_LINK === 'none' ? null : {
@@ -22,6 +26,15 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	AnimeScreen,
 	PrefsScreen,
 	TitleExtras,
+	TransfersScreen,
+	SendToRd,
+	canSendToRd,
+	RequestsScreen,
+	RequestButton,
+	WantedScreen,
+	WantedListsScreen,
+	WantedHistoryScreen,
+	WantedButton,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,
 	QrSheet,

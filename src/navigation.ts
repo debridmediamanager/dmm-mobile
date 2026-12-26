@@ -24,6 +24,14 @@ export type RootStackParamList = {
 	Anime: undefined;
 	/** DMM web's Settings for search, results and casting, and the DMM API key. */
 	Prefs: undefined;
+	/** DMM web's Transfers: what is on its way into Real-Debrid. */
+	Transfers: undefined;
+	/** Its board of releases people ask for. */
+	Requests: undefined;
+	/** A sponsor's wanted list, the lists it follows, and what zurg did for one title. */
+	Wanted: undefined;
+	WantedLists: undefined;
+	WantedHistory: { id: string; title: string };
 	/** Your shows' episodes: the last 7 days and the next 30. */
 	Calendar: undefined;
 	/** The built-in player: a resolved link to one file of `item`, whose files are listed. `at` (ms) starts there without asking (another version of what played); `sleep` is a running sleep timer's time. */
