@@ -831,16 +831,33 @@ export class LibrarySession {
 		}
 	}
 
-	/** Same-hash rows into one, as DMM web merges them: a copy is deleted only once the one kept was reinserted. */
+	/**
+	 * The Real-Debrid copy that may stay for the whole group: one that already has every file selected in any of them, else
+	 * the last one reinserted with all of those. Copies of a pack often hold different episodes; one that cannot tell stops the merge.
+	 */
+	private async wholeCopy(token: string, group: readonly LibraryItem[]): Promise<LibraryItem> {
+		const copies = await Promise.all(group.map((copy) => this.api.getLibraryDetail('rd', token, copy.id)));
+		const selections = copies.map((copy) => copy.files.filter((file) => file.selected).map((file) => file.id));
+		if (copies.some((copy, index) => copy.status !== 'finished' || selections[index].length === 0)) throw new Error('Could not tell which files each copy has, so all were kept.');
+		const files = [...new Set(selections.flat())];
+		const full = copies.findLastIndex((copy, index) => selections[index].length === files.length && !copy.uncached && !copy.notice);
+		if (full >= 0) return group[full];
+		const last = group[group.length - 1];
+		await this.api.reinsertItem(token, last, files, undefined, true);
+		return last;
+	}
+
+	/** Same-hash rows into one: a copy is deleted only once the one kept has all of its files. */
 	async merge(groups: readonly LibraryItem[][], onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
 		try {
 			return await runBulk(
 				groups,
 				async (group) => {
-					const keep = group[group.length - 1];
+					let keep = group[group.length - 1];
 					const token = await this.tokenFor(keep.provider);
-					if (keep.reinsertable) await this.api.reinsertItem(token, keep);
-					for (const copy of group.slice(0, -1)) await this.api.deleteLibraryItem(copy.provider, token, copy.id);
+					if (keep.provider === 'rd') keep = await this.wholeCopy(token, group);
+					else if (keep.reinsertable) await this.api.reinsertItem(token, keep);
+					for (const copy of group.filter((other) => other !== keep)) await this.api.deleteLibraryItem(copy.provider, token, copy.id);
 				},
 				(group) => group[group.length - 1].title,
 				onProgress

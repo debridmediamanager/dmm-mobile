@@ -461,6 +461,26 @@ describe('adds, reinserts and the cached-only paths', () => {
 		expect(deletes).toEqual([expect.stringContaining('/torrents/delete/NEW')]);
 	});
 
+	it('keeps the old Real-Debrid torrent when a merge asked for a finished one with every file and got less', async () => {
+		const old = { ...rdTv, progress: 100, status: 'downloaded' };
+		const all = _testing.rdFiles(old).map((file) => file.id);
+		const reinsertAs = async (fresh: Record<string, unknown>) => {
+			const calls = record((url, method) => {
+				if (url.endsWith('/addMagnet')) return { id: 'NEW' };
+				if (url.includes('/torrents/info/NEW')) return { ...old, id: 'NEW', ...fresh };
+				if (url.includes('/torrents/info/')) return old;
+				return method === 'DELETE' ? null : {};
+			});
+			const outcome = await reinsertItem('token', _testing.normalizeRd(old), all, undefined, true).then(() => 'kept', (error) => error.code);
+			return [outcome, calls.filter((call) => call.method === 'DELETE').map((call) => call.url.split('/').pop())];
+		};
+		const files = old.files.map((file) => ({ ...file, selected: 1 }));
+		expect(await reinsertAs({ files, status: 'downloading', progress: 40 })).toEqual(['not_cached', ['NEW']]);
+		expect(await reinsertAs({ files, links: [] })).toEqual(['not_cached', ['NEW']]);
+		expect(await reinsertAs({ files: files.map((file, index) => ({ ...file, selected: index ? 1 : 0 })) })).toEqual(['not_cached', ['NEW']]);
+		expect(await reinsertAs({ files })).toEqual(['kept', [old.id]]);
+	});
+
 	it('reannounces an active TorBox torrent and restarts a failed AllDebrid magnet', async () => {
 		const tb = record(() => ({ success: true, data: null }));
 		await reinsertItem('token', _testing.normalizeTorBox({ id: 5, name: 'x', active: true, download_state: 'stalled (no seeds)' }, 'torrent'));

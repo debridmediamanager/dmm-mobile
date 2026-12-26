@@ -240,7 +240,7 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 		const doomed = groups.flatMap((group) => group.slice(0, -1));
 		confirmNativeAction(
 			`Merge ${groups.length} hash${groups.length === 1 ? '' : 'es'}?`,
-			`Reinserts one copy of each where the provider can, then deletes the other ${doomed.length}.${deleteNote(doomed)}`,
+			`Keeps one copy of each with every file selected in the others, then deletes the other ${doomed.length}. Copies whose files cannot be combined at once are left as they are.${deleteNote(doomed)}`,
 			() => {
 				setProgress('Merging…');
 				void merge(groups, (finished, total) => setProgress(`Merging ${finished}/${total}…`))

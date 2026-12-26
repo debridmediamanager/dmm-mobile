@@ -306,32 +306,55 @@ describe('what DMM tools take from the session', () => {
 });
 
 describe('merging same-hash rows', () => {
-	const setup = async (order: string[], fails?: boolean) => {
-		const provider = api(vi.fn(async () => [row('rd:1'), row('rd:2')]));
-		provider.reinsertItem = vi.fn(async () => {
-			order.push('reinsert');
+	type Copy = { selected: string[]; uncached?: boolean; status?: 'finished' | 'downloading'; notice?: string };
+	const setup = async (copies: Record<string, Copy>, fails?: boolean) => {
+		const order: string[] = [];
+		const provider = api(vi.fn(async () => []));
+		provider.getLibraryDetail = vi.fn(async (_provider, _token, id: string) => {
+			if (!copies[id]) throw new Error('gone');
+			const { selected, ...rest } = copies[id];
+			return { ...row(id), ...rest, files: ['1', '2', '3', '4'].map((file) => ({ id: file, name: file, size: 1, selected: selected.includes(file) })) };
+		}) as unknown as SessionApi['getLibraryDetail'];
+		provider.reinsertItem = vi.fn(async (_token, item, files, _signal, whole) => {
+			order.push(`reinsert ${item.id} ${files} ${whole}`);
 			if (fails) throw new Error('refused');
-		}) as unknown as SessionApi['reinsertItem'];
+		}) as SessionApi['reinsertItem'];
 		provider.deleteLibraryItem = vi.fn(async (_provider, _token, id) => void order.push(`delete ${id}`)) as unknown as SessionApi['deleteLibraryItem'];
 		const session = new LibrarySession(storage(), provider);
 		await session.connect('rd', 'token');
-		return session;
+		return { order, session };
 	};
 	const group = [{ ...row('rd:1'), reinsertable: true }, { ...row('rd:2'), reinsertable: true }];
+	const merge = async (copies: Record<string, Copy>, fails?: boolean) => {
+		const { order, session } = await setup(copies, fails);
+		return { order, result: await session.merge([group]) };
+	};
 
-	it('reinserts the row it keeps before deleting the others', async () => {
-		const order: string[] = [];
-		await (await setup(order)).merge([group]);
-		expect(order).toEqual(['reinsert', 'delete rd:1']);
+	it('reinserts with the files of every copy, in full, before deleting the others', async () => {
+		const { order } = await merge({ 'rd:1': { selected: ['1', '2'] }, 'rd:2': { selected: ['3'] } });
+		expect(order).toEqual(['reinsert rd:2 1,2,3 true', 'delete rd:1']);
+	});
+	it('keeps the copy that already has every file, whichever it is', async () => {
+		expect((await merge({ 'rd:1': { selected: ['1', '2', '3'] }, 'rd:2': { selected: ['3'] } })).order).toEqual(['delete rd:2']);
+		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1'] } })).order).toEqual(['delete rd:1']);
+	});
+	it('does not settle for a full copy Real-Debrid no longer serves whole', async () => {
+		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1', '2'], uncached: true } })).order).toEqual(['reinsert rd:2 1,2 true', 'delete rd:1']);
+		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1', '2'], notice: 'Some of these files have expired.' } })).order).toEqual(['reinsert rd:2 1,2 true', 'delete rd:1']);
 	});
 	it('deletes nothing when the reinsert fails', async () => {
-		const order: string[] = [];
-		const result = await (await setup(order, true)).merge([group]);
-		expect(order).toEqual(['reinsert']);
+		const { order, result } = await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['2'] } }, true);
+		expect(order).toEqual(['reinsert rd:2 1,2 true']);
 		expect(result.failed).toHaveLength(1);
 	});
+	it('touches nothing when a copy cannot be read, shows no selection or is not finished', async () => {
+		for (const bad of [undefined, { selected: [] }, { selected: ['1'], status: 'downloading' as const }]) {
+			const { order, result } = await merge({ 'rd:1': { selected: ['1', '2'] }, ...(bad ? { 'rd:2': bad } : {}) });
+			expect([order, result.failed.length]).toEqual([[], 1]);
+		}
+	});
 	it('gives no demo login to a DMM route', async () => {
-		await expect((await setup([])).loginForDmm('rd')).rejects.toThrow('of your own');
+		await expect((await setup({})).session.loginForDmm('rd')).rejects.toThrow('of your own');
 	});
 });
 

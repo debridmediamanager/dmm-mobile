@@ -76,6 +76,10 @@ describe('the demo library reviewers sign in with', () => {
 		const listLibrary = vi.fn(async () => []);
 		await withDemo({ ...providers, listLibrary } as SessionApi).listLibrary('rd', 'real-token');
 		expect(listLibrary).toHaveBeenCalledWith('rd', 'real-token', undefined);
+		const reinsertItem = vi.fn(async () => undefined);
+		const item = { id: 'rd:1' } as never;
+		await withDemo({ ...providers, reinsertItem } as SessionApi).reinsertItem('real-token', item, ['1'], undefined, true);
+		expect(reinsertItem).toHaveBeenCalledWith('real-token', item, ['1'], undefined, true);
 	});
 });
 

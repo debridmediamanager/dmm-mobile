@@ -305,7 +305,7 @@ export function duplicatesToDelete(items: readonly LibraryItem[], rule: Duplicat
 	return doomed;
 }
 
-/** Finished rows sharing a hash on one provider: the last of each group is reinserted, the rest deleted once that worked. */
+/** Finished rows sharing a hash on one provider: one of each group is kept with every file of the others, which are then deleted. */
 export function sameHashMergeGroups(items: readonly LibraryItem[]): LibraryItem[][] {
 	const groups = new Map<string, LibraryItem[]>();
 	for (const item of items) {
