@@ -443,9 +443,9 @@ function AddModal({ initialText, initialFile, connectedProviders, onClose }: { i
 				warnings.push(...done.warnings);
 				return done;
 			}, added.current, (finished, total) => setBusy(`Adding ${finished}/${total}…`));
-			if (warnings.length) Alert.alert('Added, with a program inside', [...new Set(warnings)].slice(0, 3).join('\n'));
-			if (result.failed.length === 0 && invalid.length === 0) onClose();
-			else setError(`${summarize('Added', result)}${invalid.length ? `\nSkipped ${invalid.length} unreadable: ${invalid.slice(0, 3).join(', ')}` : ''}`);
+			// A warning keeps the sheet open: an alert over one that is closing may never show.
+			if (result.failed.length === 0 && invalid.length === 0 && !warnings.length) onClose();
+			else setError(`${[summarize('Added', result), ...[...new Set(warnings)].slice(0, 3)].join('\n')}${invalid.length ? `\nSkipped ${invalid.length} unreadable: ${invalid.slice(0, 3).join(', ')}` : ''}`);
 		} finally {
 			setBusy('');
 		}

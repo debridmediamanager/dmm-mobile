@@ -3,8 +3,10 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' }, Alert: { alert: vi
 vi.mock('expo-secure-store', () => ({}));
 import { Alert } from 'react-native';
 import { DEMO_KEY } from './demo';
+import { listedFiles } from './providerApi';
 import { addGuarded, clearedToAdd, forgetPrograms, LISTING_BUDGET_MS, programIn } from './programGuard';
 import type { AddEntry } from './share';
+import directdl from './test/fixtures/pm-directdl-dune-2026-12-21.json';
 import listings from './test/fixtures/dmm-program-listings-torbox-2026-12-25.json';
 
 const [fakeHash, fake] = Object.entries(listings.fakes).find(([, files]) => files.some(({ path }) => path.endsWith('.mkv')))!;
@@ -21,6 +23,16 @@ const serve = (answer: (url: string, init: RequestInit) => unknown) => {
 
 beforeEach(forgetPrograms);
 afterEach(() => (vi.unstubAllGlobals(), vi.useRealTimers()));
+
+describe('a listing', () => {
+	it('reads Premiumize\'s recorded answer, every file with its size', async () => {
+		serve(() => directdl.body);
+		const files = await listedFiles('pm', 'k', fakeHash);
+		expect(files).toEqual(directdl.body.content.map(({ path, size }) => ({ path, bytes: size })));
+		expect(files.length).toBeGreaterThan(1);
+		expect(await clearedToAdd('pm', 'k', fakeHash)).toBe(true);
+	});
+});
 
 describe('a single add', () => {
 	it('refuses a fake on Premiumize every time, asked by magnet and without adding it', async () => {
