@@ -25,4 +25,23 @@ export const secureCredentialStorage: CredentialStorage = {
 	},
 };
 
+export interface SecretStore {
+	read(): Promise<string | null>;
+	write(text: string): Promise<void>;
+}
+
+/** One secure item. Its writes land in the order they were made: a slow one must not bring back a login signed out since. */
+export function secureText(key: string): SecretStore {
+	let last: Promise<unknown> = Promise.resolve();
+	return {
+		read: async () => (Platform.OS === 'web' ? null : SecureStore.getItemAsync(key)),
+		write: async (text) => {
+			if (Platform.OS === 'web') return;
+			const written = last.then(() => SecureStore.setItemAsync(key, text));
+			last = written.catch(() => undefined);
+			await written;
+		},
+	};
+}
+
 export const credentialStorageKey = (provider: ProviderId): string => `${prefix}${provider}`;

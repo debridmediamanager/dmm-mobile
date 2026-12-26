@@ -1,5 +1,4 @@
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { secureText } from './storage';
 import type { BrowserState } from './sync';
 import { DMM_ORIGIN } from './tvLink';
 import { safeNzbName } from './web/utils/nzbName';
@@ -38,13 +37,7 @@ const dmmSend: EasynewsSend = async (path, body, headers) => {
 	return { status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
 };
 
-const STORE_KEY = 'dmm.library.easynews';
-const secureStore = {
-	read: async (): Promise<string | null> => (Platform.OS === 'web' ? null : SecureStore.getItemAsync(STORE_KEY)),
-	write: async (text: string): Promise<void> => {
-		if (Platform.OS !== 'web') await SecureStore.setItemAsync(STORE_KEY, text);
-	},
-};
+const secureStore = secureText('dmm.library.easynews');
 
 function readLogin(raw: string | undefined): EasynewsLogin | null {
 	try {

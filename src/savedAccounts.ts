@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
 import type { ProviderId } from './model';
+import { secureText } from './storage';
 import type { BrowserState } from './sync';
 
 /**
@@ -51,13 +51,7 @@ export function unionStates(older: BrowserState, newer: BrowserState): BrowserSt
 	return union;
 }
 
-const STORE_KEY = 'dmm.library.accounts';
-const secureStore = {
-	read: async (): Promise<string | null> => (Platform.OS === 'web' ? null : SecureStore.getItemAsync(STORE_KEY)),
-	write: async (text: string): Promise<void> => {
-		if (Platform.OS !== 'web') await SecureStore.setItemAsync(STORE_KEY, text);
-	},
-};
+const secureStore = secureText('dmm.library.accounts');
 
 /** Accounts parked (the account) or taken out (null) here since DMM last saved, by provider and account id. */
 type Changes = Partial<Record<ProviderId, Record<string, SavedAccount | null>>>;

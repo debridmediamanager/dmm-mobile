@@ -1,5 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { secureText, type SecretStore } from './storage';
 import { readValue, type BrowserState } from './sync';
 import { DMM_ORIGIN } from './tvLink';
 
@@ -104,18 +103,7 @@ interface Stored {
 	declined?: number;
 }
 
-export interface SecretStore {
-	read(): Promise<string | null>;
-	write(text: string): Promise<void>;
-}
-
-const STORE_KEY = 'dmm.library.trakt';
-const secureStore: SecretStore = {
-	read: async () => (Platform.OS === 'web' ? null : SecureStore.getItemAsync(STORE_KEY)),
-	write: async (value) => {
-		if (Platform.OS !== 'web') await SecureStore.setItemAsync(STORE_KEY, value);
-	},
-};
+const secureStore = secureText('dmm.library.trakt');
 
 /** Renewed this long before it expires; a token lasts 7 days (Trakt's docs and a live one, 2026-11-09). */
 const RENEW_WITHIN_MS = 3600_000;
@@ -254,7 +242,10 @@ export class TraktAccount {
 			if (this.usable()) return this.usable();
 			login = this.stored.login!;
 		}
+		// Disconnected or signed out meanwhile, before or while DMM renews: that stands.
+		if (this.stored.login !== login) return this.usable();
 		const renewed = await renewTraktLogin(login, this.post);
+		if (this.stored.login !== login) return this.usable();
 		if (renewed === 'relink') {
 			if (await this.adoptSaved()) return this.usable();
 			this.refused = true;
