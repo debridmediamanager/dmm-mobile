@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, ScrollView, Text, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
 import { formatBytes } from '../core';
@@ -13,7 +13,7 @@ import { appTokenHeaders } from '../searchToken';
 import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Pressable, SearchField, styles, type SheetAction } from '../ui';
-import { cleanNzb, searchUsenet, sendUsenetToRd, usenetTransfers, type UsenetResult } from '../usenet';
+import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, torBoxPlan, usenetTransfers, type UsenetResult } from '../usenet';
 import type { ReleaseTarget } from '../releaseSearch';
 import { seasonChips } from '../releaseView';
 import { hasTerm, markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm } from '../usenetView';
@@ -43,7 +43,7 @@ interface Props {
 /** DMM web's Usenet tab. DMM's indexers list the postings; Real-Debrid gets one through DMM, TorBox from this device. */
 export function UsenetReleases({ target, show, airs, episode, onTransfers }: Props) {
 	const theme = useAppTheme();
-	const { addFile, browserState, easynews, sponsor } = useApp();
+	const { addFile, browserState, easynews, providerToken, sponsor } = useApp();
 	const isSponsor = Boolean(sponsor?.apiKey);
 	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 	const { read, sponsorToken, hasRd, hasTb } = useKeys();
@@ -70,6 +70,18 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 			current = false;
 		};
 	}, [data, read]);
+	const [tbPlan, setTbPlan] = useState<number | null>(null);
+	// On focus: another TorBox account may have been switched to in Accounts meanwhile.
+	useFocusEffect(
+		useCallback(() => {
+			if (!hasTb) return;
+			let current = true;
+			void providerToken('tb').then((key) => (key ? torBoxPlan(key) : null)).then((plan) => current && setTbPlan(plan), () => undefined);
+			return () => {
+				current = false;
+			};
+		}, [hasTb, providerToken])
+	);
 	const reader = useMemo(() => (show ? createTvEpisodeReader(show) : null), [show]);
 	const all = useMemo(() => orderReleases(mergeReleases(markPacks(data ?? [], reader), own.data ?? []), bestFirst ? bestMatch : ''), [bestFirst, bestMatch, data, own.data, reader]);
 	// Counted before the text filter, so typing never changes a chip.
@@ -104,6 +116,7 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 		return SENT[await sendUsenetToRd({ id: row.id, title: row.title, imdbId: target.imdbId, rdKey: rd, oauth, returnPath }, await sponsorToken())];
 	};
 	const toTorBox = async (row: UsenetResult) => {
+		await checkTorBox((await read()).tb);
 		const nzb = await cleanNzb(row, appTokenHeaders);
 		await withCacheFile(nzb.name, (file) => file.write(nzb.text), (file) => addFile('tb', { uri: file.uri, name: nzb.name }));
 		return 'Sent to TorBox';
@@ -142,7 +155,7 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 		const { indexer, easynews: file } = row;
 		if (file) actions.push({ label: 'Play from Easynews', onPress: () => void working(row, 'Opening…', () => play(file)) });
 		if (hasRd && indexer) actions.push({ label: 'Send to Real-Debrid', onPress: () => void working(row, 'Sending…', () => toRd(indexer)) });
-		if (hasTb && indexer) actions.push({ label: 'Send to TorBox (Pro plan)', onPress: () => void working(row, 'Sending…', () => toTorBox(indexer)) });
+		if (hasTb && indexer && takesUsenet(tbPlan)) actions.push({ label: `Send to TorBox${tbPlan === null ? ' (Pro plan)' : ''}`, onPress: () => void working(row, 'Sending…', () => toTorBox(indexer)) });
 		if (file) actions.push({ label: 'Cast to Stremio', onPress: () => void working(row, 'Casting…', async () => { await cast({ easynews: { imdbId: target.imdbId, kind: kind === 'movie' ? 'movie' : 'tv', path: file.path, size: file.size } }); return ''; }) });
 		if (file && isSponsor && easynews?.sendsToZurg) actions.push({ label: 'Send to zurg', onPress: () => void working(row, 'Sending…', () => toZurg(file)) });
 		if (!Platform.isTV) actions.push({ label: 'Save the NZB', onPress: () => void working(row, 'Cleaning the NZB…', () => save(row)) });

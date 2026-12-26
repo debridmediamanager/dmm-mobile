@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DmmFetch } from './dmmCall';
-import { cleanNzb, searchUsenet, sendUsenetToRd, usenetTransfers } from './usenet';
+import { checkTorBox, cleanNzb, searchUsenet, sendUsenetToRd, takesUsenet, torBoxPlan, usenetTransfers } from './usenet';
 
 const proof = async () => ({ 'x-dmm-app-token': 't', 'x-dmm-app-hash': 'h' });
 const dmm = (status: number, body: unknown) => vi.fn<DmmFetch>(async () => ({ status, json: async () => body }));
@@ -29,5 +29,34 @@ describe('Usenet on DMM', () => {
 	it('names the cleaned NZB after its release', async () => {
 		expect(await cleanNzb({ id: 'r1', title: 'Show: S01/E01' }, proof, async () => new Response('<nzb/>'))).toEqual({ name: 'Show S01E01.nzb', text: '<nzb/>' });
 		await expect(cleanNzb({ id: 'r1', title: 'x' }, proof, async () => new Response('{"error":"Gone"}', { status: 410 }))).rejects.toThrow('Gone');
+	});
+});
+
+describe('TorBox\'s plan', () => {
+	const says = (plan: number | null) => vi.fn(async () => plan);
+	it('offers a send on Pro, and while the plan is not known', () => {
+		expect([0, 1, 2, 3, null].map(takesUsenet)).toEqual([false, false, true, false, true]);
+	});
+	it('is asked once per login, and again only when TorBox gave no answer', async () => {
+		const pro = says(2);
+		expect(await Promise.all([torBoxPlan('pro-key', pro), torBoxPlan('pro-key', pro)])).toEqual([2, 2]);
+		expect(await torBoxPlan('pro-key', pro)).toBe(2);
+		expect(pro).toHaveBeenCalledTimes(1);
+		const standard = says(3);
+		expect(await torBoxPlan('other-key', standard)).toBe(3);
+		expect(standard).toHaveBeenCalledWith('other-key');
+		const silent = says(null);
+		expect([await torBoxPlan('slow-key', silent), await torBoxPlan('slow-key', silent)]).toEqual([null, null]);
+		expect(silent).toHaveBeenCalledTimes(2);
+	});
+	it('holds back a send on another plan, and lets one through when the plan is unknown', async () => {
+		await expect(checkTorBox('essential-key', says(1))).rejects.toThrow('Pro plan only');
+		await expect(checkTorBox('unknown-key', says(null))).resolves.toBeUndefined();
+		await expect(checkTorBox('pro-key-2', says(2))).resolves.toBeUndefined();
+	});
+	it('sends and asks nothing for the demo login', async () => {
+		const ask = says(2);
+		await expect(checkTorBox(null, ask)).rejects.toThrow('Connect TorBox');
+		expect(ask).not.toHaveBeenCalled();
 	});
 });

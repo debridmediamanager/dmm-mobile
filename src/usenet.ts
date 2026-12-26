@@ -1,6 +1,7 @@
 import { callDmm, DmmError, type DmmFetch } from './dmmCall';
 import { DMM_ORIGIN } from './tvLink';
 import { safeNzbName } from './web/utils/nzbName';
+import { fetchTorBoxPlan, PRO_PLAN } from './web/utils/torboxPlan';
 import type { UsenetResult } from './webStubs/services/nzb2rd';
 
 /** DMM web's Usenet tab: a title's postings on DMM's indexers, sent to Real-Debrid or TorBox, or saved as a cleaned NZB. */
@@ -54,4 +55,26 @@ export async function cleanNzb(release: Pick<UsenetResult, 'id' | 'title'>, proo
 		throw new DmmError(body?.error || `DMM answered ${response.status}.`, response.status);
 	}
 	return { name: safeNzbName(release.title || release.id), text: await response.text() };
+}
+
+const plans = new Map<string, Promise<number | null>>();
+/** TorBox's `plan` number for a key, asked once while the app runs; null when TorBox gave no answer, which is asked again next time. */
+export function torBoxPlan(key: string, ask: (key: string) => Promise<number | null> = fetchTorBoxPlan): Promise<number | null> {
+	let plan = plans.get(key);
+	if (!plan) {
+		plan = ask(key).then((answer) => {
+			if (answer === null) plans.delete(key);
+			return answer;
+		});
+		plans.set(key, plan);
+	}
+	return plan;
+}
+/** TorBox takes Usenet releases on Pro alone. A plan it did not tell is no reason to hold a paid account back. */
+export const takesUsenet = (plan: number | null): boolean => plan === null || plan === PRO_PLAN;
+
+/** The last check before a release goes to TorBox: the sheet may have opened before the plan was known. No key: none connected, or the demo's. */
+export async function checkTorBox(key: string | null, ask?: (key: string) => Promise<number | null>): Promise<void> {
+	if (!key) throw new Error('Connect TorBox in Accounts first.');
+	if (!takesUsenet(await torBoxPlan(key, ask))) throw new Error('TorBox takes Usenet releases on its Pro plan only.');
 }
