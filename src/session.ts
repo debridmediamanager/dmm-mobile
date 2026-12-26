@@ -168,6 +168,8 @@ export class LibrarySession {
 	private leaving = false;
 	/** Providers removed in the app since it started: their logins leave the saved state. */
 	private readonly removedLogins = new Set<ProviderId>();
+	/** The save under way: the next waits for it, or the older one could land last. */
+	private pushing: Promise<void> = Promise.resolve();
 	private pushTimer: ReturnType<typeof setTimeout> | null = null;
 
 	// Only the real providers sync with DMM unless a test or the QA build passes its own.
@@ -436,7 +438,7 @@ export class LibrarySession {
 		if (this.pushTimer) clearTimeout(this.pushTimer);
 		this.pushTimer = setTimeout(() => {
 			this.pushTimer = null;
-			void this.push().catch(() => undefined);
+			this.pushing = this.pushing.then(() => this.push()).catch(() => undefined);
 		}, delayMs);
 	}
 
@@ -607,7 +609,9 @@ export class LibrarySession {
 		for (const provider of Object.keys(this.credentials) as ProviderId[]) await this.accounts?.remove(provider, this.credentials[provider]?.id ?? '');
 		// Signed out, or in elsewhere, meanwhile: that schedules its own save, and this one would carry the wrong logins.
 		if (JSON.stringify(identities) !== JSON.stringify(identitiesFor(this.credentials, this.sponsor?.apiKey))) return this.schedulePush();
-		const removed = [...this.removedLogins, ...(this.easynews?.removed ? ['en' as const] : []), ...(this.trakt?.removed ? ['trakt' as const] : []), ...(this.sponsor?.removed ? ['dmm' as const] : [])];
+		const removedLogins = [...this.removedLogins];
+		const unlinked = ([['en', this.easynews], ['trakt', this.trakt], ['dmm', this.sponsor]] as const).filter(([, account]) => account?.removed);
+		const removed = [...removedLogins, ...unlinked.map(([login]) => login)];
 		const prefs = webPrefs.pending();
 		const easynews = this.easynews?.state() ?? {};
 		const parked = this.accounts?.pending() ?? {};
@@ -620,11 +624,9 @@ export class LibrarySession {
 		if (this.carried === carried) this.carried = {};
 		await this.accounts?.saved(state, parked);
 		await this.easynews?.saved(easynews);
-		// Those logins are gone from DMM now; a later save must not erase them if another device adds them back.
-		this.removedLogins.clear();
-		if (this.trakt) this.trakt.removed = false;
-		if (this.sponsor) this.sponsor.removed = false;
-		if (this.easynews) this.easynews.removed = false;
+		// Those logins are gone from DMM now; a later save must not erase them if another device adds them back. One removed meanwhile is still there.
+		for (const provider of removedLogins) this.removedLogins.delete(provider);
+		for (const [, account] of unlinked) account!.removed = false;
 	}
 
 	async refreshProvider(provider: ProviderId): Promise<void> {

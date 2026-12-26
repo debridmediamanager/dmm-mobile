@@ -220,6 +220,62 @@ describe('saving across logins', () => {
 	});
 });
 
+describe('saves that overlap', () => {
+	it('leaves a login removed while a save was on its way out of the next one', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await session.connect('pt', 'ann-2');
+		await settle();
+		const save = vi.mocked(sync.save).getMockImplementation()!;
+		let release = () => undefined as void;
+		// DMM gets it, and answers late.
+		vi.mocked(sync.save).mockImplementationOnce(async (...args) => (await save(...args), new Promise<void>((resolve) => (release = resolve))));
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('pt');
+		release();
+		await settle();
+		expect(rows['rd:ann']).toEqual({ 'rd:accessToken': '"ann-1"' });
+	});
+
+	it('waits for the save before it, which could otherwise land last', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await session.connect('pt', 'ann-2');
+		await settle();
+		const save = vi.mocked(sync.save).getMockImplementation()!;
+		let release = () => undefined as void;
+		vi.mocked(sync.save).mockImplementationOnce(async (...args) => (await new Promise<void>((resolve) => (release = resolve)), save(...args)));
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.disconnect('pt');
+		await settle();
+		release();
+		await settle();
+		expect(rows['rd:ann']).toEqual({ 'rd:accessToken': '"ann-1"' });
+	});
+
+	it('leaves a DMM key unlinked during a save out of the next one', async () => {
+		server();
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'ann-1');
+		await session.sponsor!.link('key-1');
+		await settle();
+		const save = vi.mocked(sync.save).getMockImplementation()!;
+		let release = () => undefined as void;
+		vi.mocked(sync.save).mockImplementationOnce(async (...args) => (await save(...args), new Promise<void>((resolve) => (release = resolve))));
+		session.schedulePush(0);
+		await vi.advanceTimersByTimeAsync(10);
+		await session.sponsor!.disconnect();
+		release();
+		await settle();
+		expect(rows['rd:ann']).toEqual({ 'rd:accessToken': '"ann-1"' });
+	});
+});
+
 describe('guest mode', () => {
 	it('opens the app with the DMM API key alone and brings back what is saved behind it', async () => {
 		server();
