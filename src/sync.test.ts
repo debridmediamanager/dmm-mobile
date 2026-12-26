@@ -12,7 +12,7 @@ import type { ProviderId } from './model';
 import { LibrarySession, type SessionApi } from './session';
 import { _resetSettingsCache, loadSettings } from './settings';
 import type { CredentialStorage } from './storage';
-import { credentialsFromState, identitiesFor, mergeState, readValue, settingsFromState, stateFromApp, type BrowserStateApi } from './sync';
+import { browserStateApi, credentialsFromState, identitiesFor, mergeState, readValue, settingsFromState, stateFromApp, type BrowserStateApi } from './sync';
 
 // localStorage as DMM web leaves it: useLocalStorage JSON-quotes values and wraps expiring
 // ones in { value, expiry }; Settings writes `settings:player` raw (src/hooks/localStorage.ts,
@@ -265,3 +265,14 @@ describe('remember across devices in the session', () => {
 		expect((await loadSettings()).player).toBe('android/com.brouken.player');
 	});
 });
+
+it('gives up on a DMM that never answers, so later saves are not held back', async () => {
+	const limit = new AbortController();
+	const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+	vi.stubGlobal('fetch', (_url: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new Error('timed out')))));
+	const read = browserStateApi.restore({ service: 'pm', apiKey: 'k' } as never);
+	limit.abort();
+	await expect(read).rejects.toThrow('timed out');
+	timeout.mockRestore();
+	vi.unstubAllGlobals();
+}, 1000);

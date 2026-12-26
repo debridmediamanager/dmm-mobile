@@ -168,8 +168,11 @@ export interface BrowserStateApi {
 	save(identities: SyncIdentity[], state: BrowserState): Promise<void>;
 }
 
+/** Saves wait for each other, so one that never answers would hold back all later ones. */
+const SYNC_TIMEOUT_MS = 30_000;
+
 async function send(method: 'POST' | 'PUT', body: unknown): Promise<Response> {
-	return fetch(`${DMM_ORIGIN}/api/browser-state`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+	return fetch(`${DMM_ORIGIN}/api/browser-state`, { method, signal: AbortSignal.timeout(SYNC_TIMEOUT_MS), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 }
 
 export const browserStateApi: BrowserStateApi = {
