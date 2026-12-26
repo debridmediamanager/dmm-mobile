@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android', isTV: false } }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined }));
 import { summarize } from './mediaInfo';
-import { animeEntries, animeSite, archiveOn, cacheNotes, entryLabels, evidence, hasVideos, movedCopy, releaseSections, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, toggleVideos, transferred, videoChips, wordChips } from './releaseExtras';
+import { animeEntries, animeSite, archiveOn, bestToAdd, cacheNotes, entryLabels, evidence, hasVideos, imdbPages, movedCopy, releaseSections, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, stremioPage, toggleVideos, transferred, videoChips, wordChips } from './releaseExtras';
 import type { ReleaseTarget } from './releaseSearch';
 import animeByImdb from './test/fixtures/dmm-anime-by-imdb-frieren-2026-12-26.json';
 import franchise from './test/fixtures/dmm-anime-franchise-frieren-2026-12-26.json';
@@ -150,5 +150,26 @@ describe('seasons and anime', () => {
 		expect(animeSite('anidb-17617')).toEqual({ name: 'AniDB', url: 'https://anidb.net/anime/17617' });
 		expect(animeSite('mal-26395')?.url).toBe('https://myanimelist.net/anime/26395');
 		expect(animeSite('')).toBeNull();
+	});
+});
+
+describe('ways out of the page', () => {
+	it('adds the best film a service can play, unless the library has it', () => {
+		const [missing, packed, best, next] = [row({ hash: '1' }), row({ hash: '2', tbAvailable: true, archiveOnly: { tb: true } }), row({ hash: '3', tbAvailable: true }), row({ hash: '4', tbAvailable: true })];
+		const listed = [missing, packed, best, next];
+		expect(bestToAdd(listed, 'tb', () => false)).toBe(best);
+		expect(bestToAdd(listed, 'tb', (each) => each === best)).toBeNull();
+		expect(bestToAdd(listed, 'rd', () => false)).toBeNull();
+	});
+	it('opens a film, or a show at the picked episode, specials too', () => {
+		expect(stremioPage(movie, null)).toBe('stremio:///detail/movie/tt1/tt1');
+		expect(stremioPage(season, 4)).toBe('stremio:///detail/series/tt2/tt2:2:4');
+		expect(stremioPage({ ...season, season: 0 }, 'packs')).toBe('stremio:///detail/series/tt2/tt2:0:1');
+		expect(stremioPage({ kind: 'anime', slug: 'anidb-1', imdbId: 'tt3', title: 'A' }, null)).toBeNull();
+	});
+	it('leads an anime entry to its show or film', () => {
+		expect(imdbPages('anidb-17617', {}, franchise)).toEqual([{ kind: 'tv', imdbId: 'tt22248376' }]);
+		expect(imdbPages('anidb-1', { imdbid: 'tt5' }, { entries: [{ anidbId: 1, title: 'A', type: 'MOVIE' }], imdbIds: [] })).toEqual([{ kind: 'movie', imdbId: 'tt5' }]);
+		expect(imdbPages('mal-1', { imdbid: '' }, { entries: [], imdbIds: [] })).toEqual([]);
 	});
 });

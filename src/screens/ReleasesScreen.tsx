@@ -6,7 +6,7 @@ import { PROVIDER_META, PROVIDERS, type LibraryItem, type ProviderId } from '../
 import type { RootStackParamList } from '../navigation';
 import { ReleaseSearch, SearchUnavailable, type ReleasePart, type ReleaseTarget } from '../releaseSearch';
 import { animeChips, availableOn, fileToPlay, hasCache, heldByHash, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type CachedProvider, type PartChip } from '../releaseView';
-import { animeEntries, animeSite, archiveOn, cacheNotes, entryLabels, hasVideos, movedCopy, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, toggleVideos, toStats, transferred, videoChips, wordChips, type AnimeEntry } from '../releaseExtras';
+import { animeEntries, animeSite, archiveOn, bestToAdd, cacheNotes, entryLabels, hasVideos, imdbPages, movedCopy, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, stremioPage, toggleVideos, toStats, transferred, videoChips, wordChips, type AnimeEntry } from '../releaseExtras';
 import { reportMany, reportRelease, seeders, withLogin, type ReportReason } from '../releaseReports';
 import { dmmPageUrl } from '../search';
 import { searchToken } from '../searchToken';
@@ -30,7 +30,6 @@ import { cachedSubtitleLanguages, fetchSubtitleLanguages } from '../web/utils/su
 import { hasTrackToken, type SubtitleFile, type TrackKind } from '../web/utils/subtitleLanguages';
 import { chosenLanguage, languageOptions, withLanguage } from '../web/utils/trackLanguageOptions';
 import { createTvEpisodeReader, firstUnairedEpisode, matchesTvEpisodeFilter, type TvEpisodeFilter } from '../web/utils/tvEpisodes';
-import { getStremioDetailUrl } from '../web/utils/stremioLinks';
 import { dmmFetch } from '../webStubs/dmmFetch';
 import { webPrefs } from '../webPrefs';
 import { useRead } from './ExploreScreen';
@@ -123,8 +122,7 @@ export function ReleasesScreen({ route, navigation }: Props) {
 	const slug = params.kind === 'anime' ? params.slug : '';
 	const site = animeSite(slug);
 	const rating = Number(facts.data?.info.imdbRating) || 0;
-	const isFilm = (facts.data?.info.type || facts.data?.related.find((entry) => slug === `anidb-${entry.anidbId}`)?.type || '').toUpperCase() === 'MOVIE';
-	const onImdb = facts.data?.imdbIds.length ? facts.data.imdbIds : target?.kind === 'anime' && target.imdbId ? [target.imdbId] : [];
+	const pages = params.kind === 'anime' && facts.data ? imdbPages(slug, facts.data.info, { entries: facts.data.related, imdbIds: facts.data.imdbIds }) : [];
 	const openEntry = (entry: { slug: string; title: string }) => navigation.push('Releases', { kind: 'anime', slug: entry.slug, title: entry.title });
 	return (
 		<Screen edges={edges}>
@@ -132,7 +130,7 @@ export function ReleasesScreen({ route, navigation }: Props) {
 			{params.kind === 'anime' ? (facts.data ? (
 				<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING, paddingTop: 10 }}>
 					{related.length > 1 ? related.map((entry) => <FilterButton key={entry.slug} label={entry.label} accessibilityLabel={entry.title} active={slug === entry.slug} onPress={() => navigation.setParams({ kind: 'anime', slug: entry.slug, title: entry.title })} />) : null}
-					{onImdb.map((imdbId) => <FilterButton key={imdbId} label={`${isFilm ? 'Movie' : 'Show'} page${onImdb.length > 1 ? ` ${imdbId}` : ''}`} icon="arrow-right" active={false} onPress={() => navigation.push('Releases', { kind: isFilm ? 'movie' : 'tv', imdbId, title: facts.data!.info.title || params.title })} />)}
+					{pages.map(({ kind, imdbId }) => <FilterButton key={imdbId} label={`${kind === 'movie' ? 'Movie' : 'Show'} page${pages.length > 1 ? ` ${imdbId}` : ''}`} icon="arrow-right" active={false} onPress={() => navigation.push('Releases', { kind, imdbId, title: facts.data!.info.title || params.title })} />)}
 					{site ? <FilterButton label={rating > 0 ? `${site.name} ★ ${rating}` : site.name} accessibilityLabel={rating > 0 ? `${site.name}, rated ${rating}` : site.name} icon="open-in-new" active={false} onPress={() => (Platform.isTV ? setQr(true) : void Linking.openURL(site.url).catch(() => undefined))} /> : null}
 				</ScrollView>
 			) : null) : (
@@ -202,8 +200,8 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		};
 	}, [episode, search]);
 
-	// Seeders DMM has on file, for what no service has ready. Never beside a search: they share one limit.
-	const withStats = webPrefs.on('includeTrackerStats') && Boolean(target.imdbId);
+	// Seeders DMM has on file, for what no service has ready; nothing for the demo login. Never beside a search: they share one limit.
+	const withStats = webPrefs.on('includeTrackerStats') && Boolean(target.imdbId) && searchLogins.identities().length > 0;
 	const statsAsked = useRef(new Set<string>());
 	useEffect(() => {
 		if (!withStats || !state.settled) return;
@@ -457,8 +455,8 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		}
 		if (target.kind === 'movie') {
 			for (const provider of providers.filter(hasCache)) {
-				const add = listed.find((row) => availableOn(row, provider) && !archiveOn(row, provider));
-				if (add && !copyOn(add, provider)) actions.push({ label: `Add the best to ${PROVIDER_META[provider].label}`, onPress: () => addBest(add, provider) });
+				const add = bestToAdd(listed, provider, (row) => Boolean(copyOn(row, provider)));
+				if (add) actions.push({ label: `Add the best to ${PROVIDER_META[provider].label}`, onPress: () => addBest(add, provider) });
 				const first = listed.find((row) => castable(row, provider));
 				if (first) actions.push({ label: `Cast the best from ${castName(provider)}`, onPress: () => void working(first, 'Casting…', 'Could not cast', castable(first, provider)!) });
 			}
@@ -475,7 +473,8 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		}
 		for (const provider of (['rd', 'ad', 'dl'] as const).filter((each) => connected[each] && shown.some((row) => !availableOn(row, each)))) actions.push({ label: `Check all listed on ${PROVIDER_META[provider].label}`, onPress: () => void checkListed(provider) });
 		const detail = actions.length ? `${shown.length} listed releases` : 'Nothing listed is cached on your services.';
-		if (target.imdbId && target.kind !== 'anime') actions.push({ label: 'Open in Stremio', onPress: () => openStremio(target.kind === 'season' ? getStremioDetailUrl(target.imdbId, { season: target.season, episode: typeof part === 'number' ? part : 1 }) : getStremioDetailUrl(target.imdbId)) });
+		const stremio = stremioPage(target, part);
+		if (stremio) actions.push({ label: 'Open in Stremio', onPress: () => openStremio(stremio) });
 		setSheet({ title: 'Quick actions', detail, actions });
 	};
 	const open = useRef<(row: SearchResult) => void>(() => undefined);
@@ -596,7 +595,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			) : null}
 			<View style={{ paddingHorizontal: PADDING }}><SearchField accessibilityLabel="Filter releases" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={(text) => setQuery(text.toLowerCase())} /></View>
 			<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING }}>
-				{(shown.length && providers.length) || (target.imdbId && target.kind !== 'anime') ? <FilterButton label="Quick actions" active={false} onPress={quick} /> : null}
+				{(shown.length && providers.length) || stremioPage(target, part) ? <FilterButton label="Quick actions" active={false} onPress={quick} /> : null}
 				{bestMatch ? <FilterButton label="Best match" active={bestFirst} onPress={() => setBestFirst(!bestFirst)} /> : null}
 				{[...providers.filter(hasCache).map((provider) => [`is:${provider}`, `${SHORT[provider]} cached`]), ...(providers.length > 1 ? [['is:cached', 'Any cached']] : [])].map(([token, label]) => <FilterButton key={token} label={label} active={hasAvailabilityToken(query, token)} onPress={() => setQuery(toggleAvailabilityToken(query, token))} />)}
 				{RESOLUTIONS.map((resolution) => <FilterButton key={resolution} label={resolution} active={hasResolutionToken(query, resolution)} onPress={() => setQuery(toggleResolutionToken(query, resolution))} />)}

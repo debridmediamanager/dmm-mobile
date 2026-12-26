@@ -7,6 +7,7 @@ import type { CacheCheck, SearchResult } from './web/services/mediasearch';
 import { getColorScale, getExpectedEpisodeCount, getQueryForEpisodeCount, withVideosQuery } from './web/utils/episodeUtils';
 import { isMovieDigitallyReleased, type MovieReleaseFields } from './web/utils/movieReleaseDates';
 import { buildSeasonRegex } from './web/utils/seasonFilter';
+import { getStremioDetailUrl } from './web/utils/stremioLinks';
 import { buildYearRegex } from './web/utils/yearFilter';
 import { titleTerms } from './usenetView';
 import { webPrefs } from './webPrefs';
@@ -176,3 +177,19 @@ export function releaseSections(row: SearchResult, size: string, notes: string, 
 		...(probe ? copyDetails(probe, row.title).map((section) => (section.title === 'File' ? { ...section, title: (probes?.length ?? 0) > 1 ? 'Media info of the largest file' : 'Media info' } : section)) : [{ title: 'Media info', rows: [{ text: probes ? 'DMM has none for this release yet.' : probes === null ? 'Asking DMM…' : 'DMM did not answer. Try again later.' }] }]),
 	];
 }
+/** The IMDb pages an anime entry belongs to, its franchise's first. */
+export function imdbPages(slug: string, info: { type?: string; imdbid?: string }, franchise: { entries: readonly AnimeEntry[]; imdbIds: readonly string[] }): { kind: 'movie' | 'tv'; imdbId: string }[] {
+	const type = info.type || franchise.entries.find(({ anidbId }) => slug === `anidb-${anidbId}`)?.type || '';
+	const own = /^tt\d+$/.test(info.imdbid ?? '') ? [info.imdbid!] : [];
+	return (franchise.imdbIds.length ? franchise.imdbIds : own).map((imdbId) => ({ kind: type.toUpperCase() === 'MOVIE' ? 'movie' : 'tv', imdbId }));
+}
+
+/** The first listed release a service has ready to play; null where the library holds it already. */
+export function bestToAdd(listed: readonly SearchResult[], provider: ProviderId, held: (row: SearchResult) => boolean): SearchResult | null {
+	const best = listed.find((row) => availableOn(row, provider) && !archiveOn(row, provider));
+	return best && !held(best) ? best : null;
+}
+
+/** The title's own page in Stremio, at the picked episode or the first; an anime entry has none. */
+export const stremioPage = (target: ReleaseTarget, part: unknown): string | null =>
+	!target.imdbId || target.kind === 'anime' ? null : target.kind === 'movie' ? getStremioDetailUrl(target.imdbId) : getStremioDetailUrl(target.imdbId, { season: target.season, episode: typeof part === 'number' ? part : 1 });
