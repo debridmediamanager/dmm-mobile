@@ -58,9 +58,9 @@ export class SearchTokens {
 		let refusal = '';
 		for (const identity of identities) {
 			const { status, data } = await this.send(identity);
+			// Signed out, in as someone else or on another server while DMM answered: the token, and the logins left to try, are not for it.
+			if (this.scope() !== scope) return this.get();
 			if (status === 200 && data?.token && data.hash) {
-				// Signed out, or in as someone else, while DMM answered: those logins need a token of their own.
-				if (this.scope() !== scope) return this.get();
 				const token: SearchToken = [data.token, data.hash];
 				this.held = { token, until: this.now() + REUSE_MS, scope };
 				return token;

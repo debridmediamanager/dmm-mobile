@@ -6,6 +6,7 @@ import torrentio from './test/fixtures/torrentio-big-buck-bunny-2026-12-26.json'
 import { ReleaseSearch, type ReleaseTarget } from './releaseSearch';
 import type { FetchJson } from './releaseSources';
 import { SearchTokens, searchToken } from './searchToken';
+import { DMM_ORIGIN, OFFICIAL_DMM_ORIGIN, setDmmOrigin } from './tvLink';
 import type { SyncIdentity } from './sync';
 
 const HASH = 'f181e166e440b355ce73cc8b988f47ad7e8ea6ab';
@@ -217,6 +218,26 @@ describe('search token', () => {
 		expect(await late).toEqual(['for-tb', 'h']);
 		expect(await made.get()).toEqual(['for-tb', 'h']);
 		expect(send).toHaveBeenCalledTimes(3);
+	});
+
+	it('tries no login further once the logins or the server changed', async () => {
+		let logins: SyncIdentity[] = [tb, pm];
+		const asked: string[] = [];
+		const send = vi.fn(async (identity: SyncIdentity) => {
+			asked.push(`${DMM_ORIGIN} ${identity.service}`);
+			await Promise.resolve();
+			if (asked.length === 1) setDmmOrigin('http://192.168.1.5:3000');
+			if (asked.length === 2) logins = [];
+			return { status: 401, data: null };
+		});
+		const made = new SearchTokens(send, () => 0);
+		made.identities = () => logins;
+		try {
+			await expect(made.get()).rejects.toThrow('Sign in');
+			expect(asked).toEqual([`${OFFICIAL_DMM_ORIGIN} tb`, 'http://192.168.1.5:3000 tb']);
+		} finally {
+			setDmmOrigin(OFFICIAL_DMM_ORIGIN);
+		}
 	});
 
 	it('says so when the server has no search for apps, without trying every login there', async () => {
