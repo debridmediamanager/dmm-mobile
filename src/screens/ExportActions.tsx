@@ -18,7 +18,8 @@ export function ExportActions({ item }: { item: LibraryItem }) {
 	const { heldLinks, loginForDmm, openFile } = useApp();
 	const [busy, setBusy] = useState('');
 	const [open, setOpen] = useState(false);
-	if (!canSaveFiles || item.files.length === 0) return null;
+	// A put.io link carries the account's own lasting token: not for a file that may be passed on.
+	if (!canSaveFiles || item.files.length === 0 || item.provider === 'pt') return null;
 
 	const links = async (): Promise<{ links: ExportLink[]; failed: number }> => {
 		if (item.provider === 'rd') return { links: await rdPlayLinks(await loginForDmm('rd'), await heldLinks(item)), failed: 0 };
