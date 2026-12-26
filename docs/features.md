@@ -142,7 +142,8 @@ about 6 s, smooth scrolling, search under a second per keystroke).
   newer or older) and merge copies of one hash.
 - **Add** magnets, info hashes (Debrid-Link only when cached), `.torrent` files
   and, on TorBox, web links. `magnet:` links and `.torrent` files opened from
-  other apps (Open with, a browser download) land in Add, on the provider used last.
+  other apps (Open with, a browser download) land in Add, on the provider used last. With several
+  providers connected, **All of them** adds to each; after a failure Add tries again only what failed.
 - **Backup and restore** use DMM web's `.dmm.json`, so either side restores the
   other's; TorBox and AllDebrid can restore only what is cached.
 - **Item detail**: files, open a file in another app, share its links, reinsert
