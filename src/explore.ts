@@ -1,7 +1,10 @@
-import type { CalendarEpisode } from './calendar';
+import { airTime, type CalendarEpisode } from './calendar';
 import type { ListEntry } from './lists';
 import { TRAKT_API, TRAKT_CLIENT_ID } from './trakt';
+import { episodeCode } from './titles';
 import { DMM_ORIGIN } from './tvLink';
+import { showAirDatesTitle } from './web/utils/infoMeta';
+import { upcomingDigitalRelease, type MovieReleaseFields } from './web/utils/movieReleaseDates';
 
 /** DMM web's browse, search, credits and related pages, read from the routes those pages read. */
 export interface Shelf {
@@ -131,6 +134,8 @@ export interface Credit {
 /** DMM web's info pages: the title's facts, who made it, then who is in it. */
 export interface TitleDetails {
 	facts: string[];
+	/** A show's first and last air dates, as DMM web's info page words them. */
+	aired: string;
 	genres: string[];
 	people: Credit[];
 }
@@ -163,9 +168,50 @@ export async function fetchDetails(imdbId: string, kind: 'movie' | 'tv', fetcher
 			...(typeof body?.status === 'string' && body.status ? [body.status] : []),
 			...(typeof body?.voteAverage === 'number' && body.voteAverage > 0 ? [`TMDB ${body.voteAverage.toFixed(1)}`] : []),
 		],
+		aired: kind === 'tv' ? showAirDatesTitle({ firstAirDate: text(body?.firstAirDate), lastAirDate: text(body?.lastAirDate) }) : '',
 		genres: list(body?.genres).flatMap((genre) => (typeof genre?.name === 'string' ? [genre.name] : [])),
 		people: [...people.values()],
 	};
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** The trailer DMM names for a title (/api/info/movie and /show), YouTube only as on DMM web. */
+export function trailerUrl(info: Record<string, unknown>): string | null {
+	const id = /(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/.exec(text(info.trailer))?.[1];
+	return id ? `https://www.youtube.com/watch?v=${id}` : null;
+}
+
+interface Airing {
+	code: string;
+	at: NonNullable<ReturnType<typeof airTime>>;
+}
+function airing(episode: any): Airing | null {
+	const at = airTime(episode?.first_aired);
+	return at && Number.isInteger(episode.season_number) && Number.isInteger(episode.episode_number) ? { at, code: episodeCode(episode.season_number, episode.episode_number) } : null;
+}
+const airDay = ({ at }: Airing): string => {
+	const date = new Date(at.airsAt);
+	const day = date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+	return at.timed ? `${day}, ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : day;
+};
+
+/** What DMM web's title pages say is still to come: a film's digital release, or a show's next episode, else its last.
+ * (Its status, Ended or Planned, is among the facts above.) `detail` explains it in words. */
+export function comingUp(info: Record<string, unknown>, kind: 'movie' | 'tv', now = Date.now()): { label: string; detail: string } | null {
+	if (kind === 'movie') {
+		const digital = upcomingDigitalRelease({ ...(info as MovieReleaseFields), year: String(info.year ?? '') }, new Date(now));
+		return digital && { label: digital.label, detail: digital.title };
+	}
+	const next = airing(info.next_episode_to_air);
+	if (next && next.at.airsAt > now) {
+		const label = `Next: ${next.code} · ${airDay(next)}`;
+		return { label, detail: label };
+	}
+	if (info.status !== 'Returning Series') return null;
+	// An answer read before the "next" episode aired: that one is the last now.
+	const last = next ?? airing(info.last_episode_to_air);
+	return last && { label: `Airing (last ${last.code})`, detail: `Last aired ${airDay(last)}` };
 }
 
 const photoOf = (row: any): string | undefined => (typeof row?.profilePath === 'string' && row.profilePath.startsWith('/') ? `https://image.tmdb.org/t/p/w185${row.profilePath}` : undefined);

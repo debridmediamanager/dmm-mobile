@@ -52,6 +52,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class TitleIndex {
 	private cached: Cached = { answers: {}, files: {}, info: {}, probes: {} };
 	private readonly probing = new Set<string>();
+	private readonly asking = new Map<string, Promise<TitleInfo>>();
 	private readonly listeners = new Set<() => void>();
 	private loaded: Promise<void> | null = null;
 	private running: Promise<void> | null = null;
@@ -68,7 +69,8 @@ export class TitleIndex {
 		private readonly store: CacheStore,
 		private readonly post?: Post,
 		private readonly wait: (ms: number) => Promise<unknown> = sleep,
-		private readonly now: () => number = Date.now
+		private readonly now: () => number = Date.now,
+		private readonly fetchInfo: typeof fetchTitleInfo = fetchTitleInfo
 	) {}
 
 	subscribe = (listener: () => void): (() => void) => {
@@ -246,12 +248,21 @@ export class TitleIndex {
 		}
 	}
 
-	/** Plot, art and episode counts from DMM, kept for a month. */
-	async info(imdbId: string, kind: 'movie' | 'tv'): Promise<TitleInfo> {
+	/** Plot, art and episode counts from DMM, kept for a month, or `maxAge` where what airs next matters. */
+	async info(imdbId: string, kind: 'movie' | 'tv', maxAge = INFO_TTL): Promise<TitleInfo> {
 		await this.load();
 		const cached = this.cached.info[imdbId];
-		if (cached && this.now() - cached[0] < INFO_TTL) return cached[1];
-		const info = await fetchTitleInfo(imdbId, kind);
+		if (cached && this.now() - cached[0] < maxAge) return cached[1];
+		// A title's page asks for both at once.
+		const asked = this.asking.get(imdbId);
+		if (asked) return asked;
+		const asking = this.readInfo(imdbId, kind).finally(() => this.asking.delete(imdbId));
+		this.asking.set(imdbId, asking);
+		return asking;
+	}
+
+	private async readInfo(imdbId: string, kind: 'movie' | 'tv'): Promise<TitleInfo> {
+		const info = await this.fetchInfo(imdbId, kind);
 		this.cached.info[imdbId] = [this.now(), info];
 		this.changed();
 		return info;

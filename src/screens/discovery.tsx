@@ -21,7 +21,7 @@ import { ChooseSetupScreen } from './ChooseSetupScreen';
 import { CleanNzbScreen } from './CleanNzbScreen';
 import { ComposeScreen } from './ComposeScreen';
 import { ConnectScreen } from './ConnectScreen';
-import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
+import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras, TitleNews } from './ExploreScreen';
 import { AccountSwitcher, OtherSignIns } from './MoreAccounts';
 import { ListButton, MoreLists, OtherListScreen } from './OtherListScreen';
 import { LinkDeviceScreen } from './LinkDeviceScreen';
@@ -73,6 +73,7 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	CastButton,
 	forgetCast: () => castStore.clear(),
 	TitleExtras,
+	TitleNews,
 	TransfersScreen,
 	SendToRd,
 	canSendToRd,

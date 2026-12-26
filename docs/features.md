@@ -471,6 +471,10 @@ the best one, add the season as a pack or as single episodes, or check every row
 a provider login on the server (DMM branch `feat/app-search-token`); a server
 without it gets a page that says so and opens DMM web.
 
+**A title's page** also has its trailer (YouTube; a QR code on a TV), a film's coming
+digital release (`~` marks DMM's estimate), a show's next episode or the last one aired,
+and a show's first and last air dates. The dates are read again after six hours.
+
 **Browse** has Recently updated, genres and topics, people, anime, Transfers,
 Requests and Wanted, next to Movies and Shows.
 

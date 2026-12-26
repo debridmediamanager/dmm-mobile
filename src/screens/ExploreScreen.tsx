@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, FlatList, Image, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Linking, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import { browseCard } from '../browse';
-import { fetchDetails, fetchRecentAnime, fetchShelves, GENRES, TOPICS, type Shelf, type ShelfSource, type TitleDetails } from '../explore';
+import { comingUp, fetchDetails, fetchRecentAnime, fetchShelves, GENRES, TOPICS, trailerUrl, type Shelf, type ShelfSource, type TitleDetails } from '../explore';
 import type { ListEntry } from '../lists';
 import type { RootStackParamList } from '../navigation';
 import { animeSlug } from '../search';
+import { useApp } from '../AppContext';
 import { useAppTheme } from '../theme';
 import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, Screen, SearchField, styles, type IconName } from '../ui';
 import { webPrefs } from '../webPrefs';
+import { SmallButton } from './dmmParts';
 import { useLibraryTitles } from './hooks';
 import { PosterGrid, TvHeading } from './ListsScreen';
 import { ListButton } from './OtherListScreen';
+import { QrSheet } from './QrSheet';
 import { PosterCard } from './TitlesView';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
@@ -181,6 +184,27 @@ export function AnimeScreen({ navigation }: NativeStackScreenProps<RootStackPara
 	);
 }
 
+/** What airs or is released next is asked again after this long. */
+const NEWS_MS = 6 * 3600 * 1000;
+
+/** Under a title's buttons: its trailer, on YouTube (a QR code on a TV), and what is still to come. */
+export function TitleNews({ imdbId, kind }: { imdbId: string; kind: 'movie' | 'tv' }) {
+	const theme = useAppTheme();
+	const { titles } = useApp();
+	const [qr, setQr] = useState(false);
+	const { data } = useRead(`news:${imdbId}`, () => titles.info(imdbId, kind, NEWS_MS));
+	const trailer = data ? trailerUrl(data) : null;
+	const coming = data ? comingUp(data, kind) : null;
+	if (!trailer && !coming) return null;
+	return (
+		<View style={[styles.row, { flexWrap: 'wrap', marginTop: 10 }]}>
+			{trailer ? <SmallButton icon="play" label="Watch trailer" onPress={() => (Platform.isTV ? setQr(true) : void Linking.openURL(trailer).catch(() => Alert.alert('Could not open the trailer', trailer)))} /> : null}
+			{coming ? <Text accessibilityLabel={coming.detail} style={{ color: theme.muted, fontSize: 13, flexShrink: 1 }}>{coming.label}</Text> : null}
+			{qr && trailer ? <QrSheet title={`${data?.title ?? ''} trailer`.trim()} url={trailer} detail="Scan to watch it on YouTube with your phone." onClose={() => setQr(false)} /> : null}
+		</View>
+	);
+}
+
 /** What DMM web's info and related pages add to a title: its facts, cast (each opens their credits) and similar titles. */
 export function TitleExtras({ imdbId, kind }: { imdbId: string; kind: 'movie' | 'tv' }) {
 	const theme = useAppTheme();
@@ -193,6 +217,7 @@ export function TitleExtras({ imdbId, kind }: { imdbId: string; kind: 'movie' | 
 		<View style={{ marginHorizontal: -16, paddingBottom: 12 }}>
 			<View style={{ paddingHorizontal: 16 }}><ListButton imdbId={imdbId} kind={kind} /></View>
 			{details.data && (details.data.facts.length || details.data.genres.length) ? <Text style={{ color: theme.muted, fontSize: 13, paddingHorizontal: 16, paddingTop: 14 }}>{[...details.data.facts, ...details.data.genres].join(' · ')}</Text> : null}
+			{details.data?.aired ? <Text style={{ color: theme.muted, fontSize: 13, paddingHorizontal: 16, paddingTop: 4 }}>{details.data.aired}</Text> : null}
 			{people.length ? (
 				<View style={{ paddingTop: 16 }}>
 					<Text accessibilityRole="header" style={{ color: theme.text, fontSize: 16, fontWeight: '700', paddingHorizontal: PADDING, paddingBottom: 8 }}>Cast and makers</Text>

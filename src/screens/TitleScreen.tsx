@@ -187,6 +187,7 @@ export function TitleScreen({ route, navigation }: Props) {
 							<discovery.WantedButton imdbId={imdbId} kind={kind} title={named?.title ?? info?.title ?? route.params.title ?? ''} seasons={Object.keys(info?.season_episode_counts ?? {}).map(Number)} />
 						</View>
 					) : null}
+					{discovery ? <discovery.TitleNews imdbId={imdbId} kind={kind} /> : null}
 					{/* Simkl's API rules: where its watch history shows, link to the title on Simkl (a TV has no browser). */}
 					{simklLinked && !Platform.isTV ? (
 						<Pressable accessibilityRole="link" accessibilityLabel="View on Simkl" onPress={() => void Linking.openURL(simklPage(imdbId))} style={{ marginTop: 10, alignSelf: 'flex-start' }}>

@@ -116,6 +116,8 @@ export interface TitleInfo {
 	year?: number;
 	/** Episodes per season by TMDB, shows only. */
 	season_episode_counts?: Record<string, number>;
+	/** The rest of DMM's answer: what src/explore.ts reads its trailer and coming dates from. */
+	[field: string]: unknown;
 }
 
 export async function fetchTitleInfo(imdbId: string, kind: 'movie' | 'tv', get: (url: string) => Promise<Response> = (url) => fetch(url)): Promise<TitleInfo> {

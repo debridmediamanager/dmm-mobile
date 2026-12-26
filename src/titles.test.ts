@@ -295,6 +295,20 @@ describe('TitleIndex', () => {
 		expect(relaunched.identification(items.find((item) => item.filename === 'Season 01')!)).toBeNull();
 	});
 
+	it("reads a title's facts once for a page that asks twice, and again only past the age asked for", async () => {
+		let now = Date.parse('2026-12-26T00:00:00Z');
+		const read = vi.fn(async () => ({ title: 'Tulsa King' }));
+		const index = new TitleIndex({ identities: () => [], detail: vi.fn() }, memoryStore(), undefined, undefined, () => now, read);
+		const hour = 3_600_000;
+		await Promise.all([index.info('tt16358384', 'tv'), index.info('tt16358384', 'tv', 6 * hour)]);
+		expect(read).toHaveBeenCalledTimes(1);
+		now += 7 * hour;
+		await index.info('tt16358384', 'tv');
+		expect(read).toHaveBeenCalledTimes(1);
+		await index.info('tt16358384', 'tv', 6 * hour);
+		expect(read).toHaveBeenCalledTimes(2);
+	});
+
 	it('asks again about a release DMM could not name a week ago', async () => {
 		let now = Date.parse('2026-11-12T00:00:00Z');
 		const post = vi.fn<Post>(async () => json(200, { results: [null], complete: true }));
