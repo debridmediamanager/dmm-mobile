@@ -21,3 +21,10 @@ const updaterPresent = updater.filter((marker) => bundle.includes(marker));
 assert.deepEqual(updaterPresent, platform === 'ios' ? [] : updater, `Unexpected over-the-air updater in ${platform} export`);
 // Nor the update server's address, which an import of app.json once carried into every bundle (src/simkl.ts).
 if (platform === 'ios') assert.ok(!bundle.includes('ota.debridmediamanager.com'), 'The Apple export names the update server');
+// Builtins Hermes lacks on a device (probed on Android, 2026-12-26). Node and browsers have them, so no unit test notices:
+// a call throws "undefined is not a function" on the phone alone. src/polyfills.ts adds toSorted. Needs --no-bytecode.
+if (/\.js$/.test(metadata.fileMetadata[platform].bundle)) {
+	const missing = ['Array.fromAsync(', '.subtle.', 'new Intl.Segmenter', 'new Intl.DisplayNames', 'new Intl.RelativeTimeFormat', 'new Intl.ListFormat', 'new Intl.PluralRules', '.toBase64(', 'Uint8Array.fromBase64', 'new DecompressionStream'];
+	assert.deepEqual(missing.filter((call) => bundle.includes(call)), [], 'Calls a builtin Hermes lacks');
+	if (bundle.includes('.toSorted(')) assert.ok(bundle.includes("'toSorted'"), 'toSorted is called without its polyfill');
+}

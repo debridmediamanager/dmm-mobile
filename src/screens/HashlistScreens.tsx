@@ -71,6 +71,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 	const { data: list, error, loading, reload } = useRead(key, async () => openHashlist(fragment ?? (await fetchListPage(page!))));
 	const [rows, setRows] = useState<HashlistRow[]>([]);
 	const [reading, setReading] = useState(true);
+	const [unread, setUnread] = useState('');
 	const [all, setAll] = useState<string[]>([]);
 	const [cachedBy, setCachedBy] = useState<Partial<Record<ProviderId, ReadonlySet<string>>>>({});
 	const [fakes, setFakes] = useState<ReadonlySet<string>>(NOBODY);
@@ -118,14 +119,13 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 		setNamed({});
 		setSelected(NOBODY);
 		setReading(true);
+		setUnread('');
 		asked.current.clear();
 		if (!list) return;
 		setHeld(new Set(latest.current.map((item) => item.hash.toLowerCase())));
-		void describeRows(list.torrents, (partial) => !over && setRows(partial), () => over).then((done) => {
-			if (over) return;
-			setRows(done);
-			setReading(false);
-		});
+		void describeRows(list.torrents, (partial) => !over && setRows(partial), () => over)
+			.then((done) => !over && setRows(done), (caught: unknown) => !over && setUnread(caught instanceof Error ? caught.message : String(caught)))
+			.then(() => !over && setReading(false));
 		return () => void (over = true);
 	}, [list]);
 
@@ -274,6 +274,7 @@ export function HashlistScreen({ route, navigation }: NativeStackScreenProps<Roo
 				</View>
 			) : null}
 			{error ? <ErrorBanner message={error} actionLabel="Retry" onAction={reload} busy={loading} /> : null}
+			{unread ? <ErrorBanner message={`This list could not be read. ${unread}`} /> : null}
 			{refusals.length ? <Text style={{ color: theme.danger, fontSize: 12.5, paddingHorizontal: PADDING, paddingTop: 8 }}>{`Not checked on ${refusals.map(([provider]) => PROVIDER_META[provider].label).join(', ')}: ${[...new Set(refusals.map(([, message]) => message))].join(' ')}`}</Text> : null}
 			{list ? (
 				<>

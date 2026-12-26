@@ -86,6 +86,19 @@ describe('rows', () => {
 	});
 });
 
+it('reads a name with a language in it on Hermes, which has no toSorted (list 48d21c03, 2026-12-26)', async () => {
+	const native = Object.getOwnPropertyDescriptor(Array.prototype, 'toSorted')!;
+	delete (Array.prototype as { toSorted?: unknown }).toSorted;
+	try {
+		await import('./polyfills');
+		expect(describeRow({ hash: H(1), filename: 'The.Bikeriders.2024.MULTi.VFQ.HDR.2160p.WEB.H265-FW.mkv', bytes: 1 }).title).toBe('The Bikeriders (2024)');
+		const kept = [2, 1];
+		expect([kept.toSorted(), kept]).toEqual([[1, 2], [2, 1]]);
+	} finally {
+		Object.defineProperty(Array.prototype, 'toSorted', native);
+	}
+});
+
 describe('what DMM recorded as cached', () => {
 	it('sends the page’s contract with the sponsorship, 500 hashes at a time', async () => {
 		const calls: { url: string; init?: { body?: string; headers?: Record<string, string> } }[] = [];
