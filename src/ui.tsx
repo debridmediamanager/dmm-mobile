@@ -290,7 +290,7 @@ export function ProviderBadge({ provider }: { provider: ProviderId }) {
 }
 
 const MEDIA_LABEL = { movie: 'Movie', tv: 'TV', other: 'Other' } as const;
-const SHORT_PROVIDER = { rd: 'RD', ad: 'AD', tb: 'TB', pm: 'PM', oc: 'OC', dl: 'DL' } as const;
+const SHORT_PROVIDER = { rd: 'RD', ad: 'AD', tb: 'TB', pm: 'PM', oc: 'OC', dl: 'DL', pt: 'PT' } as const;
 /** Every row is this tall, so the list can jump and scroll thousands without measuring. */
 export const ROW_HEIGHT = 54;
 

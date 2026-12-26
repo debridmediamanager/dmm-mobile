@@ -194,7 +194,7 @@ describe('magnet and library boundaries', () => {
 		expect(bulkBlocker('reinsert', [])?.title).toBe('Nothing to reinsert');
 		expect(bulkBlocker('reinsert', [])?.message).not.toMatch(/Premiumize/);
 		// Rows that cannot be reinserted keep the provider explanation.
-		expect(bulkBlocker('reinsert', [item({ provider: 'pm', reinsertable: false })])?.message).toMatch(/Premiumize, Offcloud and Debrid-Link have no reinsert/);
+		expect(bulkBlocker('reinsert', [item({ provider: 'pm', reinsertable: false })])?.message).toMatch(/Premiumize, Offcloud, Debrid-Link and put.io have no reinsert/);
 		expect(bulkBlocker('delete', [item({})])).toBeNull();
 		expect(bulkBlocker('reinsert', [item({ reinsertable: true })])).toBeNull();
 	});

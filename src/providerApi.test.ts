@@ -372,7 +372,7 @@ describe('sign-in account checks', () => {
 
 	it('accepts a premium Premiumize account and labels it by customer id', async () => {
 		vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ status: 'success', customer_id: '704233992', premium_until: 1821398400 }))));
-		await expect(validateCredential('pm', 'key')).resolves.toEqual({ label: '704233992' });
+		await expect(validateCredential('pm', 'key')).resolves.toEqual({ id: '704233992', label: '704233992' });
 	});
 });
 

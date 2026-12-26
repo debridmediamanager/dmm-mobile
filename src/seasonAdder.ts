@@ -1,5 +1,6 @@
 import type { LibraryItem, ProviderId, ProviderTokens } from './model';
 import { cachedOnOffcloud, cachedOnPremiumize, cachedOnTorBox } from './releaseProviders';
+import type { CachedProvider } from './releaseView';
 import type { UserTorrent } from './web/torrent/userTorrent';
 import { isVideo } from './web/utils/selectable';
 import { isRdBlockedName } from './web/utils/deInfringe';
@@ -26,7 +27,7 @@ export interface ShowSeasons {
 	lastEpisodeToAir?: { season_number: number; episode_number: number } | null;
 }
 export interface SeasonPlan {
-	provider: ProviderId;
+	provider: CachedProvider;
 	entries: SeasonPlanEntry[];
 	summary: ReturnType<typeof summarisePlan>;
 }
@@ -60,7 +61,7 @@ async function servable(answers: SeasonAnswer[], provider: ProviderId, keys: Pro
 	return mapCandidates(answers, (row) => (cached.has(lower(row.hash)) ? { ...row, videoCount: cached.get(lower(row.hash)) ?? row.videoCount } : null));
 }
 
-export async function planSeasons(show: ShowSeasons, provider: ProviderId, items: readonly LibraryItem[], keys: ProviderTokens, seasonsOf: AskSeasons, ask: AskCached = askCached): Promise<SeasonPlan> {
+export async function planSeasons(show: ShowSeasons, provider: CachedProvider, items: readonly LibraryItem[], keys: ProviderTokens, seasonsOf: AskSeasons, ask: AskCached = askCached): Promise<SeasonPlan> {
 	const seasons = Object.keys(show.episodeCounts).map(Number).filter((season) => season > 0).sort((a, b) => a - b);
 	const aired = Object.fromEntries(seasons.map((season) => [season, airedEpisodeCount(season, show.episodeCounts[season], show.lastEpisodeToAir)]));
 	const library = items.filter((item) => item.provider === provider).map((item) => ({ id: `${provider}:${item.id}`, hash: item.hash, info: filenameParse(item.filename || item.title, true) }) as unknown as UserTorrent);

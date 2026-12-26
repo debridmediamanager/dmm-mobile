@@ -1,0 +1,320 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const store = vi.hoisted(() => new Map<string, string>());
+vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+vi.mock('expo-secure-store', () => ({
+	getItemAsync: vi.fn(async (key: string) => store.get(key) ?? null),
+	setItemAsync: vi.fn(async (key: string, value: string) => void store.set(key, value)),
+	deleteItemAsync: vi.fn(async (key: string) => void store.delete(key)),
+}));
+
+import { EasynewsAccount } from './easynews';
+import type { ProviderId } from './model';
+import { SavedAccounts, unionStates } from './savedAccounts';
+import { LibrarySession, type SessionApi } from './session';
+import { _resetSettingsCache } from './settings';
+import type { CredentialStorage } from './storage';
+import { LoginNotAccepted, type BrowserState, type BrowserStateApi, type SyncIdentity } from './sync';
+
+const storage = (): CredentialStorage => {
+	const values = new Map<ProviderId, string>();
+	return { get: async (p) => values.get(p) ?? null, set: async (p, t) => void values.set(p, t), remove: async (p) => void values.delete(p) };
+};
+/** Every token belongs to the account named by its first part: "ann-1" and "ann-2" are Ann's. */
+const api = (): SessionApi => ({
+	validateCredential: vi.fn(async (_provider: ProviderId, token: string) => {
+		if (token.startsWith('bad')) throw new Error('bad token');
+		const id = token.split('-')[0];
+		return { id, label: `${id}@example.com` };
+	}),
+	listLibrary: vi.fn(async (provider: ProviderId, token: string) => [{ id: `${provider}:${token}`, provider, title: token } as never]),
+	getLibraryDetail: vi.fn(),
+	resolveFile: vi.fn(),
+	addMagnet: vi.fn(),
+	deleteLibraryItem: vi.fn(),
+	selectRealDebridFiles: vi.fn(),
+	renewCredential: vi.fn(async (_provider, credential) => ({ ...credential, token: `${credential.refresh}-minted`, expiresAt: Date.now() + 3600_000 })),
+	addTorrentFile: vi.fn(),
+	addWebDownload: vi.fn(),
+	reinsertItem: vi.fn(),
+	findRealDebridUncached: vi.fn(),
+});
+
+/** DMM's store: a state per login, as /api/browser-state keeps it. Logins in `refused` get its 401. */
+const dmm = (rows: Record<string, BrowserState> = {}) => {
+	const refused = new Set<string>();
+	const rowOf = (identity: SyncIdentity) => {
+		const token = 'apiKey' in identity ? identity.apiKey : identity.refreshToken;
+		if (refused.has(token)) throw new LoginNotAccepted('401');
+		return `${identity.service}:${token.split('-')[0]}`;
+	};
+	const sync: BrowserStateApi = {
+		restore: vi.fn(async (identity) => (rows[rowOf(identity)] ? { ...rows[rowOf(identity)] } : null)),
+		save: vi.fn(async (identities, state) => {
+			for (const identity of identities) rows[rowOf(identity)] = { ...state };
+		}),
+	};
+	return { rows, refused, sync };
+};
+const settle = () => vi.advanceTimersByTimeAsync(5000);
+const ids = (state: BrowserState | undefined, provider = 'rd') => (JSON.parse(state?.[`dmm:accounts:${provider}`] ?? '[]') as { id: string }[]).map((entry) => entry.id);
+
+/** DMM's /api/sponsor/link and /api/easynews/*. */
+const server = () => {
+	const calls: { path: string; body: Record<string, unknown> }[] = [];
+	vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+		const path = new URL(url).pathname;
+		const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+		calls.push({ path, body });
+		if (path === '/api/sponsor/link') return Response.json({ isSponsor: true, token: 'SPONSORTOKEN', expiresIn: 7 * 86400 });
+		if (path.startsWith('/api/easynews/')) return body.password === 'right' ? Response.json(path.endsWith('search') ? { results: [{ path: 'a.mkv/b.mkv', title: 'b', size: 1, sig: 's' }] } : path.endsWith('link') ? { url: 'https://dl.example.com/x' } : { ok: true }) : Response.json({ error: 'Easynews rejected the username or password' }, { status: 401 });
+		throw new Error(`unexpected ${path}`);
+	}));
+	return calls;
+};
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	store.clear();
+	_resetSettingsCache();
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+describe('saved accounts', () => {
+	it('parks the current account when another is added, and switches back, in the format DMM web reads', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', { token: 'ann-1', refresh: 'ann-code', clientId: 'C', clientSecret: 'S', expiresAt: Date.now() + 3600_000 });
+		await session.addAccount('rd', 'bob-1');
+		await session.refreshProvider('rd');
+		expect(session.snapshot().labels.rd).toBe('bob@example.com');
+		expect(session.savedAccounts('rd')).toEqual([{ id: 'ann', label: 'ann', savedAt: expect.any(Number), keys: { 'rd:clientId': '"C"', 'rd:clientSecret': '"S"', 'rd:refreshToken': '"ann-code"' } }]);
+		await settle();
+		expect(rows['rd:bob']['rd:accessToken']).toBe('"bob-1"');
+		expect(ids(rows['rd:bob'])).toEqual(['ann']);
+
+		await session.switchAccount('rd', 'ann');
+		expect(session.snapshot().items).toEqual([]);
+		expect(session.snapshot().labels.rd).toBe('ann@example.com');
+		expect(session.savedAccounts('rd').map((entry) => entry.id)).toEqual(['bob']);
+		await settle();
+		expect(rows['rd:ann']['rd:refreshToken']).toBe('"ann-code"');
+		expect(ids(rows['rd:ann'])).toEqual(['bob']);
+	});
+
+	it('keeps the current account when the other sign-in fails', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await expect(session.addAccount('tb', 'bad')).rejects.toThrow('bad token');
+		expect(session.snapshot().labels.tb).toBe('ann@example.com');
+		expect(session.savedAccounts('tb')).toEqual([]);
+		await settle();
+		expect(rows['tb:ann']).toEqual({ 'tb:apiKey': '"ann-1"' });
+	});
+
+	it('parks nobody when the same account signs in again', async () => {
+		const session = new LibrarySession(storage(), api(), dmm().sync);
+		await session.connect('tb', 'ann-1');
+		await session.addAccount('tb', 'ann-2');
+		expect(session.savedAccounts('tb')).toEqual([]);
+	});
+
+	it('refuses to park a login nobody can name, as DMM web does', async () => {
+		const provider = api();
+		vi.mocked(provider.validateCredential).mockResolvedValue({ label: 'x' });
+		const session = new LibrarySession(storage(), provider, dmm().sync);
+		await session.connect('tb', 'ann-1');
+		await expect(session.addAccount('tb', 'bob-1')).rejects.toThrow('Disconnect it first');
+		expect(session.snapshot().connected.tb).toBe(true);
+	});
+
+	it("takes DMM web's accounts, and saves its change beside entries it cannot read and accounts added meanwhile", async () => {
+		const entry = (id: string) => ({ id, label: id, keys: { 'tb:apiKey': `"${id}-1"` }, savedAt: 1 });
+		const odd = { format: 2, who: 'later' };
+		const { rows, sync } = dmm({ 'tb:ann': { 'tb:apiKey': '"ann-1"', 'dmm:accounts:tb': JSON.stringify([entry('bob'), odd]), 'dmm:accounts:zz': 'not a list', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		expect(session.savedAccounts('tb').map((account) => account.id)).toEqual(['bob']);
+		rows['tb:ann']['dmm:accounts:tb'] = JSON.stringify([entry('bob'), odd, entry('cat')]);
+		await session.forgetAccount('tb', 'bob');
+		await settle();
+		expect(JSON.parse(rows['tb:ann']['dmm:accounts:tb'])).toEqual([odd, entry('cat')]);
+		expect(rows['tb:ann']).toMatchObject({ 'dmm:accounts:zz': 'not a list', 'settings:unknown': '1' });
+	});
+
+	it('carries what is saved behind the old account over to the new one', async () => {
+		const { rows, sync } = dmm({ 'tb:ann': { 'tb:apiKey': '"ann-1"', 'trakt:accessToken': '"T"', 'trakt:refreshToken': '"R"', 'settings:unknown': '1', 'en:account': '{"username":"u","password":"p"}' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await session.addAccount('tb', 'bob-1');
+		await settle();
+		expect(rows['tb:bob']).toMatchObject({ 'tb:apiKey': '"bob-1"', 'settings:unknown': '1', 'trakt:refreshToken': '"R"', 'en:account': '{"username":"u","password":"p"}' });
+	});
+
+	it('leaves put.io accounts to the provider that carries them', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await session.connect('pt', 'ann-1');
+		await session.addAccount('pt', 'bob-1');
+		await settle();
+		expect(rows).toEqual({ 'ad:ann': { 'ad:apiKey': '"ann-1"', 'pt:accessToken': '"bob-1"', 'dmm:accounts:pt': expect.any(String) } });
+		expect(ids(rows['ad:ann'], 'pt')).toEqual(['ann']);
+	});
+
+	it('survives a restart, and keeps a change made while a save was on its way', async () => {
+		const accounts = new SavedAccounts();
+		const bob = { id: 'bob', label: 'bob', keys: {}, savedAt: 1 };
+		await accounts.park('rd', bob);
+		const sent = accounts.pending();
+		const state = accounts.apply({});
+		await accounts.park('rd', { ...bob, id: 'cat' });
+		await accounts.saved(state, sent);
+		const again = new SavedAccounts();
+		await again.load();
+		expect(again.list('rd').map((entry) => entry.id)).toEqual(['bob', 'cat']);
+		expect(ids(again.apply({}))).toEqual(['cat']);
+	});
+
+	it('joins two lists by account', () => {
+		const list = (...of: string[]) => ({ 'dmm:accounts:rd': JSON.stringify(of.map((id) => ({ id }))) });
+		expect(ids(unionStates(list('a', 'b'), list('b', 'c')))).toEqual(['a', 'b', 'c']);
+	});
+});
+
+describe('saving across logins', () => {
+	it('does not overwrite what a new login could not read yet', async () => {
+		// A provider's outage reads as a refused login at DMM: the row behind it is unread, not empty.
+		const { rows, refused, sync } = dmm({ 'ad:ann': { 'ad:apiKey': '"ann-0"', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		refused.add('ann-9');
+		await session.connect('ad', 'ann-9');
+		await settle();
+		expect(rows['ad:ann']).toEqual({ 'ad:apiKey': '"ann-0"', 'settings:unknown': '1' });
+		expect(rows['tb:ann']).toMatchObject({ 'ad:apiKey': '"ann-9"' });
+		refused.clear();
+		session.schedulePush();
+		await settle();
+		expect(rows['ad:ann']).toEqual({ 'ad:apiKey': '"ann-9"', 'tb:apiKey': '"ann-1"', 'settings:unknown': '1' });
+	});
+
+	it("keeps another login's saved state when the first login has none", async () => {
+		const { rows, sync } = dmm({ 'tb:ann': { 'tb:apiKey': '"ann-1"', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		// Real-Debrid is asked first and has nothing saved.
+		await session.connect('rd', 'ann-2');
+		await settle();
+		expect(rows['tb:ann']).toEqual({ 'tb:apiKey': '"ann-1"', 'rd:accessToken': '"ann-2"', 'settings:unknown': '1' });
+	});
+});
+
+describe('guest mode', () => {
+	it('opens the app with the DMM API key alone and brings back what is saved behind it', async () => {
+		server();
+		const { rows, sync } = dmm({ 'dmm:key': { 'dmm:apiKey': '"key-1"', 'settings:unknown': '1' } });
+		const session = new LibrarySession(storage(), api(), sync);
+		expect(session.snapshot().guest).toBe(false);
+		await session.sponsor!.link('key-1');
+		expect(session.snapshot().guest).toBe(true);
+		await settle();
+		expect(sync.restore).toHaveBeenCalledWith({ service: 'dmm', apiKey: 'key-1' });
+		expect(rows['dmm:key']).toMatchObject({ 'dmm:apiKey': '"key-1"', 'settings:unknown': '1' });
+		// A debrid login ends it and keeps the key.
+		await session.connect('ad', 'ann-1');
+		expect(session.snapshot().guest).toBe(false);
+		await settle();
+		expect(rows['ad:ann']).toMatchObject({ 'ad:apiKey': '"ann-1"', 'dmm:apiKey': '"key-1"' });
+	});
+
+	it('names the library with the DMM key only after every debrid login', async () => {
+		server();
+		const session = new LibrarySession(storage(), api(), dmm().sync);
+		await session.connect('rd', 'ann-1');
+		await session.connect('pt', 'ann-1');
+		await session.connect('ad', 'ann-1');
+		await session.sponsor!.link('key-1');
+		expect(session.titleIdentities().map((identity) => identity.service)).toEqual(['ad', 'rd', 'dmm']);
+	});
+
+	it('opens with Easynews alone, which saves nothing at DMM', async () => {
+		server();
+		const { sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.easynews!.signIn(' ann ', 'right');
+		await settle();
+		expect([session.snapshot().guest, session.titleIdentities()]).toEqual([true, []]);
+		expect(sync.save).not.toHaveBeenCalled();
+		await session.easynews!.signOut();
+		await settle();
+		expect(session.snapshot().guest).toBe(false);
+	});
+
+	it('leaves nothing of one person to the next once everything is signed out', async () => {
+		server();
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await session.addAccount('tb', 'bob-1');
+		await session.easynews!.signIn('ann', 'right');
+		await session.sponsor!.link('key-1');
+		await settle();
+		await session.disconnect('tb');
+		await settle();
+		expect(session.snapshot()).toMatchObject({ guest: false, connected: { tb: false } });
+		expect([session.sponsor!.apiKey, session.easynews!.username, session.savedAccounts('tb')]).toEqual([null, null, []]);
+		await session.connect('ad', 'eve-1');
+		await settle();
+		expect(rows['ad:eve']).toEqual({ 'ad:apiKey': '"eve-1"' });
+		// The first person's copy at DMM stays behind their own logins.
+		expect(ids(rows['tb:bob'], 'tb')).toEqual(['ann']);
+	});
+});
+
+describe('Easynews', () => {
+	it('keeps a login only once Easynews took it, saves it as DMM web does, and searches with it', async () => {
+		const calls = server();
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await expect(session.easynews!.signIn('ann', 'wrong')).rejects.toThrow('rejected the username or password');
+		expect(session.easynews!.username).toBeNull();
+		await expect(session.easynews!.search({ title: 'X' })).rejects.toThrow('Sign in to Easynews');
+		await session.easynews!.signIn('ann', 'right');
+		await settle();
+		expect(JSON.parse(rows['tb:ann']['en:account'])).toEqual({ username: 'ann', password: 'right' });
+		const [result] = await session.easynews!.search({ title: 'Severance', seasonNum: 2, countries: ['US'] });
+		expect(calls.at(-1)).toEqual({ path: '/api/easynews/search', body: { title: 'Severance', seasonNum: 2, countries: ['US'], username: 'ann', password: 'right' } });
+		expect(await session.easynews!.link(result)).toBe('https://dl.example.com/x');
+		expect(calls.at(-1)?.body).toEqual({ path: 'a.mkv/b.mkv', username: 'ann', password: 'right' });
+		await session.easynews!.signOut();
+		await settle();
+		expect(rows['tb:ann']['en:account']).toBeUndefined();
+	});
+
+	it('takes a password changed on DMM web, but not one older than a sign-in here, nor one signed out here', async () => {
+		const saved = (password: string) => ({ 'en:account': JSON.stringify({ username: 'ann', password }) });
+		const send = vi.fn(async () => ({ status: 200, data: { ok: true } }));
+		const account = new EasynewsAccount(() => undefined, send);
+		await account.signIn('ann', 'new');
+		await account.adopt(saved('old'));
+		expect(account.state()).toEqual(saved('new'));
+		await account.saved(account.state());
+		expect(account.state()).toEqual({});
+		await account.adopt(saved('newer'));
+		await account.search({ title: 'X' });
+		expect(send).toHaveBeenLastCalledWith('/api/easynews/search', { title: 'X', username: 'ann', password: 'newer' });
+		await account.signOut();
+		await account.adopt(saved('newer'));
+		expect(account.username).toBeNull();
+	});
+});
+

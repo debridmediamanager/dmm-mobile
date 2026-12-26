@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, FlatList, Image, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -9,8 +9,10 @@ import type { RootStackParamList } from '../navigation';
 import { animeSlug } from '../search';
 import { useAppTheme } from '../theme';
 import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, Screen, SearchField, styles, type IconName } from '../ui';
+import { webPrefs } from '../webPrefs';
 import { useLibraryTitles } from './hooks';
 import { PosterGrid, TvHeading } from './ListsScreen';
+import { ListButton } from './OtherListScreen';
 import { PosterCard } from './TitlesView';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
@@ -59,6 +61,7 @@ export function ExploreScreen({ navigation }: NativeStackScreenProps<RootStackPa
 	const theme = useAppTheme();
 	const [typed, setTyped] = useState('');
 	const word = typed.trim().toLowerCase();
+	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
 	const topics = word ? TOPICS.filter((topic) => topic.includes(word)) : TOPICS;
 	const open = (source: ShelfSource, title: string) => navigation.navigate('Shelves', { source, title });
 	const heading = (text: string) => <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 16, fontWeight: '700', paddingHorizontal: PADDING, paddingTop: 16, paddingBottom: 8 }}>{text}</Text>;
@@ -70,7 +73,7 @@ export function ExploreScreen({ navigation }: NativeStackScreenProps<RootStackPa
 				<HubRow preferred icon="update" title="Recently updated" detail="Titles with new releases" onPress={() => open({ type: 'recent' }, 'Recently updated')} />
 				<HubRow icon="movie-open-outline" title="Movies" detail="Trakt's popular, trending and coming soon" onPress={() => navigation.navigate('Browse', { kind: 'movies' })} />
 				<HubRow icon="television-classic" title="Shows" detail="Trakt's popular, trending and coming soon" onPress={() => navigation.navigate('Browse', { kind: 'shows' })} />
-				<HubRow icon="star-four-points-outline" title="Anime" detail="Recently updated seasons, films and OVAs" onPress={() => navigation.navigate('Anime')} />
+				{webPrefs.on('hideAnime') ? null : <HubRow icon="star-four-points-outline" title="Anime" detail="Recently updated seasons, films and OVAs" onPress={() => navigation.navigate('Anime')} />}
 				<HubRow icon="send-outline" title="Transfers" detail="What is on its way to Real-Debrid" onPress={() => navigation.navigate('Transfers')} />
 				<HubRow icon="hand-heart-outline" title="Requests" detail="Ask for a release, or send one" onPress={() => navigation.navigate('Requests')} />
 				<HubRow icon="bookmark-check-outline" title="Wanted" detail="Titles your zurg fetches" onPress={() => navigation.navigate('Wanted')} />
@@ -185,6 +188,7 @@ export function TitleExtras({ imdbId, kind }: { imdbId: string; kind: 'movie' | 
 	const people = details.data?.people ?? [];
 	return (
 		<View style={{ marginHorizontal: -16, paddingBottom: 12 }}>
+			<View style={{ paddingHorizontal: 16 }}><ListButton imdbId={imdbId} kind={kind} /></View>
 			{details.data && (details.data.facts.length || details.data.genres.length) ? <Text style={{ color: theme.muted, fontSize: 13, paddingHorizontal: 16, paddingTop: 14 }}>{[...details.data.facts, ...details.data.genres].join(' · ')}</Text> : null}
 			{people.length ? (
 				<View style={{ paddingTop: 16 }}>

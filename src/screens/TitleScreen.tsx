@@ -17,7 +17,7 @@ import { useOpenCopy, useWatch } from './hooks';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Title'>;
 
-const SHORT = { rd: 'RD', ad: 'AD', tb: 'TB', pm: 'PM', oc: 'OC', dl: 'DL' } as const;
+const SHORT = { rd: 'RD', ad: 'AD', tb: 'TB', pm: 'PM', oc: 'OC', dl: 'DL', pt: 'PT' } as const;
 const fileBase = (name: string) => name.split('/').pop() ?? name;
 /** Facts joined so a line breaks only between them, never inside "DV P8.1 + HDR10" or "Subs EN, ES +3". */
 const factLine = (facts: string[]) => facts.map((fact) => fact.replace(/ /g, '\u00a0')).join('\u00a0· ');

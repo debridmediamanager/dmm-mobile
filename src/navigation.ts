@@ -14,6 +14,8 @@ export type RootStackParamList = {
 	Lists: undefined;
 	/** One of them as posters. */
 	List: { tracker: Tracker; id: string };
+	/** Trakt's collection, Simkl's custom lists, or one of those: read when opened. */
+	OtherList: { source: 'collection' } | { source: 'custom'; id?: number; name?: string };
 	/** DMM web's Movies or Shows page: Trakt's public lists as posters. */
 	Browse: { kind: 'movies' | 'shows' };
 	/** DMM web's browse hub: genres, topics, recently updated, anime. */
@@ -36,6 +38,8 @@ export type RootStackParamList = {
 	WantedHistory: { id: string; title: string };
 	/** Your shows' episodes: the last 7 days and the next 30. */
 	Calendar: undefined;
+	/** Every show's episodes, DMM web's /calendar: the last 7 days and the next 7. */
+	Schedule: undefined;
 	/** The built-in player: a resolved link to one file of `item`, whose files are listed. `at` (ms) starts there without asking (another version of what played); `sleep` is a running sleep timer's time. */
 	Player: { url: string; item: LibraryItem; fileId: string; resume?: boolean; at?: number; sleep?: number };
 };

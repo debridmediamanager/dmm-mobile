@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
 import { useApp } from '../AppContext';
 import { callDmm, errorText } from '../dmmCall';
-import { PROVIDER_META, PROVIDERS, type ProviderId } from '../model';
+import { PROVIDER_META, PROVIDERS } from '../model';
 import { searchToken } from '../searchToken';
 import { describePlan, planSeasons, runSeasonPlan, type AskSeasons, type SeasonPlan, type ShowSeasons } from '../seasonAdder';
+import { hasCache, type CachedProvider } from '../releaseView';
 import { useAppTheme } from '../theme';
 import { webPrefs } from '../webPrefs';
 import { Sheet, SmallButton } from './dmmParts';
@@ -22,14 +23,14 @@ export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose
 	useEffect(() => () => {
 		stop.current = true;
 	}, []);
-	const providers = PROVIDERS.filter((provider) => snapshot.connected[provider]);
+	const providers = PROVIDERS.filter(hasCache).filter((provider) => snapshot.connected[provider]);
 
 	const ask: AskSeasons = async (seasons, mode) => {
 		const [key, solution] = await searchToken.get();
 		const body = await callDmm(`/api/torrents/tv-seasons?imdbId=${show.imdbId}&seasons=${seasons.join(',')}&mode=${mode}&maxSize=${webPrefs.get('episodeMaxSize')}&dmmProblemKey=${encodeURIComponent(key)}&solution=${encodeURIComponent(solution)}`);
 		return body.seasons ?? [];
 	};
-	const prepare = async (provider: ProviderId) => {
+	const prepare = async (provider: CachedProvider) => {
 		setPhase('planning');
 		try {
 			const made = await planSeasons(show, provider, snapshot.items, await searchLogins.keys(), ask);

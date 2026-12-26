@@ -1,0 +1,372 @@
+{
+	"capturedAt": "2026-12-26",
+	"path": "/api/calendar?start=2026-12-19&days=14",
+	"status": 200,
+	"body": {
+		"range": {
+			"start": "2026-12-19",
+			"days": 14
+		},
+		"days": [
+			{
+				"date": "2026-12-25",
+				"items": [
+					{
+						"title": "Very Important People",
+						"season": 4,
+						"episode": 2,
+						"firstAired": "2026-12-25T00:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt30468994",
+							"slug": "very-important-people-2023",
+							"tmdb": 240735,
+							"tvdb": 440147,
+							"trakt": 216182
+						},
+						"network": "Dropout",
+						"country": "us"
+					},
+					{
+						"title": "Wheel of Fortune",
+						"season": 44,
+						"episode": 79,
+						"firstAired": "2026-12-25T00:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt0072584",
+							"slug": "wheel-of-fortune",
+							"tmdb": 2778,
+							"tvdb": 76573,
+							"trakt": 2760
+						},
+						"network": "Syndication",
+						"country": "us"
+					},
+					{
+						"title": "Jeopardy!",
+						"season": 2026,
+						"episode": 221,
+						"firstAired": "2026-12-25T00:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt0159881",
+							"slug": "jeopardy",
+							"tmdb": 2912,
+							"tvdb": 77075,
+							"trakt": 2893
+						},
+						"network": "Syndication",
+						"country": "us"
+					},
+					{
+						"title": "Nocturne",
+						"season": 1,
+						"episode": 10,
+						"firstAired": "2026-12-25T02:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt26598805",
+							"slug": "nocturne",
+							"tmdb": 292741,
+							"tvdb": 430654,
+							"trakt": 287248
+						},
+						"network": "Apple TV",
+						"country": "us"
+					},
+					{
+						"title": "Canada's Drag Race",
+						"season": 7,
+						"episode": 6,
+						"firstAired": "2026-12-25T02:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt11382554",
+							"slug": "canada-s-drag-race",
+							"tmdb": 94038,
+							"tvdb": 366049,
+							"trakt": 153278
+						},
+						"network": "Crave",
+						"country": "ca"
+					},
+					{
+						"title": "TNA iMPACT!",
+						"season": 23,
+						"episode": 52,
+						"firstAired": "2026-12-25T02:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt0421463",
+							"slug": "tna-impact",
+							"tmdb": 4638,
+							"tvdb": 264684,
+							"trakt": 4614
+						},
+						"network": "Urban America Television",
+						"country": "us"
+					},
+					{
+						"title": "The Demon Hunter",
+						"season": 1,
+						"episode": 109,
+						"firstAired": "2026-12-25T02:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt27497430",
+							"slug": "the-demon-hunter",
+							"tmdb": 229192,
+							"tvdb": 436384,
+							"trakt": 206987
+						},
+						"network": "Youku",
+						"country": "cn"
+					},
+					{
+						"title": "Super Wings",
+						"season": 23,
+						"episode": 19,
+						"firstAired": "2026-12-25T04:30:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt3600266",
+							"slug": "super-wings",
+							"tmdb": 71026,
+							"tvdb": 295184,
+							"trakt": 98780
+						},
+						"network": "Tencent Video",
+						"country": "kr"
+					},
+					{
+						"title": "Harry Potter",
+						"season": 1,
+						"episode": 1,
+						"firstAired": "2026-12-25T05:00:00.000Z",
+						"isPremiere": true,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt13918446",
+							"slug": "harry-potter",
+							"tmdb": 224377,
+							"tvdb": 433637,
+							"trakt": 204167
+						},
+						"network": "HBO",
+						"country": "us"
+					}
+				]
+			},
+			{
+				"date": "2026-12-26",
+				"items": [
+					{
+						"title": "Very Important People",
+						"season": 0,
+						"episode": 45,
+						"firstAired": "2026-12-26T00:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt30468994",
+							"slug": "very-important-people-2023",
+							"tmdb": 240735,
+							"tvdb": 440147,
+							"trakt": 216182
+						},
+						"network": "Dropout",
+						"country": "us"
+					},
+					{
+						"title": "Wheel of Fortune",
+						"season": 44,
+						"episode": 80,
+						"firstAired": "2026-12-26T00:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt0072584",
+							"slug": "wheel-of-fortune",
+							"tmdb": 2778,
+							"tvdb": 76573,
+							"trakt": 2760
+						},
+						"network": "Syndication",
+						"country": "us"
+					},
+					{
+						"title": "Jeopardy!",
+						"season": 2026,
+						"episode": 222,
+						"firstAired": "2026-12-26T00:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt0159881",
+							"slug": "jeopardy",
+							"tmdb": 2912,
+							"tvdb": 77075,
+							"trakt": 2893
+						},
+						"network": "Syndication",
+						"country": "us"
+					},
+					{
+						"title": "The Promised Land",
+						"season": 2,
+						"episode": 4,
+						"firstAired": "2026-12-26T01:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt21444192",
+							"slug": "the-promised-land-2024",
+							"tmdb": 256560,
+							"tvdb": 451065,
+							"trakt": 243807
+						},
+						"network": "Angel",
+						"country": "us"
+					},
+					{
+						"title": "P-Valley",
+						"season": 3,
+						"episode": 5,
+						"firstAired": "2026-12-26T01:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt9340526",
+							"slug": "p-valley",
+							"tmdb": 87017,
+							"tvdb": 356405,
+							"trakt": 161894
+						},
+						"network": "STARZ",
+						"country": "us"
+					},
+					{
+						"title": "Smartypants",
+						"season": 3,
+						"episode": 15,
+						"firstAired": "2026-12-26T01:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt32230839",
+							"slug": "smartypants",
+							"tmdb": 250251,
+							"tvdb": 448246,
+							"trakt": 232807
+						},
+						"network": "Dropout",
+						"country": "us"
+					}
+				]
+			},
+			{
+				"date": "2026-12-31",
+				"items": [
+					{
+						"title": "Wheel of Fortune",
+						"season": 44,
+						"episode": 83,
+						"firstAired": "2026-12-31T00:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt0072584",
+							"slug": "wheel-of-fortune",
+							"tmdb": 2778,
+							"tvdb": 76573,
+							"trakt": 2760
+						},
+						"network": "Syndication",
+						"country": "us"
+					},
+					{
+						"title": "Jeopardy!",
+						"season": 2026,
+						"episode": 225,
+						"firstAired": "2026-12-31T00:00:00.000Z",
+						"isPremiere": false,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt0159881",
+							"slug": "jeopardy",
+							"tmdb": 2912,
+							"tvdb": 77075,
+							"trakt": 2893
+						},
+						"network": "Syndication",
+						"country": "us"
+					},
+					{
+						"title": "Mayfair Witches",
+						"season": 3,
+						"episode": 1,
+						"firstAired": "2026-12-31T02:00:00.000Z",
+						"isPremiere": true,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt15428778",
+							"slug": "mayfair-witches",
+							"tmdb": 207863,
+							"tvdb": 413074,
+							"trakt": 197457
+						},
+						"network": "AMC",
+						"country": "us"
+					},
+					{
+						"title": "Expedition Unknown",
+						"season": 19,
+						"episode": 1,
+						"firstAired": "2026-12-31T02:00:00.000Z",
+						"isPremiere": true,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt4305162",
+							"slug": "expedition-unknown",
+							"tmdb": 61833,
+							"tvdb": 280316,
+							"trakt": 82067
+						},
+						"network": "Travel Channel",
+						"country": "us"
+					},
+					{
+						"title": "The Day",
+						"season": 1,
+						"episode": 1,
+						"firstAired": "2026-12-31T05:00:00.000Z",
+						"isPremiere": true,
+						"source": "trakt",
+						"ids": {
+							"imdb": "tt43630561",
+							"slug": "the-day-330004",
+							"tmdb": 339650,
+							"tvdb": 476597,
+							"trakt": 330004
+						},
+						"network": "Paramount+",
+						"country": "us"
+					}
+				]
+			}
+		],
+		"tmdb": {
+			"airingToday": [],
+			"onTheAir": []
+		}
+	}
+}

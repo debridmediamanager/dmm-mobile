@@ -164,8 +164,8 @@ function MainTabs({ navigation }: NativeStackScreenProps<RootStackParamList, 'Ma
 export function AppNavigation() {
 	const theme = useAppTheme();
 	const { ready, startupError, snapshot } = useApp();
-	// Sign-in comes first; a storage error stays on the tabs so its Retry banner is reachable.
-	const needsSignIn = ready && !startupError && !PROVIDERS.some((provider) => snapshot.connected[provider]);
+	// Sign-in comes first, with a debrid login or, on Android, the DMM API key or Easynews alone (a guest); a storage error stays on the tabs so its Retry banner is reachable.
+	const needsSignIn = ready && !startupError && !snapshot.guest && !PROVIDERS.some((provider) => snapshot.connected[provider]);
 	const navigationTheme = theme.dark ? NavigationDarkTheme : NavigationDefaultTheme;
 	return (
 		<TvScale>
@@ -198,6 +198,8 @@ export function AppNavigation() {
 						{discovery ? <Stack.Screen name="Wanted" component={discovery.WantedScreen} options={{ title: 'Wanted', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="WantedLists" component={discovery.WantedListsScreen} options={{ title: 'Followed lists', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="WantedHistory" component={discovery.WantedHistoryScreen} options={({ route }) => ({ title: route.params.title, headerShown: !Platform.isTV })} /> : null}
+						{discovery ? <Stack.Screen name="Schedule" component={discovery.ScheduleScreen} options={{ title: 'All shows', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="OtherList" component={discovery.OtherListScreen} options={{ title: '', headerShown: !Platform.isTV }} /> : null}
 						<Stack.Screen name="Calendar" component={CalendarScreen} options={{ title: 'Calendar', headerShown: !Platform.isTV }} />
 						<Stack.Screen name="Player" component={PlayerScreen} options={PLAYER_SCREEN} />
 					</>

@@ -5,7 +5,7 @@ import { useApp } from '../AppContext';
 import { PROVIDER_META, PROVIDERS, type LibraryItem, type ProviderId } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { ReleaseSearch, SearchUnavailable, type ReleasePart, type ReleaseTarget } from '../releaseSearch';
-import { animeChips, availableOn, fileToPlay, heldByHash, isAnimeShow, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type PartChip } from '../releaseView';
+import { animeChips, availableOn, fileToPlay, hasCache, heldByHash, isAnimeShow, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type PartChip } from '../releaseView';
 import { reportMany, reportRelease, seeders, withLogin, type ReportReason } from '../releaseReports';
 import { dmmPageUrl } from '../search';
 import { searchToken } from '../searchToken';
@@ -41,7 +41,7 @@ import { useCachedAdd } from './useCachedAdd';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
-const SHORT = { rd: 'RD', ad: 'AD', tb: 'TB', pm: 'PM', oc: 'OC', dl: 'DL' } as const;
+const SHORT = { rd: 'RD', ad: 'AD', tb: 'TB', pm: 'PM', oc: 'OC', dl: 'DL', pt: 'PT' } as const;
 const SELECTS: [ReleaseTermKind, string][] = [['size', 'Size'], ['quality', 'Quality'], ['codec', 'Codec'], ['hdr', 'HDR']];
 /** An add shows in the provider's list within seconds; past this it is downloading, or the provider is slow. */
 const LISTED_WITHIN_MS = 15_000;
@@ -393,7 +393,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			<View style={{ paddingHorizontal: PADDING }}><SearchField accessibilityLabel="Filter releases" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={(text) => setQuery(text.toLowerCase())} /></View>
 			<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING }}>
 				{bestMatch ? <FilterButton label="Best match" active={bestFirst} onPress={() => setBestFirst(!bestFirst)} /> : null}
-				{[...providers.map((provider) => [`is:${provider}`, `${SHORT[provider]} cached`]), ...(providers.length > 1 ? [['is:cached', 'Any cached']] : [])].map(([token, label]) => <FilterButton key={token} label={label} active={hasAvailabilityToken(query, token)} onPress={() => setQuery(toggleAvailabilityToken(query, token))} />)}
+				{[...providers.filter(hasCache).map((provider) => [`is:${provider}`, `${SHORT[provider]} cached`]), ...(providers.length > 1 ? [['is:cached', 'Any cached']] : [])].map(([token, label]) => <FilterButton key={token} label={label} active={hasAvailabilityToken(query, token)} onPress={() => setQuery(toggleAvailabilityToken(query, token))} />)}
 				{RESOLUTIONS.map((resolution) => <FilterButton key={resolution} label={resolution} active={hasResolutionToken(query, resolution)} onPress={() => setQuery(toggleResolutionToken(query, resolution))} />)}
 				{SELECTS.map(([kind, label]) => {
 					const current = chosenRelease(query, kind);

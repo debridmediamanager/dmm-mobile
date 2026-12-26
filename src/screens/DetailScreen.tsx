@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
-import { formatBytes, isVideoName } from '../core';
+import { deleteNote, formatBytes, isVideoName } from '../core';
 import { hashlistUrl } from '../share';
 import { openFileLink, playsBuiltIn } from '../player';
 import type { LibraryFile, LibraryItem } from '../model';
@@ -111,7 +111,7 @@ export function DetailScreen({ route, navigation }: Props) {
 
 	const confirmDelete = () => {
 		if (!item) return;
-		confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?`, () => {
+		confirmNativeAction('Delete?', `Remove “${item.title}” from ${PROVIDER_META[item.provider].label}?${deleteNote([item])}`, () => {
 			setAction('delete');
 			// Back to the library once it is gone; the "Item removed" state stays for a screen left open elsewhere.
 			void remove(item.provider, item.id).then(() => { setItem(undefined); if (mountedRef.current && navigation.canGoBack()) navigation.goBack(); }).catch((caught) => setError(caught instanceof Error ? caught.message : 'Could not remove this item.')).finally(() => setAction(''));
@@ -212,7 +212,8 @@ export function DetailScreen({ route, navigation }: Props) {
 					{/* A TV has no share sheet. */}
 					{Platform.isTV ? null : actionButton('share-variant', 'Magnet', 'Share item magnet', shareMagnet)}
 					{Platform.isTV ? null : actionButton('format-list-bulleted', 'Hash list', 'Share hash list link', shareHashlist)}
-					{item.files.length > 0 && !Platform.isTV ? actionButton('link-variant', action.startsWith('links:') ? `Links ${action.slice(6)}…` : 'Links', 'Share all file links', () => void shareAllLinks(), Boolean(action)) : null}
+					{/* A put.io link carries the account's own lasting token: fit for a player here, not for sending on. */}
+					{item.files.length > 0 && !Platform.isTV && item.provider !== 'pt' ? actionButton('link-variant', action.startsWith('links:') ? `Links ${action.slice(6)}…` : 'Links', 'Share all file links', () => void shareAllLinks(), Boolean(action)) : null}
 					{discovery?.canSendToRd(item, PROVIDERS.filter((provider) => snapshot.connected[provider])) ? actionButton('send-outline', discovery.SEND_LABEL, discovery.SEND_LABEL, () => setSending(true)) : null}
 					{item.reinsertable ? actionButton('restore', action === 'reinsert' ? 'Reinserting…' : 'Reinsert', 'Reinsert item', confirmReinsert, Boolean(action)) : null}
 					{actionButton('delete-outline', action === 'delete' ? 'Deleting…' : 'Delete', 'Delete item', confirmDelete, action === 'delete', theme.danger)}

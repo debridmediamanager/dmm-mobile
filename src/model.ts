@@ -1,4 +1,4 @@
-export const PROVIDERS = ['rd', 'ad', 'tb', 'pm', 'oc', 'dl'] as const;
+export const PROVIDERS = ['rd', 'ad', 'tb', 'pm', 'oc', 'dl', 'pt'] as const;
 
 export type ProviderId = (typeof PROVIDERS)[number];
 export type LibraryStatus = 'waiting' | 'downloading' | 'finished' | 'error';
@@ -56,6 +56,13 @@ export const PROVIDER_META: Record<ProviderId, ProviderMeta> = {
 		credentialLabel: 'API token',
 		color: '#38bdf8',
 		keyUrl: 'https://debrid-link.com/webapp/apikey',
+	},
+	pt: {
+		id: 'pt',
+		label: 'put.io',
+		credentialLabel: 'OAuth token',
+		color: '#d946ef',
+		keyUrl: 'https://help.put.io/en/articles/5972538-how-to-get-an-oauth-token-from-put-io',
 	},
 };
 

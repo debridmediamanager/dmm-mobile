@@ -1,8 +1,9 @@
 import type { ProviderId } from './model';
+import { checkPutioDeviceCode, DMM_PUTIO_APP_ID, isPutioRateLimited, PutioError, putioLinkUrl, requestPutioDeviceCode } from './web/services/putio';
 
 /**
  * Provider sign-in without a pasted key. Real-Debrid, Premiumize and Debrid-Link
- * use OAuth device codes, AllDebrid a PIN; TorBox and Offcloud have no such flow.
+ * use OAuth device codes, AllDebrid a PIN, put.io a link code; TorBox and Offcloud have no such flow.
  * The client ids are the public ones DMM web uses. A native app has no CORS, so
  * it talks to the providers directly instead of through DMM's OAuth proxies.
  */
@@ -24,7 +25,7 @@ const AD_POLL_SECONDS = 5;
 const RENEW_MARGIN_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 
-export const DEVICE_LOGIN_PROVIDERS = ['rd', 'ad', 'pm', 'dl'] as const;
+export const DEVICE_LOGIN_PROVIDERS = ['rd', 'ad', 'pm', 'dl', 'pt'] as const;
 export type DeviceLoginProvider = (typeof DEVICE_LOGIN_PROVIDERS)[number];
 export const supportsDeviceLogin = (provider: ProviderId): provider is DeviceLoginProvider =>
 	(DEVICE_LOGIN_PROVIDERS as readonly string[]).includes(provider);
@@ -40,6 +41,8 @@ export interface StoredCredential {
 	clientSecret?: string;
 	/** Account name shown in Accounts, so it survives a restart. */
 	label?: string;
+	/** The provider's own id of the account, by which saved accounts are told apart. */
+	id?: string;
 }
 
 export const parseCredential = (raw: string): StoredCredential => {
@@ -55,7 +58,7 @@ export const parseCredential = (raw: string): StoredCredential => {
 };
 
 export const serializeCredential = (credential: StoredCredential): string =>
-	credential.refresh || credential.expiresAt || credential.label ? JSON.stringify(credential) : credential.token;
+	credential.refresh || credential.expiresAt || credential.label || credential.id ? JSON.stringify(credential) : credential.token;
 
 export const needsRenewal = (credential: StoredCredential, now = Date.now()): boolean =>
 	Boolean(credential.refresh && credential.expiresAt && credential.expiresAt - RENEW_MARGIN_MS <= now);
@@ -241,6 +244,32 @@ async function renewDebridLink(credential: StoredCredential, now = Date.now()): 
 	return { ...credential, token, refresh: str(body.refresh_token) || credential.refresh, expiresAt: expiry(body.expires_in, now) };
 }
 
+/** DMM web's put.io app and its poll (src/pages/putio/login.tsx): a code lives an hour and its token does not expire. */
+async function startPutio(): Promise<DeviceLogin> {
+	let code: string;
+	try {
+		({ code } = await requestPutioDeviceCode(DMM_PUTIO_APP_ID));
+	} catch (error) {
+		throw new DeviceLoginError(error instanceof PutioError ? error.message : 'put.io did not start a sign-in.', 'invalid_response');
+	}
+	return {
+		provider: 'pt',
+		userCode: code,
+		verificationUrl: putioLinkUrl(code),
+		expiresIn: 3600,
+		interval: 5,
+		async poll() {
+			try {
+				const token = await checkPutioDeviceCode(code);
+				return token ? { token } : 'pending';
+			} catch (error) {
+				if (error instanceof PutioError && error.status === 404) throw new DeviceLoginError('That code expired before it was approved. Try again.', 'expired_token');
+				return isPutioRateLimited(error) ? 'slow_down' : 'pending';
+			}
+		},
+	};
+}
+
 export function startDeviceLogin(provider: DeviceLoginProvider): Promise<DeviceLogin> {
 	switch (provider) {
 		case 'rd':
@@ -251,6 +280,8 @@ export function startDeviceLogin(provider: DeviceLoginProvider): Promise<DeviceL
 			return startPremiumize();
 		case 'dl':
 			return startDebridLink();
+		case 'pt':
+			return startPutio();
 	}
 }
 

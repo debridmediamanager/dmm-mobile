@@ -10,7 +10,7 @@ import { createTvEpisodeReader } from './web/utils/tvEpisodes';
 
 const movie: ReleaseTarget = { kind: 'movie', imdbId: 'tt1', title: 'Film' };
 const season: ReleaseTarget = { kind: 'season', imdbId: 'tt2', title: 'Show', season: 2, episodeCounts: { 1: 3, 2: 3 }, seasonCount: 2, anime: false };
-const none = { rd: false, ad: false, tb: false, pm: false, oc: false, dl: false };
+const none = { rd: false, ad: false, tb: false, pm: false, oc: false, dl: false, pt: false };
 const row = (change: Partial<SearchResult>): SearchResult => ({ title: 'Film 1080p', fileSize: 1024, hash: 'a'.repeat(40), rdAvailable: false, adAvailable: false, tbAvailable: false, pmAvailable: false, ocAvailable: false, dlAvailable: false, files: [], noVideos: false, medianFileSize: 0, biggestFileSize: 0, videoCount: 0, ...change });
 const file = (id: string, name: string, size = 1e9): LibraryFile => ({ id, name, size, selected: true }) as LibraryFile;
 const item = { id: 'rd:1', provider: 'rd', filename: 'Show.S02', title: 'Show.S02', hash: 'a'.repeat(40), size: 3e9 } as LibraryItem;

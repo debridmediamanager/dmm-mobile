@@ -11,9 +11,13 @@ import { summarizeTvEpisodes, type TvEpisodeMatch } from './web/utils/tvEpisodes
 
 /** What the release page shows and decides, apart from drawing it. */
 
+/** Services that say what they hold ready. put.io does not: it takes a release and fetches it. */
+export type CachedProvider = Exclude<ProviderId, 'pt'>;
+export const hasCache = (provider: ProviderId): provider is CachedProvider => provider !== 'pt';
+
 /** Cached services in DMM web's order of preference for playing (its watchService.ts). */
 export const PLAY_ORDER: readonly ProviderId[] = ['rd', 'ad', 'tb', 'pm', 'oc', 'dl'];
-export const availableOn = (row: SearchResult, provider: ProviderId): boolean => Boolean(row[`${provider}Available`]);
+export const availableOn = (row: SearchResult, provider: ProviderId): boolean => provider !== 'pt' && Boolean(row[`${provider}Available`]);
 export const playsOn = (row: SearchResult, connected: Record<ProviderId, boolean>): ProviderId | null => PLAY_ORDER.find((provider) => connected[provider] && availableOn(row, provider)) ?? null;
 
 /** DMM web's order for the page: cached first, then by the size of what plays; the preferred ones first when asked. */

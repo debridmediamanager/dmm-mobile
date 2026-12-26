@@ -7,6 +7,7 @@ import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
 import type { TrackerSync } from '../trackerSync';
 import { EmptyState, Icon, Pressable, Screen, styles } from '../ui';
+import { discovery } from './discovery';
 import { useLibraryTitles, useTrackerLists } from './hooks';
 import { PosterCard } from './TitlesView';
 
@@ -25,12 +26,31 @@ function useRefresh(trackers: TrackerSync[]): [boolean, () => void] {
 	}];
 }
 
-const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'}`;
+export const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'}`;
 /** A TV has no header: the page names itself. */
 export const TvHeading = ({ title }: { title: string }) => {
 	const theme = useAppTheme();
 	return Platform.isTV ? <Text style={{ color: theme.text, fontSize: 20, fontWeight: '700', paddingHorizontal: PADDING, paddingTop: 6, paddingBottom: 6 }}>{title}</Text> : null;
 };
+
+/** A list's name and what is on it; a tap opens it. */
+export function ListRow({ name, detail, onPress }: { name: string; detail: string; onPress: () => void }) {
+	const theme = useAppTheme();
+	return (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel={[name, detail].filter(Boolean).join(', ')}
+			onPress={onPress}
+			style={({ pressed, focused }) => [styles.row, { minHeight: 58, paddingHorizontal: PADDING, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' }]}
+		>
+			<View style={{ flex: 1 }}>
+				<Text numberOfLines={1} style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}>{name}</Text>
+				{detail ? <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12.5 }}>{detail}</Text> : null}
+			</View>
+			<Icon name="chevron-right" size={22} color={theme.muted} />
+		</Pressable>
+	);
+}
 
 /** The connected trackers' lists, each with how much of it the library holds; one opens as posters. */
 export function ListsScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'Lists'>) {
@@ -52,27 +72,19 @@ export function ListsScreen({ navigation }: NativeStackScreenProps<RootStackPara
 					refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.accent} />}
 					contentContainerStyle={{ paddingBottom: 24 }}
 					renderSectionHeader={({ section }) => <Text accessibilityRole="header" style={{ color: theme.text, fontSize: 16, fontWeight: '700', paddingHorizontal: PADDING, paddingTop: 14, paddingBottom: 6 }}>{section.title}</Text>}
-					renderSectionFooter={({ section }) =>
-						section.data.length === 0 || section.tracker.error ? (
-							<Text style={{ color: section.tracker.error ? theme.danger : theme.muted, fontSize: 13, paddingHorizontal: PADDING, paddingBottom: 6 }}>{section.tracker.error || `Nothing on your ${section.title} lists yet.`}</Text>
-						) : null
-					}
+					renderSectionFooter={({ section }) => (
+						<>
+							{section.data.length === 0 || section.tracker.error ? (
+								<Text style={{ color: section.tracker.error ? theme.danger : theme.muted, fontSize: 13, paddingHorizontal: PADDING, paddingBottom: 6 }}>{section.tracker.error || `Nothing on your ${section.title} lists yet.`}</Text>
+							) : null}
+							{discovery ? <discovery.MoreLists tracker={section.tracker.api.id} /> : null}
+						</>
+					)}
 					renderItem={({ item: list, section }) => {
 						const held = list.items.filter((item) => library.has(item.imdbId)).length;
 						const detail = [count(list.items.length), held ? `${held.toLocaleString()} in your library` : '', list.owner ? `by ${list.owner}` : ''].filter(Boolean).join(' · ');
 						return (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={`${list.name}, ${detail}`}
-								onPress={() => navigation.navigate('List', { tracker: section.tracker.api.id, id: list.id })}
-								style={({ pressed, focused }) => [styles.row, { minHeight: 58, paddingHorizontal: PADDING, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' }]}
-							>
-								<View style={{ flex: 1 }}>
-									<Text numberOfLines={1} style={{ color: theme.text, fontSize: 15, fontWeight: '600' }}>{list.name}</Text>
-									<Text numberOfLines={1} style={{ color: theme.muted, fontSize: 12.5 }}>{detail}</Text>
-								</View>
-								<Icon name="chevron-right" size={22} color={theme.muted} />
-							</Pressable>
+							<ListRow name={list.name} detail={detail} onPress={() => navigation.navigate('List', { tracker: section.tracker.api.id, id: list.id })} />
 						);
 					}}
 				/>
