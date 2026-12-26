@@ -182,6 +182,30 @@ describe('search token', () => {
 		await expect(tokens(send, [tb]).get()).rejects.toThrow('That login was refused');
 	});
 
+	it('never hands the token of one login to the next, nor one still being asked for when the logins changed', async () => {
+		let logins: SyncIdentity[] = [tb];
+		const answers: (() => void)[] = [];
+		const send = vi.fn((identity: SyncIdentity) => new Promise<{ status: number; data: { token: string; hash: string } }>((resolve) => answers.push(() => resolve({ status: 200, data: { token: `for-${identity.service}`, hash: 'h' } }))));
+		const made = new SearchTokens(send, () => 0);
+		made.identities = () => logins;
+		const first = made.get();
+		answers.shift()!();
+		expect(await first).toEqual(['for-tb', 'h']);
+		logins = [];
+		await expect(made.get()).rejects.toThrow('Sign in');
+		logins = [pm];
+		const late = made.get();
+		logins = [tb, pm];
+		const next = made.get();
+		// The answer for the logins that are gone comes last, and must not replace the newer one.
+		answers.pop()!();
+		expect(await next).toEqual(['for-tb', 'h']);
+		answers.shift()!();
+		expect(await late).toEqual(['for-tb', 'h']);
+		expect(await made.get()).toEqual(['for-tb', 'h']);
+		expect(send).toHaveBeenCalledTimes(3);
+	});
+
 	it('says so when the server has no search for apps, without trying every login there', async () => {
 		const send = vi.fn(async () => ({ status: 405, data: null }));
 		await expect(tokens(send, [tb, pm]).get()).rejects.toMatchObject({ name: 'SearchUnavailable' });

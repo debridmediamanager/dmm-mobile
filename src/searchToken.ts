@@ -26,35 +26,43 @@ const dmmSend: SendIdentity = async (identity) => {
 };
 
 export class SearchTokens {
-	private held: { token: SearchToken; until: number; origin: string } | null = null;
-	private asking: Promise<SearchToken> | null = null;
+	/** `scope`: the server and logins a token was asked for, and the only ones it may serve. */
+	private held: { token: SearchToken; until: number; scope: string } | null = null;
+	private asking: { token: Promise<SearchToken>; scope: string } | null = null;
 	/** Set by the session: the logins that can vouch for this device, Real-Debrid's last. */
 	identities: () => SyncIdentity[] = () => [];
 
 	constructor(private readonly send: SendIdentity = dmmSend, private readonly now: () => number = Date.now) {}
 
+	private scope = (): string => JSON.stringify([DMM_ORIGIN, this.identities()]);
+
 	async get(): Promise<SearchToken> {
-		if (this.held && this.held.until > this.now() && this.held.origin === DMM_ORIGIN) return this.held.token;
+		const scope = this.scope();
+		if (this.held && this.held.until > this.now() && this.held.scope === scope) return this.held.token;
 		// A search asks for several at once: one request answers them all.
-		this.asking ??= this.mint().finally(() => (this.asking = null));
-		return this.asking;
+		if (this.asking?.scope !== scope) {
+			const asking = { scope, token: this.mint(scope).finally(() => this.asking === asking && (this.asking = null)) };
+			this.asking = asking;
+		}
+		return this.asking.token;
 	}
 
-	/** DMM turned the token down, or the logins changed. */
+	/** DMM turned the token down. */
 	forget(): void {
 		this.held = null;
 	}
 
-	private async mint(): Promise<SearchToken> {
+	private async mint(scope: string): Promise<SearchToken> {
 		const identities = this.identities();
 		if (identities.length === 0) throw new Error('Sign in to a provider to search for releases.');
-		const origin = DMM_ORIGIN;
 		let refusal = '';
 		for (const identity of identities) {
 			const { status, data } = await this.send(identity);
 			if (status === 200 && data?.token && data.hash) {
+				// Signed out, or in as someone else, while DMM answered: those logins need a token of their own.
+				if (this.scope() !== scope) return this.get();
 				const token: SearchToken = [data.token, data.hash];
-				this.held = { token, until: this.now() + REUSE_MS, origin };
+				this.held = { token, until: this.now() + REUSE_MS, scope };
 				return token;
 			}
 			// 405 from a DMM without this; 403 from one that takes the app for a script. Another login changes neither.
