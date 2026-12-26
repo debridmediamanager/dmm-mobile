@@ -810,6 +810,20 @@ describe('a login DMM could not save to', () => {
 		bothNew(rows);
 	});
 
+	it('gets them when it is signed in to again', async () => {
+		const { session, rows, refused } = await start();
+		refused.add('ann-1');
+		await change(session);
+		await session.connect('ad', 'ann-9');
+		await settle();
+		expect(session.snapshot().connected.pt).toBe(false);
+		expect(webPrefs.get(PREF)).toBe('new');
+		for (const row of [rows['ad:ann'], rows['tb:ann']]) {
+			expect(row[`settings:${PREF}`]).toBe('new');
+			expect(row['pt:accessToken']).toBeUndefined();
+		}
+	});
+
 	it('gets them when it is the only one left', async () => {
 		const { session, rows, refused } = await start();
 		refused.add('ann-1');

@@ -412,13 +412,14 @@ export class LibrarySession {
 	}
 
 	private activate(provider: ProviderId, credential: StoredCredential): void {
+		// The same account again still missed what it missed.
+		if (!credential.id || credential.id !== this.credentials[provider]?.id) void this.missed.forget(provider).catch(() => undefined);
 		this.dropLibrary(provider);
 		this.credentials[provider] = credential;
 		this.tokens[provider] = credential.token;
 		if (credential.label) this.labels[provider] = credential.label;
 		this.removedLogins.delete(provider);
 		this.unread.add(provider);
-		void this.missed.forget(provider).catch(() => undefined);
 		this.notify();
 	}
 
@@ -465,7 +466,9 @@ export class LibrarySession {
 		if (!identity) return this.schedulePush();
 		const still = this.scope(provider ?? 'dmm');
 		try {
-			const state = await this.sync.restore(identity);
+			await this.missed.load();
+			const found = await this.sync.restore(identity);
+			const state = found && this.missed.catchUp(identity.service, found);
 			// Signed out again, or in as someone else, while DMM answered.
 			if (state && still()) await this.adoptState(state, still);
 		} catch {
