@@ -44,6 +44,9 @@ export class Directory extends Entry {
 	static pickDirectoryAsync = async () => new Directory('picked');
 }
 export class File extends Entry {
+	get contentUri() {
+		return `content://${this.uri}`;
+	}
 	get size() {
 		return disk.get(this.uri)?.length ?? 0;
 	}
