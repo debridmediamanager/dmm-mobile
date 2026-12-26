@@ -11,6 +11,8 @@ import type { PrefName } from './webPrefs';
 interface Saved {
 	tokens: Partial<Record<CastService, { token: string; account: string }>>;
 	easynews?: { username: string; password: string };
+	/** Forgotten here: the copy DMM saved is not taken back. */
+	easynewsForgotten?: boolean;
 }
 export interface CastStoreFile {
 	read(): Promise<string | null>;
@@ -64,9 +66,17 @@ export class CastStore {
 		return (await this.load()).easynews ?? null;
 	}
 	async setEasynews(account: { username: string; password: string } | null): Promise<void> {
-		const { easynews: _old, ...saved } = await this.load();
+		const saved = await this.load();
 		const { en: _token, ...tokens } = saved.tokens;
-		await this.save(account ? { ...saved, easynews: account } : { tokens });
+		await this.save(account ? { tokens: saved.tokens, easynews: account } : { tokens, easynewsForgotten: true });
+	}
+	async easynewsForgotten(): Promise<boolean> {
+		return Boolean((await this.load()).easynewsForgotten);
+	}
+	/** Signed out of everything: whoever signs in next must not cast with these. */
+	async clear(): Promise<void> {
+		const saved = await this.load();
+		if (Object.keys(saved.tokens).length || saved.easynews || saved.easynewsForgotten) await this.save({ tokens: {} });
 	}
 }
 export const castStore = new CastStore();
@@ -90,7 +100,7 @@ export interface CastApp {
 export async function castLogin(service: CastService, app: CastApp, store: CastStore = castStore): Promise<CastLogin | null> {
 	if (service !== 'en') return app.login(service);
 	let account = await store.easynews();
-	if (!account) {
+	if (!account && !(await store.easynewsForgotten())) {
 		account = readEasynews(await app.savedEasynews().catch(() => null));
 		if (account) await store.setEasynews(account);
 	}
@@ -98,7 +108,7 @@ export async function castLogin(service: CastService, app: CastApp, store: CastS
 }
 
 /** Sends changed casting settings to every addon set up here; one whose account is no longer signed in is left as it is. */
-export async function pushCastSettings(app: CastApp, prefs: { get(name: PrefName): string; on(name: PrefName): boolean }, sponsor: string | null, store: CastStore = castStore, fetcher: Http = http): Promise<void> {
+async function pushOnce(app: CastApp, prefs: { get(name: PrefName): string; on(name: PrefName): boolean }, sponsor: string | null, store: CastStore = castStore, fetcher: Http = http): Promise<void> {
 	const failed: string[] = [];
 	for (const service of await store.services()) {
 		const login = await castLogin(service, app, store).catch(() => null);
@@ -112,4 +122,18 @@ export async function pushCastSettings(app: CastApp, prefs: { get(name: PrefName
 		}
 	}
 	if (failed.length) throw new Error([...new Set(failed)].join(' '));
+}
+
+let pushing: Promise<unknown> = Promise.resolve();
+/** One push after another, each with the settings as they are when it starts, so an older one never lands last. */
+export function pushCastSettings(...args: Parameters<typeof pushOnce>): Promise<void> {
+	const next = pushing.catch(() => undefined).then(() => pushOnce(...args));
+	pushing = next;
+	return next;
+}
+
+/** A TV linked from another device keeps the Easynews login it was sent. */
+export async function adoptLinked(state: Readonly<Record<string, string | undefined>>, store: CastStore = castStore): Promise<void> {
+	const account = readEasynews(state['en:account']);
+	if (account) await store.setEasynews(account);
 }

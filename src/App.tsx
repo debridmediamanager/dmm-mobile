@@ -166,6 +166,9 @@ export function AppNavigation() {
 	const { ready, startupError, snapshot } = useApp();
 	// Sign-in comes first; a storage error stays on the tabs so its Retry banner is reachable.
 	const needsSignIn = ready && !startupError && !PROVIDERS.some((provider) => snapshot.connected[provider]);
+	useEffect(() => {
+		if (needsSignIn) void discovery?.forgetCast().catch(() => undefined);
+	}, [needsSignIn]);
 	const navigationTheme = theme.dark ? NavigationDarkTheme : NavigationDefaultTheme;
 	return (
 		<TvScale>

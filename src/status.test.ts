@@ -67,11 +67,34 @@ describe('TorBox servers from this device', () => {
 		expect(list[0]).toMatchObject({ name: 'Central Europe', closest: true });
 	});
 
+	it('takes an empty list for no list', async () => {
+		expect((await fetchCdnNodes(async (url) => (url.includes('torbox.app') ? answer({ success: true, data: [] }) : answer(nodes)))).length).toBeGreaterThan(5);
+		await expect(fetchCdnNodes(async () => answer({ success: true, data: [{}] }))).rejects.toThrow('could not be read');
+	});
+
 	it('passes a node only on a partial answer', async () => {
 		const node = { region: 'ceur', name: 'Central Europe', url: 'https://node/x', closest: true };
 		let clock = 0;
-		expect(await testCdnNode(node, async (_url, init) => { expect(init.headers).toEqual({ Range: 'bytes=0-0' }); return answer(null, 206); }, () => (clock += 40))).toMatchObject({ ok: true, value: '40 ms' });
-		expect(await testCdnNode(node, async () => answer(null, 200))).toMatchObject({ ok: false, value: 'HTTP 200' });
-		expect(await testCdnNode(node, async () => { throw new Error('x'); })).toMatchObject({ ok: false, value: 'No answer' });
+		expect(await testCdnNode(node, async (_url, headers) => { expect(headers).toEqual({ Range: 'bytes=0-0' }); return 206; }, () => (clock += 40))).toMatchObject({ ok: true, value: '40 ms' });
+		expect(await testCdnNode(node, async () => 200)).toMatchObject({ ok: false, value: 'HTTP 200' });
+		expect(await testCdnNode(node, async () => null)).toMatchObject({ ok: false, value: 'No answer' });
+	});
+
+	it('hangs up at the headers of a server that would send the whole file', async () => {
+		const aborted = vi.fn();
+		class Request {
+			readyState = 0;
+			status = 0;
+			onreadystatechange: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+			open() {}
+			setRequestHeader() {}
+			abort() { aborted(); }
+			send() { this.readyState = 2; this.status = 200; this.onreadystatechange?.(); }
+		}
+		vi.stubGlobal('XMLHttpRequest', Request);
+		expect(await testCdnNode({ region: 'ceur', name: '', url: 'https://node/x', closest: true })).toMatchObject({ ok: false, value: 'HTTP 200' });
+		expect(aborted).toHaveBeenCalledOnce();
+		vi.unstubAllGlobals();
 	});
 });

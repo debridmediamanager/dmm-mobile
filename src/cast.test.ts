@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 import { canCastItem, castEasynews, castFile, castItem, castRelease, castSettings, deleteCastLink, easynewsLogin, enrolCast, fetchCastLinks, filterCastLinks, installLinks, NeedsTitle, openInStremio, updateCast, type CastLogin, type CastSettings } from './cast';
-import { accountOf, castLogin, CastStore, pushCastSettings, readEasynews } from './castStore';
+import { accountOf, adoptLinked, castLogin, CastStore, pushCastSettings, readEasynews } from './castStore';
 import type { Http } from './dmmCall';
 import type { LibraryItem } from './model';
 
@@ -181,5 +181,45 @@ describe('cast tokens on the device', () => {
 		const { calls, fetcher } = server([{ error: 'Busy' }, 429], [{}]);
 		await expect(pushCastSettings(app, { get: () => '1', on: () => false }, null, store, fetcher)).rejects.toThrow('Busy');
 		expect(calls.map(({ path }) => path)).toEqual(['/api/stremio/cast/updateSizeLimits', '/api/stremio-ad/cast/updateSizeLimits']);
+	});
+	it('does not take back a forgotten Easynews login, and keeps one a phone sent', async () => {
+		const store = new CastStore(memory());
+		const app = { login: async () => login, savedEasynews: async () => '{"username":"u","password":"p"}' };
+		await castLogin('en', app, store);
+		await store.setEasynews(null);
+		expect(await castLogin('en', app, store)).toBeNull();
+		await adoptLinked({ 'en:account': '{"username":"tv","password":"p"}' }, store);
+		expect((await castLogin('en', app, store))?.label).toBe('tv');
+	});
+	it('leaves nothing for the next person once signed out of everything', async () => {
+		const file = memory();
+		const store = new CastStore(file);
+		await store.setEasynews({ username: 'u', password: 'p' });
+		await store.setToken('rd', login, 'RDTOKENRDTOKEN');
+		await store.clear();
+		expect([await store.easynews(), await store.services(), file.text]).toEqual([null, [], '{"tokens":{}}']);
+	});
+	it('sends settings one push after another, the last with the newest', async () => {
+		const store = new CastStore(memory());
+		await store.setToken('rd', login, 'RDTOKENRDTOKEN');
+		let size = '1';
+		let release = () => {};
+		const sent: unknown[] = [];
+		const slowFirst: Http = async (_url, init) => {
+			sent.push(JSON.parse(init!.body!).movieMaxSize);
+			if (sent.length === 1) await new Promise<void>((resolve) => { release = resolve; });
+			return { status: 200, json: async () => ({}) };
+		};
+		const app = { login: async () => login, savedEasynews: async () => null };
+		const prefs = { get: () => size, on: () => false };
+		const first = pushCastSettings(app, prefs, null, store, slowFirst);
+		await vi.waitFor(() => expect(sent).toEqual([1]));
+		size = '5';
+		const second = pushCastSettings(app, prefs, null, store, slowFirst);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(sent).toEqual([1]);
+		release();
+		await Promise.all([first, second]);
+		expect(sent).toEqual([1, 5]);
 	});
 });

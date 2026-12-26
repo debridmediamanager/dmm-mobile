@@ -124,7 +124,7 @@ export interface CdnResult extends CdnNode {
 	ok: boolean;
 	value: string;
 }
-type Probe = (url: string, init: { headers?: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; json(): Promise<unknown>; arrayBuffer(): Promise<unknown> }>;
+type Probe = (url: string, init: { headers?: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; json(): Promise<unknown> }>;
 
 async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
 	const controller = new AbortController();
@@ -148,25 +148,37 @@ export async function fetchCdnNodes(fetcher: Probe = fetch as unknown as Probe):
 			for (const { region, url: file, closest } of answer.data) {
 				if (typeof region === 'string' && typeof file === 'string' && file.startsWith('https://') && !regions.has(region)) regions.set(region, { region, name: REGIONS[region] ?? region.toUpperCase(), url: file, closest: closest === true });
 			}
-			return [...regions.values()];
+			if (regions.size) return [...regions.values()];
 		} catch {
 			// The next list.
 		}
 	}
 	throw new Error('The list of TorBox servers could not be read.');
 }
-/** Reads one byte of a node's test file. A 200 ignored that and would send all 100 MB, so only a 206 passes. */
-export async function testCdnNode(node: CdnNode, fetcher: Probe = fetch as unknown as Probe, now: () => number = Date.now): Promise<CdnResult> {
+/** A request's status as soon as its headers arrive, then hung up: fetch would first read a whole 100 MB file. Null without an answer. */
+export type HeadersOf = (url: string, headers: Record<string, string>, timeoutMs: number) => Promise<number | null>;
+const headersOf: HeadersOf = (url, headers, timeoutMs) =>
+	new Promise((resolve) => {
+		const request = new XMLHttpRequest();
+		const end = (status: number | null) => {
+			clearTimeout(timer);
+			resolve(status);
+			request.onreadystatechange = null;
+			request.abort();
+		};
+		const timer = setTimeout(() => end(null), timeoutMs);
+		request.onreadystatechange = () => {
+			if (request.readyState >= 2) end(request.status || null);
+		};
+		request.onerror = () => end(null);
+		request.open('GET', url);
+		for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+		request.send();
+	});
+/** Asks for one byte of a node's test file. A 200 ignored that, so only a 206 passes. */
+export async function testCdnNode(node: CdnNode, ask: HeadersOf = headersOf, now: () => number = Date.now): Promise<CdnResult> {
 	const started = now();
-	try {
-		return await within(8000, async (signal) => {
-			const res = await fetcher(node.url, { headers: { Range: 'bytes=0-0' }, signal });
-			const took = now() - started;
-			if (res.status !== 206) return { ...node, ok: false, value: `HTTP ${res.status}` };
-			await res.arrayBuffer();
-			return { ...node, ok: true, value: `${took} ms` };
-		});
-	} catch {
-		return { ...node, ok: false, value: 'No answer' };
-	}
+	const status = await ask(node.url, { Range: 'bytes=0-0' }, 8000);
+	const took = now() - started;
+	return status === 206 ? { ...node, ok: true, value: `${took} ms` } : { ...node, ok: false, value: status === null ? 'No answer' : `HTTP ${status}` };
 }

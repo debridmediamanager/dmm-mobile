@@ -12,7 +12,8 @@ import { DMM_ORIGIN } from '../tvLink';
 import { webPrefs } from '../webPrefs';
 import { CopyRow, Heading, Note, reasonOf, ToolButton, ToolField, ToolPage, Wrap } from './toolParts';
 
-type Shared = { names: string[]; state: BrowserState; logins: [CastService, CastLogin][] };
+/** `apiKey` is what Kodi gets of the sponsorship: only what `names` listed is ever sent. */
+type Shared = { names: string[]; state: BrowserState; logins: [CastService, CastLogin][]; apiKey: string | null };
 
 /** DMM web's /tv and /kodi pages: approves the code the other screen shows. Nothing is sent before Link is pressed. */
 export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'LinkDevice'>) {
@@ -38,11 +39,13 @@ export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<R
 			}
 			if (kind === 'kodi') {
 				await app.sponsor?.load();
-				return { names: [...logins.map(([id]) => castName(id)), ...(app.sponsor?.active ? ['DMM API key'] : [])], state: {}, logins };
+				// Renewed before it is listed, so the list is what goes.
+				const apiKey = (await app.sponsor?.token()) ? (app.sponsor?.apiKey ?? null) : null;
+				return { names: [...logins.map(([id]) => castName(id)), ...(apiKey ? ['DMM API key'] : [])], state: {}, logins, apiKey };
 			}
 			const easynews = await castStore.easynews();
 			const state: BrowserState = { ...(await app.deviceState()), ...(easynews ? { 'en:account': JSON.stringify(easynews) } : {}) };
-			return { names: sharedNames(state), state, logins };
+			return { names: sharedNames(state), state, logins, apiKey: null };
 		})().then((next) => active && setShared(next), (caught) => active && setError(reasonOf(caught)));
 		return () => { active = false; };
 		// Read once per visit.
@@ -68,9 +71,8 @@ export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<R
 						failed.push(`${castName(service)}: ${reasonOf(caught)}`);
 					}
 				}
-				const apiKey = app.sponsor?.active ? app.sponsor.apiKey : null;
-				if (!Object.keys(casts).length && !apiKey) throw new Error(failed.join('\n') || 'Nothing to link.');
-				answer = await approveKodi(code, casts, apiKey, confirm);
+				if (!Object.keys(casts).length && !shared.apiKey) throw new Error(failed.join('\n') || 'Nothing to link.');
+				answer = await approveKodi(code, casts, shared.apiKey, confirm);
 				if (failed.length) setError(failed.join('\n'));
 			}
 			if ('otherNetwork' in answer) setOther(answer.otherNetwork);
@@ -82,7 +84,8 @@ export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<R
 			setBusy(false);
 		}
 	};
-	const none = shared && shared.names.length === 0;
+	// A TV is linked by a debrid login; Easynews, Trakt or a DMM API key alone is not enough for DMM.
+	const none = shared && (kind === 'tv' ? !shared.logins.some(([id]) => id !== 'en') : shared.names.length === 0);
 
 	return (
 		<ToolPage title={`Link ${kind === 'tv' ? 'a TV' : 'Kodi'}`}>
@@ -94,14 +97,14 @@ export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<R
 				</>
 			) : !shared ? (error ? null : <ActivityIndicator style={{ marginTop: 16 }} color={theme.accent} />) : none ? (
 				<>
-					<Note>There is no login on this device to share.</Note>
+					<Note>{kind === 'tv' ? 'Sign in to a debrid service on this device first.' : 'There is no login on this device to share.'}</Note>
 					<Wrap><ToolButton kind="primary" label="Open Accounts" onPress={() => navigation.navigate('Main', { screen: 'Accounts' })} /></Wrap>
 				</>
 			) : (
 				<>
 					<Text style={{ color: theme.text, fontSize: 15, lineHeight: 21 }}>{`${kind === 'tv' ? 'The TV' : 'Kodi'} will get: ${shared.names.join(', ')}${kind === 'tv' ? ' and your settings' : ''}.`}</Text>
-					<Note>{kind === 'tv' ? 'Anyone using that TV can use these. Link only your own.' : `Kodi plays them through DMM Cast, which is set up for each when you link.${app.sponsor?.active ? ' It also gets your Wanted list.' : ''}`}</Note>
-					<ToolField label={`Code on the ${kind === 'tv' ? 'TV' : 'Kodi screen'}`} value={code} onChange={(text) => { setCode(formatCode(text)); setOther(''); }} placeholder="ABCD-EFGH" />
+					<Note>{kind === 'tv' ? 'Anyone using that TV can use these. Link only your own.' : `Kodi plays them through DMM Cast, which is set up for each when you link.${shared.apiKey ? ' It also gets your Wanted list.' : ''}`}</Note>
+					<ToolField label={`Code on the ${kind === 'tv' ? 'TV' : 'Kodi screen'}`} value={code} onChange={(text) => { if (busy) return; setCode(formatCode(text)); setOther(''); }} placeholder="ABCD-EFGH" />
 					{other ? <Note danger>{other}</Note> : null}
 					<Wrap><ToolButton kind="primary" label={busy ? 'Linking…' : other ? `It is my ${device}, link it` : `Link ${kind === 'tv' ? 'this TV' : 'Kodi'}`} disabled={busy || !isWholeCode(code)} onPress={() => void link(Boolean(other))} /></Wrap>
 				</>

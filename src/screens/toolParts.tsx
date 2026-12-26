@@ -20,7 +20,7 @@ export function ToolPage({ title, children }: { title: string; children: ReactNo
 	const [qr, setQr] = useState<{ title: string; url: string } | null>(null);
 	const open = (name: string, url: string) => {
 		if (Platform.isTV) setQr({ title: name, url });
-		else void Linking.openURL(url).catch(() => Alert.alert('Could not open the page', url));
+		else void Linking.openURL(url).catch(() => Alert.alert('Could not open the page', name));
 	};
 	return (
 		<Screen edges={[...toolEdges]}>

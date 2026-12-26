@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Linking, Platform, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
 import type { CalendarEpisode } from '../calendar';
+import { adoptLinked, castStore } from '../castStore';
 import { DMM_PAGE_LINK, showsSearchTab } from '../dmmPages';
 import { dmmPageUrl } from '../search';
 import type { BrowserState } from '../sync';
@@ -41,6 +42,8 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	ComposeScreen,
 	StatusScreen,
 	CastButton,
+	adoptLinked: (state: BrowserState) => adoptLinked(state),
+	forgetCast: () => castStore.clear(),
 	TitleExtras,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,

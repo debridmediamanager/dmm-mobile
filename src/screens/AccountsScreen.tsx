@@ -8,6 +8,7 @@ import { saveDmmOrigin } from '../settings';
 import { useAppTheme } from '../theme';
 import { checkDmmServer, DMM_ORIGIN, normalizeDmmOrigin, OFFICIAL_DMM_ORIGIN } from '../tvLink';
 import { CredentialInput, ErrorBanner, Pressable, Screen, styles, TextField, TvLinkPanel, useLayout } from '../ui';
+import { discovery } from './discovery';
 
 export function AccountsScreen() {
 	const theme = useAppTheme();
@@ -34,7 +35,7 @@ export function AccountsScreen() {
 						</Pressable>
 					) : null}
 					{ready && !signedIn ? <Text style={[styles.detailMeta, { color: theme.muted }]}>Play sample films from the Blender Foundation. Transfers and deletions are simulated. Sync and tracking require a provider account.</Text> : null}
-					{Platform.isTV ? <TvLinkPanel key={origin} onLinked={linkState} signedIn={signedIn} /> : null}
+					{Platform.isTV ? <TvLinkPanel key={origin} onLinked={async (state) => { const linked = await linkState(state); await discovery?.adoptLinked(state); return linked; }} signedIn={signedIn} /> : null}
 					{Platform.isTV ? (
 						<Pressable accessibilityRole="button" accessibilityState={{ expanded: keyEntry }} onPress={() => setKeyEntry((open) => !open)} style={[styles.outlineButton, { borderColor: theme.accent, alignSelf: 'flex-start', marginTop: 8 }]}>
 							<Text style={[styles.outlineButtonText, { color: theme.accent }]}>{keyEntry ? 'Hide API keys' : 'Enter an API key instead'}</Text>

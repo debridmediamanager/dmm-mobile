@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
 import { downloadEmbyPlugin, embyCommand, EMBY_FOLDERS, FEEDS, fetchEmbyVersions, fetchGrabs, fetchLinkedKeys, jellyfinUrl, linkKey, MCP_KEYS, mcpCommand, mcpUrl, NEWZNAB_CATEGORIES, NEWZNAB_LIMITS, newznabUrl, PLUGINS, SAB_CATEGORIES, sabForm, testSab, TORZNAB_CATEGORIES, TORZNAB_LIMITS, torznabUrl, unlinkKey, type Check, type Feed, type LinkedKey, type McpHeader } from '../connect';
@@ -94,12 +94,12 @@ function ProviderKeys({ sponsor }: { sponsor: SponsorAccount }) {
 				return row ? (
 					<View key={service} style={styles.rowBetween}>
 						<Text style={{ color: theme.text, fontSize: 15, flex: 1 }}>{`${name} · ${row.hint}`}</Text>
-						<ToolButton kind="danger" label="Unlink" accessibilityLabel={`Unlink ${name} key`} disabled={busy === service} onPress={() => void act(service, (sponsorToken) => unlinkKey(sponsorToken, service))} />
+						<ToolButton kind="danger" label="Unlink" accessibilityLabel={`Unlink ${name} key`} disabled={Boolean(busy)} onPress={() => void act(service, (sponsorToken) => unlinkKey(sponsorToken, service))} />
 					</View>
 				) : (
 					<View key={service} style={{ gap: 6 }}>
 						<ToolField label={`${name} API key`} value={draft} onChange={(text) => setDrafts({ ...drafts, [service]: text })} placeholder={LIVE_SERVICE_KEY_SOURCES[service]} secret />
-						{draft.trim() ? <Wrap><ToolButton label={busy === service ? 'Checking…' : 'Link'} accessibilityLabel={`Link ${name} key`} disabled={busy === service} onPress={() => void act(service, (sponsorToken) => linkKey(sponsorToken, service, draft))} /></Wrap> : null}
+						{draft.trim() ? <Wrap><ToolButton label={busy === service ? 'Checking…' : 'Link'} accessibilityLabel={`Link ${name} key`} disabled={Boolean(busy)} onPress={() => void act(service, (sponsorToken) => linkKey(sponsorToken, service, draft))} /></Wrap> : null}
 					</View>
 				);
 			}) : null}
@@ -142,11 +142,15 @@ function Sabnzbd({ apiKey }: Keyed) {
 	const key = withKey && apiKey !== NO_KEY ? apiKey : '';
 	const form = sabForm(root, token, key);
 	const magic = magicMountRoot(root);
-	const change = <T,>(set: (value: T) => void) => (value: T) => { set(value); setResult(null); };
+	// A test that ends after an edit tested something else.
+	const edits = useRef(0);
+	const change = <T,>(set: (value: T) => void) => (value: T) => { edits.current++; set(value); setResult(null); };
 	const test = async () => {
 		setTesting(true);
+		const tested = edits.current;
 		try {
 			const answer = await testSab(root, token, key);
+			if (tested !== edits.current) return;
 			setResult(answer);
 			if (answer.categories.length) {
 				setCategories(answer.categories);
