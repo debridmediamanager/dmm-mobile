@@ -138,11 +138,15 @@ export const EMBY_FOLDERS = [
 	['macOS', '~/.config/emby-server/plugins'],
 ] as const;
 
-/** Version by file name, for the plugins that are published. */
-export async function fetchEmbyVersions(apiKey: string, fetcher: Http = http): Promise<Record<string, string>> {
+export interface EmbyPlugin {
+	version: string;
+	sha256: string;
+}
+/** The published plugins, by file name. */
+export async function fetchEmbyPlugins(apiKey: string, fetcher: Http = http): Promise<Record<string, EmbyPlugin>> {
 	const res = await fetcher(`${DMM_ORIGIN}/api/emby-plugins/catalog.json`, { headers: { 'x-api-key': apiKey } });
 	const rows = res.status === 200 ? await res.json() : [];
-	return Object.fromEntries((Array.isArray(rows) ? (rows as { assembly?: string; version?: string }[]) : []).flatMap(({ assembly, version }) => (assembly && version ? [[assembly, version]] : [])));
+	return Object.fromEntries((Array.isArray(rows) ? (rows as Partial<EmbyPlugin & { assembly: string }>[]) : []).flatMap(({ assembly, version, sha256 }) => (assembly && version && sha256 ? [[assembly, { version, sha256 }]] : [])));
 }
 
 type Download = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>;
@@ -154,4 +158,10 @@ export async function downloadEmbyPlugin(assembly: string, apiKey: string, fetch
 	const { error } = ((await res.json().catch(() => null)) ?? {}) as { error?: string };
 	throw new Error(error ?? `The download failed (${res.status}).`);
 }
-export const embyCommand = (assembly: string): string => `read -rs DMM_API_KEY && export DMM_API_KEY\ncurl -fLOJ -H "X-Api-Key: $DMM_API_KEY" ${DMM_ORIGIN}/api/emby-plugins/${assembly}`;
+/** DMM web's /emby commands. The key is asked for once, so none of them holds it. */
+export const embyCommands = (assembly: string) => ({
+	download: `read -rs DMM_API_KEY && export DMM_API_KEY\ncurl -fLOJ -H "X-Api-Key: $DMM_API_KEY" ${DMM_ORIGIN}/api/emby-plugins/${assembly}`,
+	checksum: `curl -fsS -H "X-Api-Key: $DMM_API_KEY" ${DMM_ORIGIN}/api/emby-plugins/${assembly}.sha256 | shasum -a 256 -c`,
+	docker: `docker cp ${assembly} emby:/config/plugins/\ndocker restart emby`,
+	linux: `sudo install -m 644 ${assembly} /var/lib/emby/plugins/\nsudo systemctl restart emby-server`,
+});

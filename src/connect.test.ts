@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
-import { downloadEmbyPlugin, fetchEmbyVersions, fetchGrabs, linkKey, maskKey, mcpCommand, NEWZNAB_LIMITS, sabForm, testSab, torznabUrl, TORZNAB_LIMITS, unlinkKey } from './connect';
+import { downloadEmbyPlugin, embyCommands, fetchEmbyPlugins, fetchGrabs, linkKey, maskKey, mcpCommand, NEWZNAB_LIMITS, sabForm, testSab, torznabUrl, TORZNAB_LIMITS, unlinkKey } from './connect';
 import type { Http } from './dmmCall';
 
 const KEY = 'ab'.repeat(32);
@@ -70,8 +70,18 @@ describe('connecting other apps', () => {
 		expect([...(await downloadEmbyPlugin('Emby.Plugin.RdZurg.dll', KEY, get(200, null)))]).toEqual([1, 2]);
 		await expect(downloadEmbyPlugin('Emby.Plugin.DlZurg.dll', KEY, get(404, null))).rejects.toThrow('not been published');
 		await expect(downloadEmbyPlugin('Emby.Plugin.RdZurg.dll', KEY, get(401, { error: 'Sponsorship is no longer active' }))).rejects.toThrow('no longer active');
-		expect(await fetchEmbyVersions(KEY, get(200, [{ assembly: 'a.dll', version: '1.2' }, {}]) as never)).toEqual({ 'a.dll': '1.2' });
+		expect(await fetchEmbyPlugins(KEY, get(200, [{ assembly: 'a.dll', version: '1.2', sha256: 'f0', size: 9 }, {}]) as never)).toEqual({ 'a.dll': { version: '1.2', sha256: 'f0' } });
 		expect(seen.join()).not.toContain(KEY);
+	});
+
+	it('writes DMM web’s Emby commands for the chosen plugin, with no key in them', () => {
+		const url = 'https://debridmediamanager.com/api/emby-plugins/Emby.Plugin.TbZurg.dll';
+		expect(embyCommands('Emby.Plugin.TbZurg.dll')).toEqual({
+			download: `read -rs DMM_API_KEY && export DMM_API_KEY\ncurl -fLOJ -H "X-Api-Key: $DMM_API_KEY" ${url}`,
+			checksum: `curl -fsS -H "X-Api-Key: $DMM_API_KEY" ${url}.sha256 | shasum -a 256 -c`,
+			docker: 'docker cp Emby.Plugin.TbZurg.dll emby:/config/plugins/\ndocker restart emby',
+			linux: 'sudo install -m 644 Emby.Plugin.TbZurg.dll /var/lib/emby/plugins/\nsudo systemctl restart emby-server',
+		});
 	});
 
 	it('writes the MCP command with placeholders for provider keys', () => {
