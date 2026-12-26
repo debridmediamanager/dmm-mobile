@@ -14,6 +14,9 @@ import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './Explor
 import { ExportActions } from './ExportActions';
 import { parseHashlistLink } from '../hashlists';
 import { HashlistScreen, HashlistsScreen } from './HashlistScreens';
+import { musicPlayer } from '../musicStore';
+import { MusicHost } from './MusicHost';
+import { MusicScreen } from './MusicScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
 import { SearchScreen } from './SearchScreen';
@@ -25,6 +28,9 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	ExploreScreen,
 	ShelvesScreen,
 	AnimeScreen,
+	MusicHost,
+	MusicScreen,
+	pauseMusic: () => musicPlayer.suspend(),
 	PrefsScreen,
 	TitleExtras,
 	ExportActions,

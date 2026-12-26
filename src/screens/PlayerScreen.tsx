@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Video, { type PlayerRef, type PlayerTracks } from '../video';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useApp } from '../AppContext';
+import { discovery } from './discovery';
 import { otherCopies, readEpisodeTitles } from '../calendar';
 import { formatBytes, isVideoName } from '../core';
 import { copyFacts, filmProbe, playerBadges, probeFor } from '../mediaInfo';
@@ -219,6 +220,8 @@ export function PlayerScreen({ route, navigation }: Props) {
 	// The screen stays on while a video plays, not while one sits paused.
 	useEffect(() => {
 		if (paused || start === null) return undefined;
+		// Music gives way to a film.
+		discovery?.pauseMusic();
 		void activateKeepAwakeAsync('player').catch(() => undefined);
 		return () => void deactivateKeepAwake('player').catch(() => undefined);
 	}, [paused, start]);

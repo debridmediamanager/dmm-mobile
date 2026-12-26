@@ -196,6 +196,7 @@ export function AppNavigation() {
 						{discovery ? <Stack.Screen name="Hashlists" component={discovery.HashlistsScreen} options={{ title: 'Hash lists', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Hashlist" component={discovery.HashlistScreen} options={{ title: 'Hash list', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Books" component={discovery.BooksScreen} options={{ title: 'Books', headerShown: !Platform.isTV }} /> : null}
+						{discovery ? <Stack.Screen name="Music" component={discovery.MusicScreen} options={{ title: 'Music', headerShown: !Platform.isTV }} /> : null}
 						{discovery ? <Stack.Screen name="Prefs" component={discovery.PrefsScreen} options={{ title: 'Search and results', headerShown: !Platform.isTV }} /> : null}
 						<Stack.Screen name="Calendar" component={CalendarScreen} options={{ title: 'Calendar', headerShown: !Platform.isTV }} />
 						<Stack.Screen name="Player" component={PlayerScreen} options={PLAYER_SCREEN} />
@@ -203,6 +204,7 @@ export function AppNavigation() {
 				)}
 			</Stack.Navigator>
 			<StatusBar style={theme.dark ? 'light' : 'dark'} />
+			{discovery ? <discovery.MusicHost /> : null}
 		</NavigationContainer>
 		</TvScale>
 	);

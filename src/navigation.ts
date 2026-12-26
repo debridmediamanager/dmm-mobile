@@ -3,6 +3,9 @@ import type { ShelfSource } from './explore';
 import type { LibraryItem } from './model';
 import type { PickedFile } from './providerApi';
 import type { Tracker } from './watched';
+import type { MusicRoute } from './web/components/music/routes';
+
+export type MusicPage = MusicRoute | { name: 'playing' };
 
 export type RootStackParamList = {
 	SignIn: undefined;
@@ -28,6 +31,8 @@ export type RootStackParamList = {
 	Hashlist: { fragment?: string; page?: string };
 	/** DMM web's ebooks and audiobooks. */
 	Books: undefined;
+	/** DMM web's music: its home, or one of its pages. */
+	Music: MusicPage | undefined;
 	/** DMM web's Settings for search, results and casting, and the DMM API key. */
 	Prefs: undefined;
 	/** Your shows' episodes: the last 7 days and the next 30. */
