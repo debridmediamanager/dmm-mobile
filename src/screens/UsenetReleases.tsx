@@ -142,7 +142,7 @@ export function UsenetReleases({ target, show, airs, episode, onTransfers }: Pro
 		return SENT[await sendUsenetToRd({ id: row.id, title: row.title, imdbId: target.imdbId, rdKey: rd, oauth, returnPath }, await sponsorToken())];
 	};
 	const toTorBox = async (row: UsenetResult) => {
-		await checkTorBox((await read()).tb);
+		await checkTorBox(await providerToken('tb'));
 		const nzb = await cleanNzb(row, appTokenHeaders);
 		await withCacheFile(nzb.name, (file) => file.write(nzb.text), (file) => addFile('tb', { uri: file.uri, name: nzb.name }));
 		return 'Sent to TorBox';
