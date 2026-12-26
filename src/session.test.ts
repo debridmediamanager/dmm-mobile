@@ -55,6 +55,7 @@ const api = (listLibrary: SessionApi['listLibrary']): SessionApi => ({
 	addWebDownload: vi.fn(),
 	reinsertItem: vi.fn(),
 	findRealDebridUncached: vi.fn(),
+	heldLinks: vi.fn(),
 });
 
 describe('secure session lifecycle', () => {
@@ -274,5 +275,35 @@ describe('secure session lifecycle', () => {
 		expect(session.snapshot().items.filter((item) => item.uncached).map((item) => item.id)).toEqual(['rd:b']);
 		await session.refreshAll();
 		expect(session.snapshot().items.filter((item) => item.uncached).map((item) => item.id)).toEqual(['rd:b']);
+	});
+});
+
+describe('merging same-hash rows', () => {
+	const setup = async (order: string[], fails?: boolean) => {
+		const provider = api(vi.fn(async () => [row('rd:1'), row('rd:2')]));
+		provider.reinsertItem = vi.fn(async () => {
+			order.push('reinsert');
+			if (fails) throw new Error('refused');
+		}) as unknown as SessionApi['reinsertItem'];
+		provider.deleteLibraryItem = vi.fn(async (_provider, _token, id) => void order.push(`delete ${id}`)) as unknown as SessionApi['deleteLibraryItem'];
+		const session = new LibrarySession(storage(), provider);
+		await session.connect('rd', 'token');
+		return session;
+	};
+	const group = [{ ...row('rd:1'), reinsertable: true }, { ...row('rd:2'), reinsertable: true }];
+
+	it('reinserts the row it keeps before deleting the others', async () => {
+		const order: string[] = [];
+		await (await setup(order)).merge([group]);
+		expect(order).toEqual(['reinsert', 'delete rd:1']);
+	});
+	it('deletes nothing when the reinsert fails', async () => {
+		const order: string[] = [];
+		const result = await (await setup(order, true)).merge([group]);
+		expect(order).toEqual(['reinsert']);
+		expect(result.failed).toHaveLength(1);
+	});
+	it('gives no demo login to a DMM route', async () => {
+		await expect((await setup([])).loginForDmm('rd')).rejects.toThrow('of your own');
 	});
 });

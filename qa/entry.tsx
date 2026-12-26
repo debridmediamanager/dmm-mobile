@@ -148,6 +148,7 @@ const api = {
 	addWebDownload: async () => undefined,
 	reinsertItem: async () => undefined,
 	findRealDebridUncached: async () => new Set<string>(),
+	heldLinks: async (_token: string, item: LibraryItem) => item.files.map((entry) => ({ name: entry.name, url: `https://real-debrid.com/d/QAFIXTURE${entry.id.padStart(4, '0').slice(-4)}` })),
 } as SessionApi;
 
 const session = new LibrarySession(storage, api);

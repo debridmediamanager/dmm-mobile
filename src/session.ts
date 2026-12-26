@@ -10,6 +10,7 @@ import {
 	addTorrentFile,
 	addWebDownload,
 	findRealDebridUncached,
+	heldLinks,
 	reinsertItem,
 	type AddOptions,
 	type PickedFile,
@@ -48,6 +49,7 @@ export interface SessionApi {
 	addWebDownload: typeof addWebDownload;
 	reinsertItem: typeof reinsertItem;
 	findRealDebridUncached: typeof findRealDebridUncached;
+	heldLinks: typeof heldLinks;
 }
 
 export interface SessionSnapshot {
@@ -78,6 +80,7 @@ const defaultApi: SessionApi = withDemo({
 	addWebDownload,
 	reinsertItem,
 	findRealDebridUncached,
+	heldLinks,
 });
 
 const emptySnapshot = (): SessionSnapshot => ({
@@ -482,6 +485,18 @@ export class LibrarySession {
 		return url;
 	}
 
+	/** A provider login for a DMM route that acts with it. None goes out for the demo key, or where nothing syncs with DMM. */
+	async loginForDmm(provider: ProviderId): Promise<StoredCredential> {
+		await this.tokenFor(provider);
+		const credential = this.credentials[provider];
+		if (!this.sync || !credential || this.isDemo(provider)) throw new Error('This needs a provider login of your own.');
+		return credential;
+	}
+
+	async heldLinks(item: LibraryItem): Promise<{ name: string; url: string }[]> {
+		return this.api.heldLinks(await this.tokenFor(item.provider), item);
+	}
+
 	async add(provider: ProviderId, magnet: string): Promise<void> {
 		await this.api.addMagnet(provider, await this.tokenFor(provider), magnet);
 		await this.refreshAfterAdd(provider);
@@ -555,6 +570,25 @@ export class LibrarySession {
 			);
 		} finally {
 			await Promise.all([...new Set(items.map((item) => item.provider))].map((provider) => this.refreshProvider(provider)));
+		}
+	}
+
+	/** Same-hash rows into one, as DMM web merges them: a copy is deleted only once the one kept was reinserted. */
+	async merge(groups: readonly LibraryItem[][], onProgress?: (finished: number, total: number) => void): Promise<BulkResult> {
+		try {
+			return await runBulk(
+				groups,
+				async (group) => {
+					const keep = group[group.length - 1];
+					const token = await this.tokenFor(keep.provider);
+					if (keep.reinsertable) await this.api.reinsertItem(token, keep);
+					for (const copy of group.slice(0, -1)) await this.api.deleteLibraryItem(copy.provider, token, copy.id);
+				},
+				(group) => group[group.length - 1].title,
+				onProgress
+			);
+		} finally {
+			await Promise.all([...new Set(groups.map((group) => group[0].provider))].map((provider) => this.refreshProvider(provider)));
 		}
 	}
 

@@ -184,6 +184,7 @@ export function withDemo(api: SessionApi): SessionApi {
 		addTorrentFile: async (provider, token, file, signal) => (isDemoToken(token) ? addQueued(provider, file.name.replace(/\.torrent$/i, '')) : api.addTorrentFile(provider, token, file, signal)),
 		addWebDownload: async (token, link, signal) => (isDemoToken(token) ? addQueued('tb', link.split('/').pop() || link) : api.addWebDownload(token, link, signal)),
 		reinsertItem: async (token, item, fileIds, signal) => (isDemoToken(token) ? undefined : api.reinsertItem(token, item, fileIds, signal)),
+		heldLinks: async (token, item, signal) => (isDemoToken(token) ? find(item.provider, item.id).files.flatMap((file) => (file.link ? [{ name: file.name, url: file.link }] : [])) : api.heldLinks(token, item, signal)),
 		findRealDebridUncached: async (token, onProgress, signal) => (isDemoToken(token) ? new Set<string>() : api.findRealDebridUncached(token, onProgress, signal)),
 	};
 }

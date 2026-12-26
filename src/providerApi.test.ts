@@ -5,6 +5,7 @@ import {
 	addTorrentFile,
 	findRealDebridUncached,
 	getLibraryDetail,
+	heldLinks,
 	listLibrary,
 	ProviderApiError,
 	reinsertItem,
@@ -578,5 +579,27 @@ describe('Real-Debrid past the last page', () => {
 		}));
 		await expect(findRealDebridUncached('token')).resolves.toEqual(new Set());
 		await expect(listLibrary('rd', 'token')).resolves.toHaveLength(2);
+	});
+});
+
+describe('links a provider keeps', () => {
+	const item = (provider: 'rd' | 'ad' | 'tb') => ({ id: `${provider}:1`, provider, filename: 'Pack' }) as LibraryItem;
+	it('names an archive of several files as one, and says so on the detail', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(rdArchived)));
+		const links = await heldLinks('t', item('rd'));
+		expect(links).toHaveLength((rdArchived as { links: string[] }).links.length);
+		expect(links[0].name).toBe('Pack.rar');
+		expect(links[0].url).toMatch(/^https:\/\/real-debrid\.com\/d\//);
+		expect((await getLibraryDetail('rd', 't', 'rd:1')).notice).toMatch(/one archive/);
+	});
+	it('names each Real-Debrid link after its file', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(rdMovie)));
+		expect((await heldLinks('t', item('rd')))[0].name).toMatch(/\.(mkv|mp4)$/);
+		expect((await getLibraryDetail('rd', 't', 'rd:1')).notice).toBeUndefined();
+	});
+	it('reads AllDebrid files and refuses the rest', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(adFilesFixture)));
+		for (const link of await heldLinks('t', item('ad'))) expect(link.url).toMatch(/^https:/);
+		await expect(heldLinks('t', item('tb'))).rejects.toThrow('Only Real-Debrid');
 	});
 });

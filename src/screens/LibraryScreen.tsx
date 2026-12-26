@@ -30,6 +30,7 @@ import {
 	hashKeyOf,
 	mediaTypeOf,
 	sameHashMergeGroups,
+	searchName,
 	titleKeyOf,
 	bulkBlocker,
 	type DuplicateRule,
@@ -41,6 +42,8 @@ import { PROVIDERS, PROVIDER_META } from '../model';
 import type { BulkResult } from '../session';
 import type { PickedFile } from '../providerApi';
 import { loadSettings, saveSetting } from '../settings';
+import { typeOverrides } from '../typeOverrides';
+import { discovery } from './discovery';
 import { backupJson, hashlistUrl, parseAddInput, parseBackup, shareableItems } from '../share';
 import { magnetForHash } from '../validation';
 import type { MainTabParamList, RootStackParamList } from '../navigation';
@@ -61,6 +64,7 @@ const views: Array<{ value: LibraryView; label: string }> = [
 	{ value: 'rdblocked', label: 'RD blocked' },
 	{ value: 'samehash', label: 'Same hash' },
 	{ value: 'sametitle', label: 'Same title' },
+	{ value: 'uniquetitle', label: 'Unique titles' },
 	{ value: 'selected', label: 'Selected' },
 ];
 const medias: Array<{ value: MediaType | 'all'; label: string }> = [
@@ -70,6 +74,9 @@ const medias: Array<{ value: MediaType | 'all'; label: string }> = [
 	{ value: 'other', label: 'Other' },
 ];
 const sortModes: SortMode[] = ['newest', 'oldest', 'title', 'size', 'progress'];
+
+const TYPE_NAMES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', other: 'Other' };
+const typeFailed = (error: unknown) => Alert.alert('Could not save the type', error instanceof Error ? error.message : String(error));
 
 const summarize = (verb: string, result: BulkResult): string =>
 	`${verb} ${result.done}.${result.failed.length ? ` ${result.failed.length} failed:\n${result.failed.slice(0, 5).map((entry) => `${entry.label}: ${entry.message}`).join('\n')}` : ''}`;
@@ -84,8 +91,9 @@ const shareMagnet = (item: LibraryItem) => {
 
 export function LibraryScreen({ navigation, route }: { navigation: Navigation; route: RouteProp<MainTabParamList, 'Library'> }) {
 	const theme = useAppTheme();
-	const { ready, startupError, snapshot, refreshAll, retryStartup, bulk, remove, reinsert, checkRdUncached, titles } = useApp();
+	const { ready, startupError, snapshot, refreshAll, retryStartup, bulk, merge, remove, reinsert, checkRdUncached, titles } = useApp();
 	useSyncExternalStore(titles.subscribe, titles.getVersion);
+	const types = useSyncExternalStore(typeOverrides.subscribe, typeOverrides.getVersion);
 	// Films and shows first; the release rows, with every filter and bulk action, are one tap away.
 	const [mode, setMode] = useState<'titles' | 'torrents'>('titles');
 	const [query, setQuery] = useState<LibraryQuery>(EMPTY_QUERY);
@@ -95,13 +103,14 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 	const [sheet, setSheet] = useState(false);
 	const [picker, setPicker] = useState<'sort' | 'provider' | 'media' | 'view' | null>(null);
 	const [rowMenu, setRowMenu] = useState<LibraryItem | null>(null);
+	const [typing, setTyping] = useState<LibraryItem | null>(null);
 	const [progress, setProgress] = useState('');
 	const baseItems = snapshot.items;
-	const grouping = useMemo(() => groupLibrary(baseItems), [baseItems]);
+	const grouping = useMemo(() => groupLibrary(baseItems), [baseItems, types]);
 	const sorted = useMemo(() => sortLibrary(baseItems, query.sort), [baseItems, query.sort]);
 	// The search field renders each keystroke at once; the list follows when React has time.
 	const deferredQuery = useDeferredValue(query);
-	const items = useMemo(() => filterLibrary(sorted, { ...deferredQuery, selected }, grouping), [sorted, grouping, deferredQuery, selected]);
+	const items = useMemo(() => filterLibrary(sorted, { ...deferredQuery, selected }, grouping), [sorted, grouping, deferredQuery, selected, types]);
 	const connectedProviders = PROVIDERS.filter((id) => snapshot.connected[id]);
 	const refreshing = Object.values(snapshot.loading).some(Boolean);
 	const set = (patch: Partial<LibraryQuery>) => setQuery((current) => ({ ...current, ...patch }));
@@ -226,15 +235,14 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 			Alert.alert('Nothing to merge', 'No finished items share a hash on one provider.');
 			return;
 		}
-		const keep = groups.map((group) => group[group.length - 1]);
-		const doomed = groups.flatMap((group) => group.slice(0, -1));
+		const doomed = groups.reduce((total, group) => total + group.length - 1, 0);
 		confirmNativeAction(
 			`Merge ${groups.length} hash${groups.length === 1 ? '' : 'es'}?`,
-			`Keeps one copy of each (${doomed.length} deleted) and reinserts the copy kept where the provider can.`,
+			`Reinserts one copy of each where the provider can, then deletes the other ${doomed}.`,
 			() => {
 				setProgress('Merging…');
-				void bulk('delete', doomed)
-					.then((deleted) => bulk('reinsert', keep.filter((item) => item.reinsertable)).then((reinserted) => Alert.alert('Merged', `${summarize('Deleted', deleted)}\n${summarize('Reinserted', reinserted)}`)))
+				void merge(groups, (finished, total) => setProgress(`Merging ${finished}/${total}…`))
+					.then((merged) => Alert.alert('Merged', summarize('Merged', merged)))
 					.finally(() => setProgress(''));
 			},
 			'Merge'
@@ -272,6 +280,8 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 		{ label: selected.has(item.id) ? 'Unselect' : 'Select', onPress: () => toggle(item) },
 		...(item.hash && (grouping.hashCounts.get(hashKeyOf(item)) ?? 0) > 1 ? [{ label: `Show the ${grouping.hashCounts.get(hashKeyOf(item))} with this hash`, onPress: () => groupRow(item, 'hash') }] : []),
 		...((grouping.titleCounts.get(titleKeyOf(item)) ?? 0) > 1 ? [{ label: `Show the ${grouping.titleCounts.get(titleKeyOf(item))} with this title`, onPress: () => groupRow(item, 'title') }] : []),
+		{ label: `Type: ${TYPE_NAMES[mediaTypeOf(item)]}`, onPress: () => setTyping(item) },
+		...(discovery && mediaTypeOf(item) !== 'other' ? [{ label: 'Search again', onPress: () => navigation.navigate('Shelves', { source: { type: 'search', query: searchName(item.filename) }, title: searchName(item.filename) }) }] : []),
 		...(Platform.isTV ? [] : [
 			{ label: 'Share magnet', onPress: () => shareMagnet(item) },
 			{ label: 'Share hash list link', onPress: () => shareHashlist([item]) },
@@ -354,6 +364,10 @@ export function LibraryScreen({ navigation, route }: { navigation: Navigation; r
 			)}
 			{picker ? <ActionSheet title={pickerSheets[picker].title} actions={pickerSheets[picker].actions} onClose={() => setPicker(null)} /> : null}
 			{rowMenu ? <ActionSheet title={rowMenu.title} detail={`${PROVIDER_META[rowMenu.provider].label} · ${formatBytes(rowMenu.size)}`} actions={rowActions(rowMenu)} onClose={() => setRowMenu(null)} /> : null}
+			{typing ? <ActionSheet title={typing.title} detail="Type" onClose={() => setTyping(null)} actions={[
+				...(['movie', 'tv', 'other'] as const).map((type) => ({ label: TYPE_NAMES[type], checked: mediaTypeOf(typing) === type, onPress: () => void typeOverrides.set(typing, type).catch(typeFailed) })),
+				...(typeOverrides.has(typing) ? [{ label: 'From the name', onPress: () => void typeOverrides.set(typing, null).catch(typeFailed) }] : []),
+			]} /> : null}
 			{sheet ? <ActionSheet title="Library actions" detail={`Acts on ${targetLabel}. Long press an item to select it.`} actions={actions} onClose={() => setSheet(false)} /> : null}
 			{adding ? <AddModal initialText={adding.text} initialFile={adding.file} connectedProviders={connectedProviders} onClose={() => setAdding(null)} /> : null}
 			{restoring ? <RestoreModal connectedProviders={connectedProviders} onClose={() => setRestoring(false)} /> : null}

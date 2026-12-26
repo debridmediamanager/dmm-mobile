@@ -962,7 +962,11 @@ async function detailRealDebrid(token: string, itemId: string, signal?: AbortSig
 		{ headers: authHeaders(token) },
 		signal
 	);
-	return normalizeRd(result.body, rdFiles(result.body, false));
+	const files = rdFiles(result.body, false);
+	const item = normalizeRd(result.body, files);
+	const links = asArray(result.body.links).length;
+	if (item.status === 'finished' && links > 0 && links < files.filter((file) => file.selected).length) item.notice = links === 1 ? 'Real-Debrid packed these files into one archive.' : 'Some of these files have expired.';
+	return item;
 }
 
 async function detailAllDebrid(token: string, itemId: string, signal?: AbortSignal): Promise<LibraryItem> {
@@ -1215,6 +1219,23 @@ export async function resolveFile(
 		case 'dl':
 			return resolveDebridLinkFile(token, item, fileId, signal);
 	}
+}
+
+/** The links Real-Debrid and AllDebrid keep for an item's files, before unrestricting: these do not expire while the item stays. */
+export async function heldLinks(token: string, item: LibraryItem, signal?: AbortSignal): Promise<{ name: string; url: string }[]> {
+	if (item.provider === 'rd') {
+		const { body } = await request<Record<string, unknown>>('rd', `${RD_BASE}/torrents/info/${encodeURIComponent(rawId(item.id, 'rd'))}`, { headers: authHeaders(token) }, signal);
+		const links = asArray<unknown>(body.links).filter((link): link is string => typeof link === 'string').map(normalizeRdLink);
+		const selected = rdFiles(body).filter((file) => file.selected);
+		// Fewer links than files: Real-Debrid packed them, and a link is an archive of them.
+		return links.map((url, index) => ({ url, name: selected.length === links.length ? selected[index].name : `${item.filename}${links.length > 1 ? ` ${index + 1}` : ''}.rar` }));
+	}
+	if (item.provider === 'ad') {
+		const result = await formRequest<{ status?: string; data?: unknown }>('ad', `${AD_BASE}/magnet/files`, token, { 'id[]': rawId(item.id, 'ad') }, signal);
+		const magnet = assertObject(asArray(assertObject(assertAd(result.body).data, 'ad').magnets)[0], 'ad');
+		return flattenAdFiles(asArray(magnet.files)).flatMap((file) => (file.link ? [{ name: file.name, url: file.link }] : []));
+	}
+	throw new ProviderApiError(item.provider, 'Only Real-Debrid and AllDebrid keep links.', 'unsupported');
 }
 
 export interface AddOptions {

@@ -4,6 +4,7 @@ import { useApp } from '../AppContext';
 import { hashKeyOf, mediaTypeOf, normalizeTitle, searchMatcher, titleKeyOf, type LibraryGrouping } from '../core';
 import type { LibraryItem, MediaType } from '../model';
 import { useAppTheme } from '../theme';
+import { typeOverrides } from '../typeOverrides';
 import { groupTitles, posterUrls, seasonRange, type TitleGroup } from '../titles';
 import { EmptyState, Icon, LibraryRow, Pressable } from '../ui';
 import { libraryHistory, resumable, titleStates, type TitleState } from '../watched';
@@ -126,9 +127,10 @@ export function TitlesView({
 	const theme = useAppTheme();
 	const { titles } = useApp();
 	const version = useSyncExternalStore(titles.subscribe, titles.getVersion);
+	const types = useSyncExternalStore(typeOverrides.subscribe, typeOverrides.getVersion);
 	const [width, setWidth] = useState(0);
-	// `version` is the index's change signal: a new answer regroups.
-	const grouped = useMemo(() => groupTitles(items, (item) => titles.identification(item)), [items, titles, version]);
+	// `version` and `types` are change signals: a new answer or a type set by hand regroups.
+	const grouped = useMemo(() => groupTitles(items, (item) => titles.identification(item)), [items, titles, version, types]);
 	const { watchVersion, playVersion } = useWatch();
 	const states = useMemo(
 		() => {

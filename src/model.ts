@@ -95,6 +95,8 @@ export interface LibraryItem {
 	reinsertable?: boolean;
 	/** The provider no longer serves it: RD finished with no links, AllDebrid status 11. */
 	uncached?: boolean;
+	/** What is wrong with its files, when the provider's detail shows it. */
+	notice?: string;
 }
 
 export interface ProviderFailure {

@@ -1,7 +1,7 @@
 import type { LibraryItem, MediaType, ProviderId, SortMode } from './model';
 
 /** DMM web's library status filters (`?status=`), plus 'all'. */
-export type LibraryView = 'all' | 'inprogress' | 'slow' | 'failed' | 'uncached' | 'rdblocked' | 'samehash' | 'sametitle' | 'selected';
+export type LibraryView = 'all' | 'inprogress' | 'slow' | 'failed' | 'uncached' | 'rdblocked' | 'samehash' | 'sametitle' | 'uniquetitle' | 'selected';
 
 export interface LibraryQuery {
 	search: string;
@@ -31,10 +31,22 @@ export const isVideoName = (name: string): boolean => VIDEO.test(name);
 const DATED = /\b((?:19|20)\d{2})[.\-_ ](\d{2})[.\-_ ](\d{2})\b/;
 
 const mediaTypes = new WeakMap<object, MediaType>();
-const titleKeys = new WeakMap<object, string>();
+/** With the type the key was made for: a type set by hand changes it. */
+const titleKeys = new WeakMap<object, { type: MediaType; key: string }>();
 
-/** DMM web's getTypeByNameAndFileCount, then 'other' when the known files hold no video. Cached per row. */
-export function mediaTypeOf(item: Pick<LibraryItem, 'filename' | 'files'>): MediaType {
+type TypedRow = Pick<LibraryItem, 'filename' | 'files'> & Partial<Pick<LibraryItem, 'id' | 'provider' | 'hash'>>;
+
+/** Types set by hand (src/typeOverrides.ts keeps them), by release, so a reinserted torrent's new row keeps its type. */
+let typesByHand: ReadonlyMap<string, MediaType> = new Map();
+export const setTypesByHand = (types: ReadonlyMap<string, MediaType>): void => {
+	typesByHand = types;
+};
+export const releaseKey = (item: TypedRow): string => (item.hash ? `${item.provider}:${item.hash}` : item.id ?? '');
+
+/** The type set by hand, else DMM web's getTypeByNameAndFileCount, then 'other' when the known files hold no video. Cached per row. */
+export function mediaTypeOf(item: TypedRow): MediaType {
+	const byHand = typesByHand.size ? typesByHand.get(releaseKey(item)) : undefined;
+	if (byHand) return byHand;
 	let type = mediaTypes.get(item);
 	if (!type) mediaTypes.set(item, (type = guessMediaType(item)));
 	return type;
@@ -72,6 +84,13 @@ export function parsedTitle(filename: string): string {
 	return normalizeTitle(cut > 0 ? spaced.slice(0, cut) : spaced) || normalizeTitle(filename);
 }
 
+/** What to search for to find another copy of a release: its title, spaced, with a film's year. */
+export function searchName(filename: string): string {
+	const spaced = filename.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[._]+/g, ' ');
+	const cut = spaced.search(/[\s([]((19|20)\d{2}|s\d{1,2}(e\d{1,3})?|season\s?\d+|\d{3,4}p|complete)\b/i);
+	return ((cut > 0 ? spaced.slice(0, cut) : spaced).replace(/\s-\s\d+.*$/, '').trim() || filename).replace(/\s+/g, ' ');
+}
+
 /**
  * What DMM web adds to a title: a film's year, a show's season and episode ("Title ➡️ S03E09").
  * An episode always lands in the key, however it is numbered, so two episodes are never one title's copies.
@@ -92,12 +111,10 @@ function titleSuffix(filename: string, mediaType: MediaType): string {
 }
 
 export const titleKeyOf = (item: LibraryItem): string => {
-	let key = titleKeys.get(item);
-	if (key === undefined) {
-		const mediaType = mediaTypeOf(item);
-		titleKeys.set(item, (key = `${mediaType}:${parsedTitle(item.filename)}:${titleSuffix(item.filename, mediaType)}`));
-	}
-	return key;
+	const type = mediaTypeOf(item);
+	let made = titleKeys.get(item);
+	if (made?.type !== type) titleKeys.set(item, (made = { type, key: `${type}:${parsedTitle(item.filename)}:${titleSuffix(item.filename, type)}` }));
+	return made!.key;
 };
 
 /** Same-hash identity is per provider: one copy each on RD and PM is not a duplicate. */
@@ -240,6 +257,9 @@ export function filterLibrary(
 			case 'sametitle':
 				if ((grouping.titleCounts.get(titleKeyOf(item)) ?? 0) < 2) return false;
 				break;
+			case 'uniquetitle':
+				if (grouping.titleCounts.get(titleKeyOf(item)) !== 1) return false;
+				break;
 			case 'selected':
 				if (!query.selected?.has(item.id)) return false;
 				break;
@@ -281,7 +301,7 @@ export function duplicatesToDelete(items: readonly LibraryItem[], rule: Duplicat
 	return doomed;
 }
 
-/** Finished rows sharing a hash on one provider: the last of each group is reinserted, the rest deleted. */
+/** Finished rows sharing a hash on one provider: the last of each group is reinserted, the rest deleted once that worked. */
 export function sameHashMergeGroups(items: readonly LibraryItem[]): LibraryItem[][] {
 	const groups = new Map<string, LibraryItem[]>();
 	for (const item of items) {

@@ -15,6 +15,7 @@ import { SIMKL } from './simklSync';
 import type { TraktAccount } from './trakt';
 import { TrackerSync } from './trackerSync';
 import { watched } from './watched';
+import { typeOverrides } from './typeOverrides';
 import { webPrefs } from './webPrefs';
 import type { SponsorAccount } from './sponsor';
 
@@ -48,6 +49,11 @@ interface AppContextValue {
 	addFile(provider: ProviderId, file: PickedFile): Promise<void>;
 	reinsert(item: LibraryItem, fileIds?: string[]): Promise<void>;
 	bulk(action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void): Promise<BulkResult>;
+	heldLinks(item: LibraryItem): Promise<{ name: string; url: string }[]>;
+	/** A login for a DMM route that acts with it; fails for the demo key and where nothing syncs. */
+	loginForDmm(provider: ProviderId): Promise<StoredCredential>;
+	/** Merges same-hash rows into one each (sameHashMergeGroups). */
+	merge(groups: readonly LibraryItem[][], onProgress?: (finished: number, total: number) => void): Promise<BulkResult>;
 	checkRdUncached(onProgress?: (done: number, total: number) => void): Promise<void>;
 	retryStartup(): Promise<void>;
 	/** Connects the logins a phone handed this TV through DMM's /tv pairing; returns the providers now connected. */
@@ -98,7 +104,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 		setStartupError('');
 		try {
 			await loadDmmOrigin();
-			await Promise.all([session.loadCredentials(), webPrefs.load(), session.sponsor?.load()]);
+			await Promise.all([session.loadCredentials(), webPrefs.load(), typeOverrides.load(), session.sponsor?.load()]);
 			setReady(true);
 			sync();
 			// DMM web's Trakt login, when this device has none (or an older one), is used as it is; reading it starts a sync.
@@ -175,6 +181,10 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 	const browserState = useCallback(() => session.browserState(), [session]);
 	const bulk = useCallback((action: 'delete' | 'reinsert', items: readonly LibraryItem[], onProgress?: (finished: number, total: number) => void) => run(() => session.bulk(action, items, onProgress)), [run, session]);
 
+	const heldLinks = useCallback((item: LibraryItem) => session.heldLinks(item), [session]);
+	const loginForDmm = useCallback((provider: ProviderId) => session.loginForDmm(provider), [session]);
+	const merge = useCallback((groups: readonly LibraryItem[][], onProgress?: (finished: number, total: number) => void) => run(() => session.merge(groups, onProgress)), [run, session]);
+
 	const value = useMemo<AppContextValue>(
 		() => ({
 			ready,
@@ -192,6 +202,9 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			addFile,
 			reinsert,
 			bulk,
+			merge,
+			heldLinks,
+			loginForDmm,
 			checkRdUncached,
 			retryStartup: bootstrap,
 			linkState,
@@ -203,7 +216,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			trackers,
 			trackersAvailable: session.titleIdentities().length > 0,
 		}),
-		[titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, merge, heldLinks, loginForDmm, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
