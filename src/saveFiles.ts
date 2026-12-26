@@ -26,11 +26,21 @@ export const safeName = (name: string): string => {
 	return `${base.slice(0, 150).trim() || 'file'}${extension}`;
 };
 
+/** This device could not keep the file (full, or the folder is gone): no other source would help. */
+export class NotStored extends Error {}
+const onDisk = async <T>(work: () => T | Promise<T>): Promise<T> => {
+	try {
+		return await work();
+	} catch (error) {
+		throw new NotStored(`The file could not be stored on this device: ${error instanceof Error ? error.message : String(error)}`);
+	}
+};
+
 let works = 0;
 /** A file in a cache folder of its own, so two of one name never meet; gone once `use` is done with it. */
 export async function withCacheFile(name: string, write: (file: File) => Promise<void>, use: (file: File) => Promise<void>): Promise<void> {
 	const work = new Directory(Paths.cache, 'saving', `${Date.now()}-${++works}`);
-	work.create({ intermediates: true, idempotent: true });
+	await onDisk(() => work.create({ intermediates: true, idempotent: true }));
 	try {
 		const file = new File(work, safeName(name));
 		await write(file);
@@ -45,7 +55,7 @@ export async function withCacheFile(name: string, write: (file: File) => Promise
  * would delete whatever has it, a whole folder too, to overwrite it.
  */
 export const saveInto = (folder: Directory, name: string, write: (file: File) => Promise<void>): Promise<void> =>
-	withCacheFile(name, write, async (file) => {
+	withCacheFile(name, write, (file) => onDisk(async () => {
 		const [base, extension] = split(safeName(name));
 		for (let copy = 2; ; copy++) {
 			try {
@@ -55,7 +65,7 @@ export const saveInto = (folder: Directory, name: string, write: (file: File) =>
 				file.rename(`${base} (${copy})${extension}`);
 			}
 		}
-	});
+	}));
 
 export const saveText = (folder: Directory, name: string, text: string): Promise<void> => saveInto(folder, name, async (file) => file.write(text));
 
@@ -115,11 +125,10 @@ export const saveChecked = (
 	signal?: AbortSignal
 ): Promise<void> =>
 	saveInto(folder, name, async (file) => {
-		file.create();
-		const handle = file.open(FileMode.WriteOnly);
+		const handle = await onDisk(() => (file.create(), file.open(FileMode.WriteOnly)));
 		let written = 0;
 		const put = async (bytes: Uint8Array) => {
-			await handle.writeBytes(bytes);
+			await onDisk(() => handle.writeBytes(bytes));
 			onBytes?.((written += bytes.length));
 		};
 		try {
@@ -144,5 +153,5 @@ export const saveChecked = (
 		} finally {
 			handle.close();
 		}
-		check(file.size, await file.digest('MD5'));
+		check(file.size, await onDisk(() => file.digest('MD5')));
 	});

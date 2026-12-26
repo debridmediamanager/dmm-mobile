@@ -5,7 +5,7 @@ import type { BookRecord } from './webStubs/services/books/catalog';
 import { DMM_ORIGIN } from './tvLink';
 import { resolveBookSpan } from './web/services/books/bookSpan';
 import { rangesAcross, type RangeReader } from './web/services/books/locate';
-import type { ByteRange } from './saveFiles';
+import { NotStored, type ByteRange } from './saveFiles';
 
 /** DMM web's /books: the ebook and audiobook catalogues, and one book read from the user's own provider. */
 
@@ -210,7 +210,7 @@ async function downloadFrom({ copy, provider }: BookSource, deps: BookDownload):
 			name,
 			(write) =>
 				write.ranges(answer.ranges!).catch((error: unknown) => {
-					unread = true;
+					unread = !(error instanceof NotStored);
 					throw error;
 				}),
 			check
@@ -240,7 +240,7 @@ export async function downloadBook(sources: readonly BookSource[], chosen: BookS
 		try {
 			return { name: await downloadFrom(source, deps), refusals };
 		} catch (error) {
-			if (error instanceof NoSourceHelps || deps.signal?.aborted) throw error;
+			if (error instanceof NoSourceHelps || error instanceof NotStored || deps.signal?.aborted) throw error;
 			const message = error instanceof Error ? error.message : String(error);
 			if (error instanceof AccountRefused) {
 				refusals.push(message);

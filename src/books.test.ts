@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
-vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, FileMode: {}, Paths: {} }));
+vi.mock('expo-file-system', () => import('./test/fakeFiles'));
 
 import { openBook } from './bookProviders';
 import { AccountRefused, BookMismatch, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, sourceOrder, type BookDownload, type BookProvider, type BookResult, type Send } from './books';
 import { ProviderApiError } from './providerApi';
+import { saveChecked } from './saveFiles';
+import { Directory, faults, resetDisk } from './test/fakeFiles';
 import { findOpenPdf, parseDoi } from './web/services/books/doi';
 
 const raw = (name: string) => readFileSync(new URL(`./test/fixtures/${name}`, import.meta.url));
@@ -22,6 +24,7 @@ const book = (id: number, providers: BookProvider[], over: Partial<BookResult> =
 const reply = (body: unknown, status = 200, headers: Record<string, string> = {}) => ({ status, headers: { get: (name: string) => headers[name] ?? null }, json: async () => body, body });
 
 afterEach(() => {
+	resetDisk();
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
 });
@@ -125,6 +128,20 @@ describe('downloading a book', () => {
 		deps.save = (name, fill, check) => save(name, (write) => fill({ ...write, ranges: async () => (stop.abort(), Promise.reject(new Error('Aborted'))) }), check);
 		await expect(downloadBook(sources, sources[0], all, deps)).rejects.toThrow();
 		expect(asked).toEqual([false]);
+	});
+	it.each(['writeBytes', 'copy'] as const)('asks no other source when this device cannot store the book (%s)', async (method) => {
+		faults[method] = new Error('write failed: ENOSPC (No space left on device)');
+		const whole = () => new Response(new Uint8Array(10), { status: 206 });
+		vi.stubGlobal('fetch', vi.fn(async () => whole()));
+		const asked: string[] = [];
+		const { deps } = setup(async (_url, init) => {
+			const { provider, stream } = JSON.parse(init!.body!);
+			asked.push(`${provider}${stream ? ' stream' : ''}`);
+			return stream ? { ...reply(''), body: whole().body } : reply({ kind: 'ranges', ranges, filename: 'Emma.epub' });
+		});
+		deps.save = (name, fill, check) => saveChecked(new Directory('picked') as never, name, fill as Parameters<typeof saveChecked>[2], (size) => check(size, MD5));
+		await expect(downloadBook(sources, sources[0], (provider) => provider !== 'rd', deps)).rejects.toThrow('No space left');
+		expect(asked).toEqual(['tb']);
 	});
 	it('stops at DMM’s own no, and skips a provider that refused the login', async () => {
 		const no = setup(async () => reply({ error: 'This sponsorship has ended' }, 401));
