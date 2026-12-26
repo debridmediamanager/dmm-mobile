@@ -479,8 +479,10 @@ together. Books searches ebooks, papers and audiobooks with a sponsor's DMM API
 key. Ebooks are saved from your own provider and checked before they reach your
 folder; audiobooks are added to TorBox or Premiumize. A TV keeps no files, so it
 adds audiobooks only. Music plays DMM's album catalogue through Real-Debrid, with
-a queue, shuffle, repeat, liked songs and playlists shared with DMM web. It pauses
-when the app is in the background. Phones and tablets can save tracks, albums,
+a queue, shuffle, repeat, liked songs and playlists shared with DMM web. It plays on
+with the screen off or another app open, with the system's media controls
+(`modules/dmm-music`: a Media3 session in a foreground service). An install from
+before that module uses the films' player, which stops in the background. Phones and tablets can save tracks, albums,
 link lists and STRM files to a folder.
 
 **Calendar and lists.** Calendar's "All shows" lists every show's episodes, with
