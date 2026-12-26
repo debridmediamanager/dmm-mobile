@@ -60,8 +60,11 @@ const simklCall: Call = (method, path, body, token) => simklHttp(method, path, t
 
 const text = (value: unknown): value is string => typeof value === 'string' && value !== '';
 
+/** Simkl's own answer, as opposed to a request that never arrived: asking the same again gets the same. */
+class SimklAnswer extends Error {}
+
 function tokensOf(data: any, now: number): SimklLogin {
-	if (!text(data?.access_token) || !text(data?.refresh_token) || typeof data?.expires_in !== 'number') throw new Error('Simkl sent no usable token.');
+	if (!text(data?.access_token) || !text(data?.refresh_token) || typeof data?.expires_in !== 'number') throw new SimklAnswer('Simkl sent no usable token.');
 	return { accessToken: data.access_token, refreshToken: data.refresh_token, expiresAt: now + data.expires_in * 1000, scope: text(data.scope) ? data.scope : 'media:read' };
 }
 
@@ -101,18 +104,28 @@ export async function pollSimklLink(deviceCode: string, call: Call = simklCall, 
 	if (data?.error === 'authorization_pending') return 'pending';
 	if (data?.error === 'slow_down') return 'slow_down';
 	if (data?.error === 'expired_token') return 'expired';
-	throw new Error(`Simkl answered ${status} while linking.`);
+	throw new (status >= 400 && status < 500 && status !== 429 ? SimklAnswer : Error)(`Simkl answered ${status} while linking.`);
 }
 
+/** Ends a grant nobody keeps. */
+const revokeSimkl = (login: SimklLogin) => simklCall('POST', '/oauth2/revoke', { client_id: SIMKL_CLIENT_ID, token: login.refreshToken });
+
 /** The login once the code is approved, or null when `cancelled` says nobody waits for it any more. */
-export async function awaitSimklLink(link: TrackerLink, cancelled: () => boolean, poll: (deviceCode: string) => ReturnType<typeof pollSimklLink> = pollSimklLink, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))): Promise<SimklLogin | null> {
+export async function awaitSimklLink(link: TrackerLink, cancelled: () => boolean, poll: (deviceCode: string) => ReturnType<typeof pollSimklLink> = pollSimklLink, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)), revoke: (login: SimklLogin) => Promise<unknown> = revokeSimkl): Promise<SimklLogin | null> {
 	let interval = link.interval;
 	for (let waited = 0; waited < link.expiresIn; waited += interval) {
 		await wait(interval * 1000);
 		if (cancelled()) return null;
 		// A dropped poll is tried again on the next tick.
-		const result = await poll(link.deviceCode).catch(() => 'pending' as const);
-		if (cancelled()) return null;
+		const result = await poll(link.deviceCode).catch((error) => {
+			if (error instanceof SimklAnswer) throw error;
+			return 'pending' as const;
+		});
+		if (cancelled()) {
+			// Approved just before it was cancelled.
+			if (typeof result === 'object') void revoke(result).catch(() => undefined);
+			return null;
+		}
 		if (result === 'expired') break;
 		if (result === 'slow_down') interval += 5;
 		else if (result !== 'pending') return result;

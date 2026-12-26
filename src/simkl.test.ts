@@ -109,6 +109,19 @@ describe('linking Simkl (device code, live answers 2026-11-12)', () => {
 		await expect(awaitSimklLink(link, () => false, async () => 'pending', wait)).rejects.toThrow('expired');
 	});
 
+	it('ends a link approved just as it was cancelled, and stops at an answer that will not change', async () => {
+		const link = await startSimklLink(async () => reply(device), SIMKL_READ);
+		const wait = async () => undefined;
+		const revoke = vi.fn(async () => undefined);
+		let gone = false;
+		expect(await awaitSimklLink(link, () => gone, async () => ((gone = true), login('media:read')), wait, revoke)).toBeNull();
+		expect(revoke).toHaveBeenCalledWith(login('media:read'));
+
+		const refusing = vi.fn(async () => ({ status: 400, data: { error: 'invalid_client' } }) as TraktReply);
+		await expect(awaitSimklLink(link, () => false, (code) => pollSimklLink(code, refusing), wait)).rejects.toThrow('Simkl answered 400');
+		expect(refusing).toHaveBeenCalledTimes(1);
+	});
+
 	it('polls: waiting, slow down, expired, then the login with its scope and who approved', async () => {
 		expect(await pollSimklLink('D', async () => reply(pending))).toBe('pending');
 		expect(await pollSimklLink('D', async () => reply(slowDown))).toBe('slow_down');

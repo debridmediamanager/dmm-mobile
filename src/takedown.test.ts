@@ -4,12 +4,16 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 
 import type { DmmFetch } from './dmmCall';
-import { canSend, EMPTY_NOTICE, receiptText, sendNotice } from './takedown';
+import { canSend, EMPTY_NOTICE, MAX_LENGTH, receiptText, sendNotice } from './takedown';
 
 // Contract of dmm src/pages/api/takedown/index.ts and src/pages/copyright.tsx. Never sent to the live route: a person reads each notice.
 const server = (status: number, body: unknown) => vi.fn<DmmFetch>(async () => ({ status, json: async () => body }));
 
 describe('a copyright notice', () => {
+	it('is no longer than DMM takes: it drops a longer rights holder and still files the notice', () => {
+		expect(MAX_LENGTH).toEqual({ claimantName: 200, claimantEmail: 320, representing: 200, work: 10000, reason: 10000 });
+	});
+
 	it('is sent with every field the form of DMM web has', async () => {
 		const receipt = { id: 'n1', hashes: 1, releases: 2, hashlists: 0 };
 		const fetcher = server(201, receipt);

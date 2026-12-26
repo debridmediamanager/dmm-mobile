@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { errorText } from '../dmmCall';
-import { canSend, EMPTY_NOTICE, receiptText, sendNotice, type Notice, type NoticeReceipt } from '../takedown';
+import { canSend, EMPTY_NOTICE, MAX_LENGTH, receiptText, sendNotice, type Notice, type NoticeReceipt } from '../takedown';
 import { CopyRow, Heading, Note, ToolButton, ToolField, ToolPage, ToolSwitch } from './toolParts';
 
 /** DMM web's /copyright: asks for listings that point to someone's work to be removed. */
@@ -11,7 +11,7 @@ export function CopyrightScreen() {
 	const [busy, setBusy] = useState(false);
 	// Two quick presses are one notice.
 	const sending = useRef(false);
-	const text = (key: 'claimantName' | 'claimantEmail' | 'representing' | 'work' | 'locations' | 'releaseNames' | 'reason') => ({ value: notice[key], onChange: (value: string) => setNotice((now) => ({ ...now, [key]: value })) });
+	const text = (key: 'claimantName' | 'claimantEmail' | 'representing' | 'work' | 'locations' | 'releaseNames' | 'reason') => ({ value: notice[key], maxLength: MAX_LENGTH[key], onChange: (value: string) => setNotice((now) => ({ ...now, [key]: value })) });
 	const flag = (key: 'goodFaith' | 'accurate') => ({ value: notice[key], onChange: (value: boolean) => setNotice((now) => ({ ...now, [key]: value })) });
 	const send = async () => {
 		if (sending.current) return;

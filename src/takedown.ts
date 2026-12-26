@@ -10,6 +10,9 @@ export interface NoticeReceipt {
 	hashlists: number;
 }
 
+/** The longest DMM takes: it drops a longer rights holder without a word (src/pages/api/takedown/index.ts). */
+export const MAX_LENGTH: Partial<Record<keyof Notice, number>> = { claimantName: 200, claimantEmail: 320, representing: 200, work: 10_000, reason: 10_000 };
+
 /** Both statements are what makes a notice valid. */
 export const canSend = (notice: Notice): boolean => notice.goodFaith && notice.accurate;
 

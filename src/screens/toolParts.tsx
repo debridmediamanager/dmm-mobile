@@ -83,12 +83,12 @@ export function ToolSwitch({ title, value, onChange, detail }: { title: string; 
 	);
 }
 
-export function ToolField({ label, value, onChange, placeholder, secret = false, numeric = false, multiline = false, keyboard, onSubmit }: { label: string; value: string; onChange: (text: string) => void; placeholder?: string; secret?: boolean; numeric?: boolean; multiline?: boolean; keyboard?: 'email-address'; onSubmit?: () => void }) {
+export function ToolField({ label, value, onChange, placeholder, secret = false, numeric = false, multiline = false, keyboard, maxLength, onSubmit }: { label: string; value: string; onChange: (text: string) => void; placeholder?: string; secret?: boolean; numeric?: boolean; multiline?: boolean; keyboard?: 'email-address'; maxLength?: number; onSubmit?: () => void }) {
 	const theme = useAppTheme();
 	return (
 		<View style={{ gap: 4 }}>
 			<Text style={{ color: theme.muted, fontSize: 13 }}>{label}</Text>
-			<TextField accessibilityLabel={label} value={value} onChangeText={onChange} onSubmitEditing={onSubmit} placeholder={placeholder} placeholderTextColor={theme.muted} autoCapitalize="none" autoCorrect={false} secureTextEntry={secret} keyboardType={keyboard ?? (numeric ? 'number-pad' : 'default')} multiline={multiline} returnKeyType={multiline ? undefined : 'done'} style={[styles.input, multiline && { minHeight: 84, textAlignVertical: 'top' }, { color: theme.text, borderColor: theme.border, backgroundColor: theme.input, fontSize: 15, paddingVertical: 8 }]} />
+			<TextField accessibilityLabel={label} value={value} onChangeText={onChange} onSubmitEditing={onSubmit} placeholder={placeholder} placeholderTextColor={theme.muted} autoCapitalize="none" autoCorrect={false} secureTextEntry={secret} keyboardType={keyboard ?? (numeric ? 'number-pad' : 'default')} multiline={multiline} maxLength={maxLength} returnKeyType={multiline ? undefined : 'done'} style={[styles.input, multiline && { minHeight: 84, textAlignVertical: 'top' }, { color: theme.text, borderColor: theme.border, backgroundColor: theme.input, fontSize: 15, paddingVertical: 8 }]} />
 		</View>
 	);
 }

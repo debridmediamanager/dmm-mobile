@@ -241,7 +241,11 @@ function WantedLists() {
 	const [failed, setFailed] = useState('');
 	/** The Simkl list DMM needs a sign-in for before it can be followed. */
 	const [linking, setLinking] = useState<{ address: string; key: string } | null>(null);
+	// The keyboard's Done and two quick presses come before `busy` is drawn.
+	const working = useRef(false);
 	const work = async (key: string, run: () => Promise<string>) => {
+		if (working.current) return;
+		working.current = true;
 		setBusy(key);
 		setNote('');
 		setFailed('');
@@ -251,6 +255,7 @@ function WantedLists() {
 		} catch (caught) {
 			setFailed(errorText(caught));
 		} finally {
+			working.current = false;
 			setBusy('');
 		}
 	};
@@ -286,7 +291,7 @@ function WantedLists() {
 					<Text style={{ color: list.error ? theme.danger : theme.muted, fontSize: 12.5 }}>{[`${list.count.toLocaleString()} title${list.count === 1 ? '' : 's'}`, `${list.added.toLocaleString()} added`, list.error ?? (busy === list.id ? 'working…' : list.syncedAt ? `read ${timeAgo(list.syncedAt)}` : 'not read yet')].join(' · ')}</Text>
 				</ActionRow>
 			))}
-			{linking ? <SimklForDmmSheet onClose={() => setLinking(null)} onLinked={(simkl) => (setLinking(null), follow(linking.address, linking.key, simkl))} /> : null}
+			{linking ? <SimklForDmmSheet onClose={() => setLinking(null)} key={linking.address} onLinked={(simkl) => (setLinking(null), follow(linking.address, linking.key, simkl))} /> : null}
 		</ScrollView>
 	);
 }
