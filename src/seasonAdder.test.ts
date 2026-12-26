@@ -90,6 +90,19 @@ describe('adding from the listed releases', () => {
 		expect(await adds(listedSeason(rows, 'rd', true, 1, 10, new Set()))).toEqual(['a', 1]);
 		expect(await adds(listedSeason(rows, 'rd', true, 1, 10, new Set()), (each) => (each === 'a' ? 'uncached' : 'added'))).toEqual(['ac', 1]);
 	});
+	const files = (...episodes: string[]) => episodes.map((each, fileId) => ({ fileId, filename: `Some.Show.S01${each}.mkv`, filesize: 1 }));
+	const numbered = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, n) => `E${String(from + n).padStart(2, '0')}`);
+	it('passes over a pack whose files show that episodes are missing', async () => {
+		const partial = row('4', 'Some.Show.S01.2160p', 8, { files: files(...numbered(1, 8)) });
+		const doubled = row('5', 'Some.Show.S01.1080p', 9, { files: files('E01E02', ...numbered(3, 10)) });
+		// A name nobody can read may be the missing episode: only the count speaks for it.
+		const unread = row('6', 'Some.Show.S01.720p', 10, { files: [...files(...numbered(1, 9)), { fileId: 10, filename: 'finale.mkv', filesize: 1 }] });
+		expect(listedSeason([partial], 'rd', true, 1, 10, new Set())).toBeNull();
+		expect(await adds(listedSeason([partial, doubled], 'rd', true, 1, 10, new Set()))).toEqual(['5', 1]);
+		expect(await adds(listedSeason([unread], 'rd', true, 1, 10, new Set()))).toEqual(['6', 1]);
+		// Holding the partial one leaves the season to add.
+		expect(await adds(listedSeason([partial, doubled], 'rd', true, 1, 10, new Set([hash('4')])))).toEqual(['5', 1]);
+	});
 	it('takes one release for each episode of this season, in order', async () => {
 		expect(await adds(listedSeason(rows, 'rd', false, 1, 10, new Set()))).toEqual(['fe3', 3]);
 	});

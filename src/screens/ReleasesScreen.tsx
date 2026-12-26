@@ -40,6 +40,7 @@ import { UsenetReleases } from './UsenetReleases';
 import { useCachedAdd } from './useCachedAdd';
 import { useCast } from './castParts';
 import { castName, episodesToCast } from '../cast';
+import { airedEpisodeCount } from '../web/utils/seasonPacks';
 import { listedSeason, RD_SPACING_MS, runSeasonPlan, type SeasonPlan } from '../seasonAdder';
 import { isRdBlockedFilename } from '../web/utils/rdFilenameFilter';
 import { isCyrillicLed } from '../web/utils/cyrillicLed';
@@ -372,10 +373,11 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			}
 		}
 		if (target.kind === 'season') {
+			const aired = airedEpisodeCount(target.season, target.episodeCounts[target.season] ?? 0, facts.last_episode_to_air);
 			const inLibrary = (provider: ProviderId) => new Set(snapshot.items.filter((item) => item.provider === provider).map((item) => item.hash.toLowerCase()));
 			for (const provider of providers.filter(hasCache)) {
 				for (const whole of [true, false]) {
-					const plan = listedSeason(shown, provider, whole, target.season, target.episodeCounts[target.season] ?? 0, inLibrary(provider));
+					const plan = listedSeason(shown, provider, whole, target.season, aired, inLibrary(provider));
 					if (plan) actions.push({ label: `${whole ? 'Add the whole season' : `Add ${plan.summary.episodeAddCount} single episodes`} to ${PROVIDER_META[provider].label}`, onPress: () => void startSeason(plan) });
 				}
 			}

@@ -91,13 +91,21 @@ export async function planSeasons(show: ShowSeasons, provider: CachedProvider, i
 	return { provider, entries, summary: summarisePlan(entries) };
 }
 
+/** Whether a pack's own file names leave episodes of the season out: more of them than it has files nobody can place. */
+function lacksEpisodes(row: SearchResult, season: number, expected: number): boolean {
+	const placed = row.files.filter((file) => !file.marker && isVideo({ path: file.filename })).flatMap((file) => episodeOf(file.filename, season) ?? []);
+	const has = new Set(placed.flatMap((at) => (at.season === season ? Array.from({ length: (at.end ?? at.episode) - at.episode + 1 }, (_, n) => at.episode + n) : [])));
+	const missing = Array.from({ length: expected }, (_, n) => n + 1).filter((episode) => !has.has(episode)).length;
+	return placed.length > 0 && missing > row.videoCount - placed.length;
+}
+
 /**
  * DMM web's "Whole season" and "Every episode": the same run over the releases listed on the season's page. Null when
  * the list has nothing for it. A name led by Cyrillic is a dub nobody picked, so it is passed over.
  */
 export function listedSeason(rows: readonly SearchResult[], provider: CachedProvider, whole: boolean, season: number, expected: number, held: ReadonlySet<string>): SeasonPlan | null {
 	const cached = rows.filter((row) => availableOn(row, provider) && !isCyrillicLed(row.title));
-	const packs = cached.filter((row) => row.videoCount >= Math.max(1, expected - 2) && row.videoCount <= expected + 2 && row.videoCount > 1);
+	const packs = cached.filter((row) => row.videoCount >= Math.max(1, expected - 2) && row.videoCount <= expected + 2 && row.videoCount > 1 && !lacksEpisodes(row, season, expected));
 	const episodes = new Map<number, SearchResult[]>();
 	for (const row of whole ? [] : cached.filter(({ videoCount }) => videoCount === 1)) {
 		const at = episodeOf(row.title, season) ?? episodeOf(row.files[0]?.filename ?? '', season);
