@@ -36,3 +36,39 @@ it('knows what the app itself added without asking', async () => {
 	expect((await hashes.fill([item('pm:t:new')], 'key'))[0].hash).toBe('a'.repeat(40));
 	expect(ask).not.toHaveBeenCalled();
 });
+
+it('remembers a transfer made from a web link, so the magnets behind it get their turn', async () => {
+	const ask = vi.fn(async (url: string, _init: RequestInit) => answer(302, url.endsWith('magnet') ? MAGNET : 'https://example.org/file.bin'));
+	const hashes = new PmHashes(ask);
+	const rows = [...Array.from({ length: 200 }, (_, n) => item(`pm:t:link${n}`)), item('pm:t:magnet')];
+	await hashes.fill(rows, 'key');
+	expect((await hashes.fill(rows, 'key'))[200].hash).toMatch(/^4326/);
+	await hashes.fill(rows, 'key');
+	expect(ask).toHaveBeenCalledTimes(201);
+});
+
+it('asks about the rest before it asks again about one that failed', async () => {
+	const ask = vi.fn(async (url: string, _init: RequestInit) => (url.endsWith('magnet') ? answer(302, MAGNET) : answer(404)));
+	const hashes = new PmHashes(ask);
+	const rows = [...Array.from({ length: 200 }, (_, n) => item(`pm:t:gone${n}`)), item('pm:t:magnet')];
+	await hashes.fill(rows, 'key');
+	expect((await hashes.fill(rows, 'key'))[200].hash).toMatch(/^4326/);
+});
+
+it.each([401, 429])('stops at a %i and leaves Premiumize alone for a minute', async (status) => {
+	vi.useFakeTimers();
+	try {
+		const ask = vi.fn(async (_url: string, _init: RequestInit) => answer(status));
+		const hashes = new PmHashes(ask);
+		const rows = Array.from({ length: 100 }, (_, n) => item(`pm:t:${n}`));
+		await hashes.fill(rows, 'key');
+		await hashes.fill(rows, 'key');
+		// What was under way when the first refusal came.
+		expect(ask).toHaveBeenCalledTimes(8);
+		vi.advanceTimersByTime(61_000);
+		await hashes.fill(rows, 'key');
+		expect(ask).toHaveBeenCalledTimes(16);
+	} finally {
+		vi.useRealTimers();
+	}
+});
