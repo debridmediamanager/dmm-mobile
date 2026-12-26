@@ -16,7 +16,7 @@ import { useCachedAdd } from './useCachedAdd';
 export function SeasonAdderSheet({ show, onClose }: { show: ShowSeasons; onClose: () => void }) {
 	const theme = useAppTheme();
 	const { searchLogins, snapshot } = useApp();
-	const addCached = useCachedAdd();
+	const addCached = useCachedAdd(show.imdbId);
 	const [plan, setPlan] = useState<SeasonPlan | null>(null);
 	const [status, setStatus] = useState('');
 	const [phase, setPhase] = useState<'pick' | 'planning' | 'ready' | 'running' | 'done'>('pick');

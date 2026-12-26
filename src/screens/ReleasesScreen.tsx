@@ -39,6 +39,7 @@ import { SEND_LABEL, useSend } from './TransfersScreen';
 import { UsenetReleases } from './UsenetReleases';
 import { useCachedAdd } from './useCachedAdd';
 import { useCast } from './castParts';
+import { reportAdd } from '../availabilityReports';
 import { castName, episodesToCast } from '../cast';
 import { airedEpisodeCount } from '../web/utils/seasonPacks';
 import { addRuns, pause, RUN_BUSY, spacingFor } from '../addRuns';
@@ -130,10 +131,10 @@ export function ReleasesScreen({ route, navigation }: Props) {
 
 function Results({ target, facts, episode }: { target: ReleaseTarget; facts: ShowFacts; episode?: number }) {
 	const theme = useAppTheme();
-	const { snapshot, searchLogins, sponsor, addMany, remove, browserState } = useApp();
+	const { snapshot, searchLogins, sponsor, addMany, remove, browserState, providerToken } = useApp();
 	const openCopy = useOpenCopy();
 	const { send } = useSend();
-	const addCached = useCachedAdd();
+	const addCached = useCachedAdd(target.imdbId);
 	const { cast } = useCast();
 	const [run, setRun] = useState<string | null>(null);
 	const stopRun = useRef<AbortController | null>(null);
@@ -244,7 +245,12 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		}
 	};
 	const add = async (row: SearchResult, provider: ProviderId, cachedOnly = false) => {
-		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')) });
+		const made: { id: string; ready?: boolean }[] = [];
+		const marked = availableOn(row, provider);
+		const token = await providerToken(provider);
+		const { failed } = await addMany(provider, [{ kind: 'hash', hash: row.hash }], { cachedOnly: cachedOnly || (provider === 'tb' && webPrefs.on('tbCacheOnly')), onAdded: (id, ready) => made.push({ id, ready }) });
+		// An add that failed half-way (the file choice, say) shows nothing about the cache.
+		for (const { id, ready } of made) if (token && (!failed.length || ready === false)) void reportAdd({ provider, token, hash: row.hash, id, imdbId: target.imdbId }, ready, marked);
 		if (failed.length) throw new Error(failed[0].message);
 	};
 	/** Adds the release when the library lacks it, then opens its video. */
