@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, Text, View } from 'react-native';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Alert, FlatList, Platform, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
@@ -12,9 +12,11 @@ import { pickFolder, saveText, withCacheFile } from '../saveFiles';
 import { appTokenHeaders } from '../searchToken';
 import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
-import { ActionSheet, EmptyState, ErrorBanner, FilterButton, Pressable, SearchField, styles, type SheetAction } from '../ui';
+import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Pressable, SearchField, styles, type SheetAction } from '../ui';
 import { cleanNzb, searchUsenet, sendUsenetToRd, usenetTransfers, type UsenetResult } from '../usenet';
-import { orderReleases } from '../usenetView';
+import { hasTerm, orderReleases, releaseSelects, resolutionChips, titleTerms, toggleTerm } from '../usenetView';
+import { withRelease } from '../web/utils/releaseTokens';
+import { toggleResolutionToken } from '../web/utils/resolutionTokens';
 import { filterReleases, mergeReleases, type UsenetRelease } from '../web/utils/usenetMerge';
 import { webPrefs } from '../webPrefs';
 import { timeAgo } from '../web/utils/timeAgo';
@@ -32,13 +34,14 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 	const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 	const { read, sponsorToken, hasRd, hasTb } = useKeys();
 	const [query, setQuery] = useState('');
+	const typed = useDeferredValue(query);
 	const [packs, setPacks] = useState(false);
 	const [bestFirst, setBestFirst] = useState(true);
 	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
 	const bestMatch = webPrefs.get('bestMatch').trim();
 	const [busy, setBusy] = useState<Record<string, string>>({});
 	const [sent, setSent] = useState<Record<string, string>>({});
-	const [sheet, setSheet] = useState<{ title: string; detail: string; actions: SheetAction[] } | null>(null);
+	const [sheet, setSheet] = useState<{ title: string; detail?: string; actions: SheetAction[] } | null>(null);
 	const { data, error, loading, reload } = useRead(`usenet:${target.imdbId}:${target.season ?? ''}`, () => searchUsenet(target, appTokenHeaders));
 	const { cast } = useCast();
 	const kind = target.season === undefined ? 'movie' as const : 'show' as const;
@@ -55,7 +58,12 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 	}, [data, read]);
 	const all = useMemo(() => orderReleases(mergeReleases(data ?? [], own.data ?? []), bestFirst ? bestMatch : ''), [bestFirst, bestMatch, data, own.data]);
 	const hasPacks = all.some((row) => row.isPack);
-	const rows = useMemo(() => filterReleases(query, all.filter((row) => !packs || row.isPack)), [all, packs, query]);
+	const listed = useMemo(() => (packs ? all.filter((row) => row.isPack) : all), [all, packs]);
+	const rowsFor = useCallback((text: string) => filterReleases(text, listed), [listed]);
+	const rows = useMemo(() => rowsFor(typed), [rowsFor, typed]);
+	const resolutions = useMemo(() => resolutionChips(typed, rowsFor), [rowsFor, typed]);
+	const selects = useMemo(() => releaseSelects(typed, rowsFor), [rowsFor, typed]);
+	const words = useMemo(() => titleTerms(target.title, target.season, target.year), [target.season, target.title, target.year]);
 	const searched = Boolean(data || own.data?.length);
 
 	const working = async (row: { key: string }, label: string, work: () => Promise<string>) => {
@@ -134,15 +142,20 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 				keyboardShouldPersistTaps="handled"
 				contentContainerStyle={{ paddingBottom: 24 }}
 				ListHeaderComponent={
-					<View style={{ gap: 10, padding: PADDING }}>
-						<SearchField accessibilityLabel="Filter postings" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={setQuery} />
-						{hasPacks || bestMatch ? (
-							<View style={[styles.row, { gap: 8 }]}>
+					<View style={{ gap: 10, paddingVertical: PADDING }}>
+						<View style={{ paddingHorizontal: PADDING }}><SearchField accessibilityLabel="Filter postings" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={(text) => setQuery(text.toLowerCase())} /></View>
+						{all.length ? (
+							<ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING }}>
 								{bestMatch ? <FilterButton label="Best match" active={bestFirst} onPress={() => setBestFirst(!bestFirst)} /> : null}
 								{hasPacks ? <FilterButton label="Season packs" active={packs} onPress={() => setPacks(!packs)} /> : null}
-							</View>
+								{resolutions.map(({ resolution, active, count }) => <FilterButton key={resolution} label={`${resolution} ${count}`} accessibilityLabel={`${resolution}, ${count} postings`} active={active} onPress={() => setQuery(toggleResolutionToken(query, resolution))} />)}
+								{selects.map(({ kind, label, chosen, options }) => (
+									<DropdownChip key={kind} label={chosen ? `${label}: ${chosen}` : label} active={Boolean(chosen)} onPress={() => setSheet({ title: label, actions: [{ label: 'Any', checked: !chosen, onPress: () => setQuery(withRelease(query, kind, '')) }, ...options.map((option) => ({ label: `${option.label} (${option.count})`, checked: option.value === chosen, onPress: () => setQuery(withRelease(query, kind, option.value)) }))] })} />
+								))}
+								{words.map(({ label, term }) => <FilterButton key={label} label={label} accessibilityLabel={`Filter by ${label}`} active={hasTerm(query, term)} onPress={() => setQuery(toggleTerm(query, term))} />)}
+							</ScrollView>
 						) : null}
-						{searched ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 12.5 }}>{rows.length} of {all.length} Usenet postings</Text> : null}
+						{searched ? <Text accessibilityLiveRegion="polite" style={{ paddingHorizontal: PADDING, color: theme.muted, fontSize: 12.5 }}>{rows.length} of {all.length} Usenet postings</Text> : null}
 						{error ? <ErrorBanner message={error} actionLabel="Retry" onAction={reload} busy={loading} /> : null}
 						{own.error ? <ErrorBanner message={`Easynews: ${own.error}`} actionLabel="Retry" onAction={own.reload} busy={own.loading} /> : null}
 					</View>
