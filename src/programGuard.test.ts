@@ -89,6 +89,30 @@ describe('a single add', () => {
 	});
 });
 
+describe('a service that will not say', () => {
+	const refuse = (status: number) => {
+		const mock = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ status: 'error', message: 'no' }), { status }));
+		vi.stubGlobal('fetch', mock);
+		return mock;
+	};
+	it.each([401, 403, 429])('stops the look at a %i, and adds nothing it did not look into', async (status) => {
+		const mock = refuse(status);
+		const add = vi.fn(async (todo: readonly AddEntry[]) => ({ done: todo.length, failed: [] }));
+		const many = Array.from({ length: 100 }, (_, n): AddEntry => ({ kind: 'hash', hash: String(n).padStart(40, '0') }));
+		const result = await addGuarded('pm', 'k', many, add);
+		// The four that were on their way.
+		expect(mock.mock.calls.length).toBeLessThanOrEqual(4);
+		expect(add).not.toHaveBeenCalled();
+		expect(result.done).toBe(0);
+		expect(result.failed).toHaveLength(100);
+		expect(result.failed[99].message).toMatch(/^Not added\. Premiumize/);
+	});
+	it('does not add a single one either, and says so', async () => {
+		refuse(429);
+		await expect(clearedToAdd('pm', 'k', fakeHash)).rejects.toThrow(/^Not added\. Premiumize/);
+	});
+});
+
 describe('several adds', () => {
 	const entries: AddEntry[] = [{ kind: 'hash', hash: fakeHash }, { kind: 'hash', hash: mixedHash }, { kind: 'hash', hash: 'c'.repeat(40) }];
 	const answer = (_url: string, init: RequestInit) => {

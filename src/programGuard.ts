@@ -1,15 +1,15 @@
 import { Alert } from 'react-native';
 import { runBulk, type BulkResult } from './core';
 import { isDemoToken } from './demo';
-import type { ProviderId } from './model';
-import { listedFiles } from './providerApi';
+import { PROVIDER_META, type ProviderId } from './model';
+import { listedFiles, ProviderApiError } from './providerApi';
 import type { AddEntry } from './share';
 import { findProgram, type ProgramFinding } from './web/utils/programFiles';
 
 /**
  * The look inside a release before it goes to Premiumize or Offcloud (DMM web's utils/programGuard.ts). Their cache
  * checks name no files, so no row can have warned. The listing adds nothing; one that is late, failed or empty (an
- * uncached release has none) lets the add through.
+ * uncached release has none) lets the add through. A refused login or a rate limit does not: nothing was looked into.
  */
 export const LISTING_BUDGET_MS = 4_000;
 
@@ -40,12 +40,17 @@ export async function programIn(provider: ProviderId, token: string | null, hash
 		const found = findProgram(files);
 		if (files.length) known.set(id, found);
 		return found;
-	} catch {
+	} catch (error) {
+		if (refusedToSay(error)) throw error;
 		return null;
 	} finally {
 		clearTimeout(timer);
 	}
 }
+
+const refusedToSay = (error: unknown): error is ProviderApiError => error instanceof ProviderApiError && [401, 403, 429].includes(error.status ?? 0);
+const unlooked = ({ provider, status }: ProviderApiError) =>
+	new Error(`Not added. ${PROVIDER_META[provider].label} ${status === 429 ? 'is limiting requests' : 'refused its login'}, so nobody could look for a program in it. ${status === 429 ? 'Try again in a few minutes.' : 'Check it in Accounts.'}`);
 
 const askAnyway = (name: string) =>
 	new Promise<boolean>((resolve) =>
@@ -57,7 +62,9 @@ const askAnyway = (name: string) =>
 
 /** Whether one add someone pressed may go ahead: throws for a program posing as the release, asks about one beside the video. */
 export async function clearedToAdd(provider: ProviderId, token: string | null, hash: string, ask: (name: string) => Promise<boolean> = askAnyway): Promise<boolean> {
-	const found = await programIn(provider, token, hash);
+	const found = await programIn(provider, token, hash).catch((error) => {
+		throw refusedToSay(error) ? unlooked(error) : error;
+	});
 	if (!found) return true;
 	if (found.fake) throw new Error(fakeMessage(found.name));
 	if (!(await ask(found.name))) return false;
@@ -65,7 +72,7 @@ export async function clearedToAdd(provider: ProviderId, token: string | null, h
 	return true;
 }
 
-/** Several adds with nobody to ask for each: fakes are left out as failures, and the rest go in with a word on what they hold. */
+/** Several adds with nobody to ask for each: fakes are left out as failures, and the rest go in with a word on what they hold. Once the service refuses to say, what is left stays out too. */
 export async function addGuarded(
 	provider: ProviderId,
 	token: string | null,
@@ -73,10 +80,15 @@ export async function addGuarded(
 	add: (entries: readonly AddEntry[]) => Promise<BulkResult>
 ): Promise<BulkResult & { warnings: string[] }> {
 	const beside = new Map<string, string>();
+	let refusal: Error | null = null;
 	const looked = provider === 'pm' || provider === 'oc' ? await runBulk(entries, async (entry) => {
-		const found = entry.kind === 'url' ? null : await programIn(provider, token, entry.hash);
+		if (entry.kind === 'url') return;
+		if (refusal) throw refusal;
+		const found = await programIn(provider, token, entry.hash).catch((error) => {
+			throw refusedToSay(error) ? (refusal = unlooked(error)) : error;
+		});
 		if (found?.fake) throw new Error(fakeMessage(found.name));
-		if (found && entry.kind !== 'url') beside.set(entry.hash, besideMessage(found.name));
+		if (found) beside.set(entry.hash, besideMessage(found.name));
 	}, nameOf) : { done: 0, failed: [] };
 	const refused = new Set(looked.failed.map(({ label }) => label));
 	const clear = entries.filter((entry) => !refused.has(nameOf(entry)));
