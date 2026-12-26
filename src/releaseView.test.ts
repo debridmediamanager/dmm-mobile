@@ -3,7 +3,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android', isTV: false } }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined }));
 import type { LibraryFile, LibraryItem } from './model';
 import type { ReleaseTarget } from './releaseSearch';
-import { fileToPlay, heldByHash, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter } from './releaseView';
+import { fileToPlay, heldByHash, playsOn, refusedAdd, seasonChips, shownDespiteRd, sizeLine, sorter } from './releaseView';
 import type { SearchResult } from './web/services/mediasearch';
 import { createTvEpisodeReader } from './web/utils/tvEpisodes';
 
@@ -15,6 +15,12 @@ const file = (id: string, name: string, size = 1e9): LibraryFile => ({ id, name,
 const item = { id: 'rd:1', provider: 'rd', filename: 'Show.S02', title: 'Show.S02', hash: 'a'.repeat(40), size: 3e9 } as LibraryItem;
 
 describe('release page', () => {
+	it('does not call every Real-Debrid refusal a pause', () => {
+		// Real-Debrid answered 451 infringing_file to this one on 2026-12-26 and took another release 3 s later.
+		expect(refusedAdd('rd', 'Real-Debrid', 'Big.Buck.Bunny.2008.x264.BDRip.1080p.mkv')).toContain('because of its name');
+		expect(refusedAdd('rd', 'Real-Debrid', 'big-buck-bunny-2008-4k-60fps')).toContain('try again then');
+		expect(refusedAdd('ad', 'AllDebrid', 'Show.S01.1080p.WEB-DL.H264-GRP')).toContain('not taking adds right now');
+	});
 	it('shows a release TorBox files under another hash as held, unless that is ambiguous', () => {
 		const [added, listed] = ['8'.repeat(40), '5'.repeat(40)];
 		const tb = (id: string, hash: string, altHashes: string[] = []) => ({ ...item, id, provider: 'tb', hash, altHashes }) as LibraryItem;

@@ -5,7 +5,7 @@ import { useApp } from '../AppContext';
 import { PROVIDER_META, PROVIDERS, type LibraryItem, type ProviderId } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { ReleaseSearch, SearchUnavailable, type ReleasePart, type ReleaseTarget } from '../releaseSearch';
-import { animeChips, availableOn, fileToPlay, hasCache, heldByHash, playsOn, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type CachedProvider, type PartChip } from '../releaseView';
+import { animeChips, availableOn, fileToPlay, hasCache, heldByHash, playsOn, refusedAdd, seasonChips, shownDespiteRd, sizeLine, sorter, videosOf, type CachedProvider, type PartChip } from '../releaseView';
 import { animeEntries, animeSite, archiveOn, bestToAdd, cacheNotes, entryLabels, hasVideos, imdbPages, movedCopy, seasonName, seasonNumbers, seedLine, startingQuery, storedStats, stremioPage, toggleVideos, toStats, transferred, videoChips, wordChips, type AnimeEntry } from '../releaseExtras';
 import { reportMany, reportRelease, seeders, withLogin, type ReportReason } from '../releaseReports';
 import { dmmPageUrl } from '../search';
@@ -445,7 +445,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		if (!(await clearedToAdd(provider, await providerToken(provider), row.hash))) return;
 		const outcome = await addCached(provider, row.hash);
 		const { label } = PROVIDER_META[provider];
-		if (outcome === 'paused') throw new Error(`${label} is not taking adds right now. Try again in a few minutes.`);
+		if (outcome === 'paused') throw new Error(refusedAdd(provider, label, row.title));
 		search.mark(row.hash, provider, outcome === 'added');
 		Alert.alert(outcome === 'added' ? `Added to ${label}` : `Not cached on ${label} after all`, outcome === 'added' ? row.title : 'Nothing was kept. Quick actions offers the next one now.');
 	});
@@ -517,7 +517,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			const { label } = PROVIDER_META[provider];
 			actions.push({ label: `Check ${label}`, onPress: () => void working(row, `Checking ${label}…`, `Could not check ${label}`, async () => {
 				const outcome = await addCached(provider, row.hash, false);
-				if (outcome === 'paused') throw new Error(`${label} is not taking adds right now. Try again in a few minutes.`);
+				if (outcome === 'paused') throw new Error(refusedAdd(provider, label, row.title));
 				search.mark(row.hash, provider, outcome === 'added');
 				const shared = outcome === 'added' ? '' : await countSeeders(row);
 				Alert.alert(outcome === 'added' ? `Cached on ${label}` : `Not cached on ${label}`, [shared, row.title].filter(Boolean).join('\n'));

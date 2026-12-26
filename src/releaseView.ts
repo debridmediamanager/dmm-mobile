@@ -106,3 +106,9 @@ export function heldByHash(items: readonly LibraryItem[]): Map<string, LibraryIt
 	for (const [hash, rows] of listing) if (rows.length === 1 && !held.get(hash)?.some((item) => item.provider === 'tb')) held.set(hash, [...(held.get(hash) ?? []), rows[0]]);
 	return held;
 }
+
+/** What a refused add means. Real-Debrid answers a short pause of the account and a release it never takes alike (DMM web's rdAddPause.ts). */
+export const refusedAdd = (provider: ProviderId, label: string, name: string): string =>
+	provider !== 'rd' ? `${label} is not taking adds right now. Try again in a few minutes.`
+		: isRdBlockedFilename(name) ? 'Real-Debrid refuses this release because of its name. Try another release.'
+			: 'Real-Debrid did not take this release. After several adds it pauses for up to 5 minutes, so try again then. If others go through, it is this release: choose another.';
