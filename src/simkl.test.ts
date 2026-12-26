@@ -5,7 +5,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(), deleteItemAsync: vi.fn() }));
 vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
 
-import { pollSimklLink, SimklAccount, simklHttp, startSimklLink } from './simkl';
+import { awaitSimklLink, pollSimklLink, SIMKL_READ, simklForDmm, SimklAccount, simklHttp, startSimklLink } from './simkl';
 import { SIMKL, simklTook, watchedFromSimkl } from './simklSync';
 import { playbackFromTrakt, TrackerSync, type TraktHttp, type TraktReply } from './trackerSync';
 import { TraktAccount } from './trakt';
@@ -86,6 +86,27 @@ describe('linking Simkl (device code, live answers 2026-11-12)', () => {
 		const link = await startSimklLink(call);
 		expect(call).toHaveBeenCalledWith('POST', '/oauth2/device', expect.objectContaining({ scope: 'media:read media:write' }));
 		expect(link).toEqual({ userCode: device.body.user_code, deviceCode: 'DEVICECODE', verifyUrl: device.body.verification_uri_complete, page: 'simkl.com/pin', interval: 5, expiresIn: 900 });
+	});
+
+	it('links once more for DMM: read only, slower when told to, and nothing once it is cancelled', async () => {
+		const call = vi.fn(async () => reply(device));
+		const link = await startSimklLink(call, SIMKL_READ);
+		expect(call).toHaveBeenCalledWith('POST', '/oauth2/device', expect.objectContaining({ scope: 'media:read' }));
+		const waits: number[] = [];
+		const wait = async (ms: number) => void waits.push(ms);
+		const answers = ['pending', 'slow_down', new Error('offline'), login('media:read')] as const;
+		let turn = 0;
+		const poll = async () => {
+			const answer = answers[turn++];
+			if (answer instanceof Error) throw answer;
+			return answer;
+		};
+		const linked = await awaitSimklLink(link, () => false, poll, wait);
+		expect(waits).toEqual([5000, 5000, 10000, 10000]);
+		expect(simklForDmm(linked!, NOW)).toEqual({ access_token: 'AT', refresh_token: 'RT', token_type: 'Bearer', expires_in: 7 * 86400 });
+		expect(await awaitSimklLink(link, () => true, poll, wait)).toBeNull();
+		await expect(awaitSimklLink(link, () => false, async () => 'expired', wait)).rejects.toThrow('expired');
+		await expect(awaitSimklLink(link, () => false, async () => 'pending', wait)).rejects.toThrow('expired');
 	});
 
 	it('polls: waiting, slow down, expired, then the login with its scope and who approved', async () => {

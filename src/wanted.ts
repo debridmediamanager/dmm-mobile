@@ -1,3 +1,4 @@
+import type { SimklForDmm } from './simkl';
 import { callDmm, DmmError, errorText, type DmmFetch } from './dmmCall';
 import type { SeasonProgress } from './web/utils/wantedProgress';
 import { wantedUnread, type WantedSummary, type WantedUnread } from './web/utils/wantedUnread';
@@ -96,8 +97,8 @@ export function wantedApi(token: () => Promise<string | null>, fetcher?: DmmFetc
 			const data = await call('/lists');
 			return Array.isArray(data.lists) ? data.lists : [];
 		},
-		/** Follows a list by its page's address, or reads one already followed again. */
-		follow: (url: string): Promise<FollowResult> => call('/lists', { method: 'POST', json: { url } }),
+		/** Follows a list by its page's address, or reads one already followed again. `simkl`: a Simkl link made for DMM, which it keeps to read the list with. */
+		follow: (url: string, simkl?: SimklForDmm): Promise<FollowResult> => call('/lists', { method: 'POST', json: { url, ...(simkl ? { simkl } : {}) } }),
 		unfollow: async (listId: string): Promise<void> => void (await call(`/lists?id=${encodeURIComponent(listId)}`, { method: 'DELETE' })),
 		history: (itemId: string): Promise<WantedHistory> => call(`/history?id=${encodeURIComponent(itemId)}`),
 		/** `database`: a Radarr or Sonarr backup's .db member as the zip holds it. The rest of the backup, its API key included, stays here. */
@@ -211,10 +212,13 @@ export const traktListUrl = (list: { id: string; kind: string }, slug: string | 
 export const simklListUrl = (owner: number, id: number): string => `https://simkl.com/${owner}/list/${id}`;
 
 /**
- * DMM reads a Simkl list with the Simkl sign-in of the browser that followed it, which the app does not have: it can
- * read again a list already followed, and a new one is refused with these words (dmm src/services/wantedLists.ts).
+ * DMM reads a Simkl list with a Simkl sign-in it keeps. Without a working one it refuses with these words (dmm
+ * src/services/wantedLists.ts), and a DMM that takes a link from the app says so (needsSimklLink). An older one needs
+ * the sign-in made on its site.
  */
 export const needsSimklOnDmm = (error: unknown): boolean => /Sign in to Simkl on DMM/.test(errorText(error));
+
+export const needsSimklLink = (error: unknown): boolean => error instanceof DmmError && error.data?.simklSignIn === true;
 
 /** What keeps the Home warning closed after it was dismissed. */
 export interface BannerStore {

@@ -9,10 +9,11 @@ import { errorText } from '../dmmCall';
 import type { RootStackParamList } from '../navigation';
 import { documentStore } from '../playback';
 import { dmmPageUrl } from '../search';
+import type { SimklForDmm } from '../simkl';
 import { useAppTheme } from '../theme';
 import { seasonRange } from '../titles';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, IconButton, Pressable, Screen, SearchField, styles, TextField, type SheetAction } from '../ui';
-import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, needsSimklOnDmm, onWantedChange, seasonsLabel, shownItems, simklListUrl, SORTS, STATUSES, toggled, traktListUrl, unreadWarning, wantedApi, wantedChanged, wantLabel, type FollowedList, type WantedApi, type WantedItem, type WantedQuery } from '../wanted';
+import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, needsSimklLink, needsSimklOnDmm, onWantedChange, seasonsLabel, shownItems, simklListUrl, SORTS, STATUSES, toggled, traktListUrl, unreadWarning, wantedApi, wantedChanged, wantLabel, type FollowedList, type WantedApi, type WantedItem, type WantedQuery } from '../wanted';
 import { shortDate, timeAgo } from '../web/utils/timeAgo';
 import { episodeCode, episodeRanges, KIND_WORDS, progressLabel, REASON_WORDS } from '../web/utils/wantedProgress';
 import { WANTED_GUIDE_URL, wantedUnread, type WantedUnread } from '../web/utils/wantedUnread';
@@ -23,6 +24,7 @@ import { useTrackerLists } from './hooks';
 import { TvHeading } from './ListsScreen';
 import { SponsorKey } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
+import { SimklForDmmSheet } from './SimklForDmmSheet';
 import { PosterCard } from './TitlesView';
 
 const GAP = 10;
@@ -237,6 +239,8 @@ function WantedLists() {
 	const [busy, setBusy] = useState('');
 	const [note, setNote] = useState('');
 	const [failed, setFailed] = useState('');
+	/** The Simkl list DMM needs a sign-in for before it can be followed. */
+	const [linking, setLinking] = useState<{ address: string; key: string } | null>(null);
 	const work = async (key: string, run: () => Promise<string>) => {
 		setBusy(key);
 		setNote('');
@@ -250,7 +254,15 @@ function WantedLists() {
 			setBusy('');
 		}
 	};
-	const follow = (address: string, key = address) => void work(key, async () => followSummary(await api.follow(address)));
+	const follow = (address: string, key = address, simkl?: SimklForDmm) => void work(key, async () => {
+		try {
+			return followSummary(await api.follow(address, simkl));
+		} catch (caught) {
+			if (simkl || !needsSimklLink(caught)) throw caught;
+			setLinking({ address, key });
+			return '';
+		}
+	});
 	const unfollow = (list: FollowedList) => void work(list.id, async () => (await api.unfollow(list.id), `Unfollowed ${list.name}. What it added stays wanted.`));
 	const suggestions = mine.flatMap((list) => {
 		const address = traktListUrl(list, trakt?.account.login?.slug);
@@ -261,7 +273,7 @@ function WantedLists() {
 			<View style={{ padding: PADDING, gap: 8 }}>
 				<TextField accessibilityLabel="List address" value={url} onChangeText={setUrl} onSubmitEditing={() => url.trim() && follow(url.trim())} placeholder="https://trakt.tv/users/…/lists/…" autoCapitalize="none" autoCorrect={false} keyboardType="url" style={[styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.input }]} />
 				<View style={styles.rowBetween}>
-					<Text style={{ color: theme.muted, fontSize: 12.5, flex: 1 }}>A public Trakt, MDBList or TMDB list, read again every six hours. A Simkl list has to be followed on DMM web first.</Text>
+					<Text style={{ color: theme.muted, fontSize: 12.5, flex: 1 }}>A public Trakt, MDBList or TMDB list or a Simkl list of yours, read again every six hours.</Text>
 					<SmallButton label={busy === url.trim() && busy ? 'Reading…' : 'Follow'} disabled={Boolean(busy) || !url.trim()} onPress={() => follow(url.trim())} />
 				</View>
 				{suggestions.length ? <Text style={{ color: theme.text, fontSize: 14, fontWeight: '600' }}>Your Trakt lists</Text> : null}
@@ -274,6 +286,7 @@ function WantedLists() {
 					<Text style={{ color: list.error ? theme.danger : theme.muted, fontSize: 12.5 }}>{[`${list.count.toLocaleString()} title${list.count === 1 ? '' : 's'}`, `${list.added.toLocaleString()} added`, list.error ?? (busy === list.id ? 'working…' : list.syncedAt ? `read ${timeAgo(list.syncedAt)}` : 'not read yet')].join(' · ')}</Text>
 				</ActionRow>
 			))}
+			{linking ? <SimklForDmmSheet onClose={() => setLinking(null)} onLinked={(simkl) => (setLinking(null), follow(linking.address, linking.key, simkl))} /> : null}
 		</ScrollView>
 	);
 }
@@ -372,14 +385,16 @@ export function FollowSimklList({ owner, id }: { owner: number; id: number }) {
 	const { browserState } = useApp();
 	const { api, active, available } = useWanted();
 	const [busy, setBusy] = useState(false);
+	const [linking, setLinking] = useState(false);
 	if (!available) return null;
 	const onDmm = async () => Linking.openURL(await dmmPageUrl('/simkl/mylists', await browserState()));
-	const follow = async () => {
+	const follow = async (simkl?: SimklForDmm) => {
 		setBusy(true);
 		try {
-			Alert.alert('Followed', followSummary(await api.follow(simklListUrl(owner, id))));
+			Alert.alert('Followed', followSummary(await api.follow(simklListUrl(owner, id), simkl)));
 		} catch (caught) {
-			if (!needsSimklOnDmm(caught)) return Alert.alert('Could not follow', errorText(caught));
+			if (!simkl && needsSimklLink(caught)) return setLinking(true);
+			if (simkl || !needsSimklOnDmm(caught)) return Alert.alert('Could not follow', errorText(caught));
 			Alert.alert('Follow it on DMM web', "DMM reads a Simkl list with a Simkl sign-in made on its site. Sign in to Simkl at debridmediamanager.com/simkl/mylists and follow the list there.", Platform.isTV ? undefined : [
 				{ text: 'Not now', style: 'cancel' },
 				{ text: 'Open on DMM', onPress: () => void onDmm().catch((error) => Alert.alert('Could not open DMM', errorText(error))) },
@@ -388,7 +403,12 @@ export function FollowSimklList({ owner, id }: { owner: number; id: number }) {
 			setBusy(false);
 		}
 	};
-	return <SmallButton icon="bookmark-plus-outline" label={busy ? 'Reading…' : 'Follow with Want'} onPress={() => (!active ? navigation.navigate('Wanted') : busy ? undefined : void follow())} />;
+	return (
+		<>
+			<SmallButton icon="bookmark-plus-outline" label={busy ? 'Reading…' : 'Follow with Want'} onPress={() => (!active ? navigation.navigate('Wanted') : busy ? undefined : void follow())} />
+			{linking ? <SimklForDmmSheet onClose={() => setLinking(false)} onLinked={(simkl) => (setLinking(false), void follow(simkl))} /> : null}
+		</>
+	);
 }
 
 const bannerStore = documentStore('wanted-banner-v1.json');

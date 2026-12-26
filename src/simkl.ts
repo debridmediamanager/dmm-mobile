@@ -15,6 +15,8 @@ export const SIMKL_API = 'https://api.simkl.com';
 /** DMM's Simkl app id, public (DMM web, the Kodi addon). */
 export const SIMKL_CLIENT_ID = 'ee604693523d56749368fc703b2467b60a2ee2531af258f689c8b9666a5d3c5b';
 const WRITE = 'media:read media:write';
+/** For DMM's servers, which only read lists. */
+export const SIMKL_READ = 'media:read';
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 /** Simkl wants the app named on every request. */
 const VERSION = Constants.expoConfig?.version ?? '0';
@@ -74,8 +76,8 @@ export interface TrackerLink {
 	expiresIn: number;
 }
 
-export async function startSimklLink(call: Call = simklCall): Promise<TrackerLink> {
-	const { status, data } = await call('POST', '/oauth2/device', { client_id: SIMKL_CLIENT_ID, scope: WRITE });
+export async function startSimklLink(call: Call = simklCall, scope = WRITE): Promise<TrackerLink> {
+	const { status, data } = await call('POST', '/oauth2/device', { client_id: SIMKL_CLIENT_ID, scope });
 	if (status !== 200 || !text(data?.device_code) || !text(data?.user_code) || !text(data?.verification_uri_complete)) throw new Error(`Simkl could not start linking (${status}).`);
 	return {
 		userCode: data.user_code,
@@ -101,6 +103,26 @@ export async function pollSimklLink(deviceCode: string, call: Call = simklCall, 
 	if (data?.error === 'expired_token') return 'expired';
 	throw new Error(`Simkl answered ${status} while linking.`);
 }
+
+/** The login once the code is approved, or null when `cancelled` says nobody waits for it any more. */
+export async function awaitSimklLink(link: TrackerLink, cancelled: () => boolean, poll: (deviceCode: string) => ReturnType<typeof pollSimklLink> = pollSimklLink, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))): Promise<SimklLogin | null> {
+	let interval = link.interval;
+	for (let waited = 0; waited < link.expiresIn; waited += interval) {
+		await wait(interval * 1000);
+		if (cancelled()) return null;
+		// A dropped poll is tried again on the next tick.
+		const result = await poll(link.deviceCode).catch(() => 'pending' as const);
+		if (cancelled()) return null;
+		if (result === 'expired') break;
+		if (result === 'slow_down') interval += 5;
+		else if (result !== 'pending') return result;
+	}
+	throw new Error('That code expired before it was approved. Try again.');
+}
+
+/** A login as DMM takes it to read lists with. Only ever one linked for DMM: two holders of one grant sign each other out. */
+export const simklForDmm = (login: SimklLogin, now = Date.now()) => ({ access_token: login.accessToken, refresh_token: login.refreshToken, token_type: 'Bearer', expires_in: Math.max(1, Math.floor((login.expiresAt - now) / 1000)) });
+export type SimklForDmm = ReturnType<typeof simklForDmm>;
 
 /** A new access token (the refresh token comes back the same), or 'relink' once Simkl refuses the grant. */
 export async function renewSimklLogin(login: SimklLogin, call: Call = simklCall, now = Date.now()): Promise<SimklLogin | 'relink'> {

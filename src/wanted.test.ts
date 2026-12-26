@@ -6,7 +6,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 
 import type { DmmFetch } from './dmmCall';
-import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, needsSimklOnDmm, seasonsLabel, shownItems, simklListUrl, toggled, traktListUrl, unreadWarning, wantedApi, wantLabel, type WantedItem } from './wanted';
+import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, needsSimklLink, needsSimklOnDmm, seasonsLabel, shownItems, simklListUrl, toggled, traktListUrl, unreadWarning, wantedApi, wantLabel, type WantedItem } from './wanted';
 import { wantedUnread } from './web/utils/wantedUnread';
 import { deflatedZipMember } from './web/utils/zipEntry';
 
@@ -87,6 +87,18 @@ describe('a Simkl list', () => {
 		expect(await refused('Sign in to Simkl on DMM first, at debridmediamanager.com/simkl/mylists, then follow the Simkl list')).toBe(true);
 		expect(await refused('Your Simkl sign-in on DMM has ended. Sign in to Simkl on DMM again, then follow the list again')).toBe(true);
 		expect(await refused('That Simkl list is private')).toBe(false);
+	});
+
+	it('asks for a Simkl link only on a DMM that takes one, and hands it over with the list', async () => {
+		const words = 'Sign in to Simkl on DMM first, at debridmediamanager.com/simkl/mylists, then follow the Simkl list';
+		const refused = (body: object) => server(400, body).api.follow(simklListUrl(1, 2)).catch(needsSimklLink);
+		// dmm feat/app-simkl-follow, src/pages/api/wanted/lists.ts; before it the answer had only the words.
+		expect(await refused({ error: words, simklSignIn: true })).toBe(true);
+		expect(await refused({ error: words })).toBe(false);
+		const { api, calls } = server(200, {});
+		const simkl = { access_token: 'AT', refresh_token: 'RT', token_type: 'Bearer', expires_in: 604800 };
+		await api.follow(simklListUrl(1, 2), simkl);
+		expect(JSON.parse(calls[0].body)).toEqual({ url: 'https://simkl.com/1/list/2', simkl });
 	});
 });
 
