@@ -221,6 +221,8 @@ export class TrackerSync<Account extends TrackerAccount = TrackerAccount> {
 	private tail: Promise<unknown> = Promise.resolve();
 	private lastPost = 0;
 	private checkedAt = 0;
+	/** Syncs that read everything through. */
+	private syncs = 0;
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	/** Until then the tracker refused more calls (its daily allowance). */
 	private restUntil = 0;
@@ -300,6 +302,38 @@ export class TrackerSync<Account extends TrackerAccount = TrackerAccount> {
 	/** One GET as the user (Trakt's calendar), queued with the rest; undefined when it fails or nobody is connected. */
 	read(path: string): Promise<any> {
 		return this.account.login ? this.run(() => this.get(path)) : Promise.resolve(undefined);
+	}
+
+	/** One call as the user, queued with the rest; the caller reads the answer. Rejects when offline or signed out. */
+	ask(method: 'GET' | 'POST', path: string, body?: unknown): Promise<TraktReply> {
+		return this.attempt(() => this.call(method, path, body));
+	}
+
+	/** Every page of one of Trakt's lists; rejects with why it could not be read. */
+	readAll(path: string): Promise<any[]> {
+		return this.attempt(() => this.pages(path));
+	}
+
+	/** `run` for a caller that is told what went wrong. */
+	private async attempt<T>(job: () => Promise<T>): Promise<T> {
+		const done = await this.run(() => job().then((value) => ({ value }), (error: unknown) => ({ error })));
+		if (done && 'value' in done) return done.value;
+		throw done?.error ?? new Error(`${this.api.name} could not be asked.`);
+	}
+
+	/** Reads what changed at the tracker now; false when it could not, so what is kept here may be old. */
+	async upToDate(): Promise<boolean> {
+		const before = this.syncs;
+		await this.sync(true);
+		return this.syncs > before;
+	}
+
+	/** An edit the tracker took: shown at once, and confirmed by the next read of the lists. */
+	async edited(change: (lists: TrackerList[]) => TrackerList[]): Promise<void> {
+		await this.run(async () => {
+			if (this.state.lists) this.state.lists = change(this.state.lists);
+			await this.persist();
+		});
 	}
 
 	resumeFor(ref: WatchRef): RemotePlayback | undefined {
@@ -484,6 +518,7 @@ export class TrackerSync<Account extends TrackerAccount = TrackerAccount> {
 				const due = lists && (!this.state.lists || stamp !== this.state.listStamp || (lists.everyMs !== undefined && (force || this.now() - (this.state.listsAt ?? 0) >= lists.everyMs)));
 				if (due) Object.assign(this.state, { lists: await lists.read(read, this.state.lists ?? []), listStamp: stamp, listsAt: this.now() });
 				this.error = '';
+				this.syncs++;
 			} finally {
 				await this.persist();
 			}

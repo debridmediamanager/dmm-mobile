@@ -13,6 +13,7 @@ import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, Screen, SearchF
 import { webPrefs } from '../webPrefs';
 import { useLibraryTitles } from './hooks';
 import { PosterGrid, TvHeading } from './ListsScreen';
+import { ListButton } from './OtherListScreen';
 import { PosterCard } from './TitlesView';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
@@ -200,6 +201,7 @@ export function TitleExtras({ imdbId, kind }: { imdbId: string; kind: 'movie' | 
 	const people = details.data?.people ?? [];
 	return (
 		<View style={{ marginHorizontal: -16, paddingBottom: 12 }}>
+			<View style={{ paddingHorizontal: 16 }}><ListButton imdbId={imdbId} kind={kind} /></View>
 			{details.data && (details.data.facts.length || details.data.genres.length) ? <Text style={{ color: theme.muted, fontSize: 13, paddingHorizontal: 16, paddingTop: 14 }}>{[...details.data.facts, ...details.data.genres].join(' · ')}</Text> : null}
 			{people.length ? (
 				<View style={{ paddingTop: 16 }}>

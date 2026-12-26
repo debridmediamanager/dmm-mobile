@@ -14,6 +14,8 @@ export type RootStackParamList = {
 	Lists: undefined;
 	/** One of them as posters. */
 	List: { tracker: Tracker; id: string };
+	/** Trakt's collection, Simkl's custom lists, or one of those: read when opened. */
+	OtherList: { source: 'collection' } | { source: 'custom'; id?: number; name?: string };
 	/** DMM web's Movies or Shows page: Trakt's public lists as posters. */
 	Browse: { kind: 'movies' | 'shows' };
 	/** DMM web's browse hub: genres, topics, recently updated, anime. */
