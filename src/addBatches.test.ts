@@ -65,7 +65,7 @@ describe('AllDebrid adds that take a miss out again', () => {
 		expect(accounts.b).toHaveLength(1);
 		expect(calls.filter(({ path, token }) => token === 'b' && (path === 'upload' || path === 'delete'))).toEqual([]);
 		expect(accounts.a).toEqual([]);
-		expect(result.failed.at(-1)?.message).toContain('another account');
+		expect(result.failed.at(-1)?.message).toContain('changed');
 	});
 
 	it('leave a download pressed while a check of the same release runs', async () => {

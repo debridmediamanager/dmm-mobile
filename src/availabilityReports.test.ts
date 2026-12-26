@@ -97,6 +97,13 @@ it('drops a report once the login it was made with is gone', async () => {
 	api.token.mockImplementation(async () => ((signedIn = false), ['token', 'hash']));
 	await reportUncached(mine, post);
 	expect(post).not.toHaveBeenCalled();
+	// Nor is the provider asked anything more with it.
+	vi.clearAllMocks();
+	const gone = { ...release, still: () => false };
+	await reportAdd({ ...gone, provider: 'rd', id: 'rd:X' }, undefined, true, post);
+	await reportCached({ ...gone, provider: 'ad', id: 'ad:7' }, post);
+	expect(api.becomesReady).not.toHaveBeenCalled();
+	expect(api.ad).not.toHaveBeenCalled();
 });
 
 it('gives up a report that takes too long, and sends nothing after', async () => {

@@ -28,7 +28,10 @@ export function useCachedAdd(imdbId: string) {
 		let kept = false;
 		const add = async (): Promise<AddOutcome> => {
 			const still = loginScope(provider);
-			if (run && !run.still()) throw new Error(`${PROVIDER_META[provider].label} is signed in to another account now, or to none. The rest was left.`);
+			const stay = () => {
+				if (!still() || (run && !run.still())) throw new Error(`Your ${PROVIDER_META[provider].label} account or the DMM server changed, so this was not added.`);
+			};
+			stay();
 			const token = await providerToken(provider);
 			if (!token) throw new Error(`This needs a ${PROVIDER_META[provider].label} login of your own.`);
 			try {
@@ -37,6 +40,7 @@ export function useCachedAdd(imdbId: string) {
 			} catch (error) {
 				return outcomeOf(error);
 			}
+			stay();
 			return cachedAdd({ provider, hash }, token, {
 				keep,
 				onCached: (id) => {

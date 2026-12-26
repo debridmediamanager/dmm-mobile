@@ -43,10 +43,11 @@ async function send(post: Post, { still, signal }: { still: Scope; signal: Abort
 }
 
 /** AllDebrid does not answer DMM's servers: the files go along, with the links DMM keeps. */
-async function allDebridRecord(token: string, id: string): Promise<Record<string, unknown> | null> {
+async function allDebridRecord(token: string, id: string, still: Scope): Promise<Record<string, unknown> | null> {
 	type Magnet = { filename?: string; size?: number; statusCode?: number; completionDate?: number };
 	const { magnets } = await providerCall.ad<{ magnets?: Magnet | Magnet[] }>(token, 'magnet/status', { id });
 	const magnet = Array.isArray(magnets) ? magnets[0] : magnets;
+	if (!still()) return null;
 	const listed = await providerCall.ad<{ magnets?: { files?: unknown[] }[] }>(token, 'magnet/files', { 'id[]': id });
 	const files = flattenAdFiles(listed.magnets?.[0]?.files ?? []).map((file) => ({ n: file.name, s: file.size, l: file.link ?? '' }));
 	if (magnet?.statusCode !== 4 || !files.length) return null;
@@ -54,14 +55,14 @@ async function allDebridRecord(token: string, id: string): Promise<Record<string
 }
 
 export async function reportCached({ provider, token, hash, id, imdbId, still }: AddedRelease, post: Post = dmmFetch): Promise<void> {
-	if (!reported(provider, token) || !/^tt\d+$/.test(imdbId)) return;
+	if (!still() || !reported(provider, token) || !/^tt\d+$/.test(imdbId)) return;
 	const lower = hash.toLowerCase();
 	const raw = id.slice(id.indexOf(':') + 1);
 	await shortly(async (signal) => {
 		const to = { still, signal };
 		if (provider === 'rd') return send(post, to, '/api/availability', { rdKey: token, torrentId: raw, imdbId });
 		if (provider === 'dl') return send(post, to, '/api/availability/dl', { hash: lower, imdbId });
-		const record = await allDebridRecord(token, raw);
+		const record = await allDebridRecord(token, raw, still);
 		if (record) await send(post, to, '/api/availability/ad', { hash: lower, imdbId, ...record });
 	});
 }
@@ -81,7 +82,7 @@ export async function reportUncached({ provider, token, hash, id, still }: Omit<
 
 /** After an ordinary add, which stays either way: sees whether it was cached. `marked` is whether DMM said it was. */
 export async function reportAdd(release: AddedRelease, ready: boolean | undefined, marked: boolean, post: Post = dmmFetch): Promise<void> {
-	if (!reported(release.provider, release.token)) return;
+	if (!reported(release.provider, release.token) || !release.still()) return;
 	const cached = ready ?? (await becomesReady(release.provider, release.token, release.id).catch(() => null));
 	if (cached) await reportCached(release, post);
 	else if (cached === false && marked) await reportUncached(release, post);

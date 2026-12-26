@@ -855,7 +855,7 @@ export class LibrarySession {
 			if (refused) throw refused;
 			if (signal.aborted) throw new Error(STOPPED);
 			const token = still() ? await this.tokenFor(provider) : '';
-			if (!still()) throw (refused = new Error(`${PROVIDER_META[provider].label} is signed in to another account now, or to none. The rest was not added.`));
+			if (!still()) throw (refused = new Error(`Your ${PROVIDER_META[provider].label} account or the DMM server changed, so the rest was not added.`));
 			if (entry.kind === 'url') {
 				if (provider !== 'tb') throw new Error('Only TorBox downloads web links.');
 				return this.api.addWebDownload(token, entry.url);

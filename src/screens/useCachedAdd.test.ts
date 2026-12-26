@@ -21,10 +21,29 @@ describe('an add in a run', () => {
 		expect(await useCachedAdd('tt1')('pm', 'a'.repeat(40))).toBe('paused');
 		expect(mocks.cachedAdd).not.toHaveBeenCalled();
 	});
+	it('checks one release after another on a service, when two are pressed', async () => {
+		mocks.programIn.mockResolvedValue(null);
+		let finish!: (outcome: string) => void;
+		mocks.cachedAdd.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+		const check = useCachedAdd('tt1');
+		const both = Promise.all([check('rd', 'a'.repeat(40), false), check('rd', 'b'.repeat(40), false)]);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(mocks.cachedAdd).toHaveBeenCalledTimes(1);
+		finish('added');
+		await both;
+		expect(mocks.cachedAdd).toHaveBeenCalledTimes(2);
+	});
+	it('adds nothing when the account is left during the look for a program', async () => {
+		let signedIn = true;
+		mocks.programIn.mockImplementation(async () => ((signedIn = false), null));
+		const run = { signal: new AbortController().signal, still: () => signedIn };
+		await expect(useCachedAdd('tt1')('pm', 'a'.repeat(40), true, run)).rejects.toThrow('changed');
+		expect(mocks.cachedAdd).not.toHaveBeenCalled();
+	});
 	it('stops a run whose account was left', async () => {
 		mocks.programIn.mockResolvedValue(null);
 		const run = { signal: new AbortController().signal, still: () => false };
-		await expect(useCachedAdd('tt1')('pm', 'a'.repeat(40), true, run)).rejects.toThrow('another account');
+		await expect(useCachedAdd('tt1')('pm', 'a'.repeat(40), true, run)).rejects.toThrow('changed');
 		expect(mocks.cachedAdd).not.toHaveBeenCalled();
 	});
 	it('adds one with a program beside its video', async () => {
