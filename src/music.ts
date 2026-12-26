@@ -55,6 +55,9 @@ export const fetchPopular = async (mbid: string, send = defaultSend) => (await r
 
 /** No track can play: the login itself was refused. */
 export class LoginRefused extends Error {}
+/** Real-Debrid is limiting the account: the next track would be refused too. */
+export class RateLimited extends Error {}
+const LIMITED = 'Real-Debrid is limiting your account right now. Wait a minute and try again.';
 
 /**
  * A track's stream. Real-Debrid is asked from this device first, as for a film; only when it no longer opens the
@@ -69,12 +72,13 @@ export async function trackUrl(track: MusicTrack, token: string, send = defaultS
 			const status = error instanceof ProviderApiError ? error.status : undefined;
 			if (status === 401) throw new LoginRefused('Real-Debrid refused your login. Log in again.');
 			if (status === 403) throw new LoginRefused(RD_REFUSED);
-			if (status === 429) throw new Error('Real-Debrid is limiting your account right now. Wait a minute and try again.');
+			if (status === 429) throw new RateLimited(LIMITED);
 		}
 	}
 	const response = await send(`${DMM_ORIGIN}/api/music/unrestrict`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link: track.link, hash: track.hash, fileId: track.fileId, accessToken: token }) });
 	const body = (await response.json().catch(() => null)) as { streamUrl?: string; error?: string } | null;
 	if (response.status === 401) throw new LoginRefused(body?.error || 'Real-Debrid refused your login. Log in again.');
+	if (response.status === 429) throw new RateLimited(body?.error || LIMITED);
 	if (!response.ok || !body?.streamUrl) throw new Error(body?.error || 'This track could not start. Try again in a while.');
 	return body.streamUrl;
 }

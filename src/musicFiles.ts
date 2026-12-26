@@ -1,5 +1,6 @@
 import { File, type Directory } from 'expo-file-system';
-import { saveInto } from './saveFiles';
+import { LoginRefused, RateLimited, type MusicLogin } from './music';
+import { NotStored, saveInto } from './saveFiles';
 import type { MusicAlbum, MusicTrack } from './webStubs/pages/api/music/library';
 
 /** Two discs both have a "01. …": the disc goes in front, or one would replace the other. */
@@ -8,7 +9,19 @@ export function trackFileName(track: MusicTrack, tracks: readonly MusicTrack[]):
 	return new Set(tracks.map(({ disc }) => disc ?? 1)).size > 1 ? `${track.disc ?? 1}-${name}` : name;
 }
 
-/** Saves tracks one at a time into a folder. A track that fails is named and the rest go on. */
+/** The current token, for as long as the account is the one a download started with. */
+export function oneAccount(login: () => Promise<MusicLogin>): () => Promise<string> {
+	let started = '';
+	return async () => {
+		const { token, account } = await login();
+		// The name can come in after the login.
+		started ||= account;
+		if (account !== started) throw new LoginRefused('Real-Debrid was switched to another account.');
+		return token;
+	};
+}
+
+/** Saves tracks one at a time into a folder. A track that fails is named and the rest go on, unless they would all fail alike. */
 export async function saveTracks(
 	album: Pick<MusicAlbum, 'tracks'>,
 	tracks: readonly MusicTrack[],
@@ -32,6 +45,7 @@ export async function saveTracks(
 		} catch (error) {
 			if (signal.aborted) break;
 			failed.push({ track, message: error instanceof Error ? error.message : String(error) });
+			if ([LoginRefused, RateLimited, NotStored].some((kind) => error instanceof kind)) break;
 		}
 	}
 	return { saved, failed };
