@@ -11,6 +11,7 @@ import { ActionSheet, EmptyState, ErrorBanner, FilterButton, Screen, type SheetA
 import { watched, type Tracker } from '../watched';
 import { useRead } from './ExploreScreen';
 import { useLibraryTitles, useTrackerLists } from './hooks';
+import { FollowSimklList } from './WantedScreen';
 import { count, entryCard, ListRow, PosterGrid, TvHeading } from './ListsScreen';
 
 const PADDING = 12;
@@ -64,7 +65,7 @@ function Titles({ id }: { id?: number }) {
 	const theme = useAppTheme();
 	const { trakt, simkl } = useApp();
 	const library = useLibraryTitles();
-	const { data, error, loading, reload } = useRead<{ items: ListEntry[]; unlinked: number }>(`titles:${id ?? 'collection'}`, async () => {
+	const { data, error, loading, reload } = useRead<{ items: ListEntry[]; unlinked: number; owner?: number }>(`titles:${id ?? 'collection'}`, async () => {
 		if (id !== undefined) return simkl ? simklCustomList(simkl, id) : { items: [], unlinked: 0 };
 		return { items: trakt ? await traktCollection(trakt) : [], unlinked: 0 };
 	});
@@ -77,6 +78,7 @@ function Titles({ id }: { id?: number }) {
 					{[id === undefined ? 'Trakt' : 'Simkl', count(data.items.length), `${held.toLocaleString()} in your library`, data.unlinked ? `${data.unlinked.toLocaleString()} without an IMDb id not shown` : ''].filter(Boolean).join(' · ')}
 				</Text>
 			) : null}
+			{id !== undefined && data?.owner ? <View style={{ flexDirection: 'row', paddingHorizontal: PADDING, paddingVertical: 4 }}><FollowSimklList owner={data.owner} id={id} /></View> : null}
 			{!data ? (
 				error ? null : <ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />
 			) : data.items.length === 0 ? (

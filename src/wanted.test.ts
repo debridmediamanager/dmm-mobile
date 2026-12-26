@@ -6,7 +6,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 
 import type { DmmFetch } from './dmmCall';
-import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, seasonsLabel, shownItems, toggled, traktListUrl, wantedApi, wantLabel, type WantedItem } from './wanted';
+import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, needsSimklOnDmm, seasonsLabel, shownItems, simklListUrl, toggled, traktListUrl, wantedApi, wantLabel, type WantedItem } from './wanted';
 import { wantedUnread } from './web/utils/wantedUnread';
 import { deflatedZipMember } from './web/utils/zipEntry';
 
@@ -68,6 +68,19 @@ describe('the routes', () => {
 
 	it('says why a list could not be followed', async () => {
 		await expect(server(400, { error: 'That Trakt list is private' }).api.follow('https://trakt.tv/lists/1')).rejects.toThrow('That Trakt list is private');
+	});
+});
+
+describe('a Simkl list', () => {
+	it('is followed by its page, and told apart when DMM has no Simkl sign-in to read it with', async () => {
+		const good = server(200, { name: 'Simkl list 216324', count: 3, added: 3, alreadyWanted: 0, overCap: 0, noImdbId: 0 });
+		await good.api.follow(simklListUrl(8199460, 216324));
+		expect(JSON.parse(good.calls[0].body)).toEqual({ url: 'https://simkl.com/8199460/list/216324' });
+		// The refusals of dmm 04ee3a5d, src/services/wantedLists.ts.
+		const refused = (error: string) => server(400, { error }).api.follow(simklListUrl(1, 2)).catch(needsSimklOnDmm);
+		expect(await refused('Sign in to Simkl on DMM first, at debridmediamanager.com/simkl/mylists, then follow the Simkl list')).toBe(true);
+		expect(await refused('Your Simkl sign-in on DMM has ended. Sign in to Simkl on DMM again, then follow the list again')).toBe(true);
+		expect(await refused('That Simkl list is private')).toBe(false);
 	});
 });
 

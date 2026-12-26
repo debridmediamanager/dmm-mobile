@@ -7,10 +7,11 @@ import { useApp } from '../AppContext';
 import { confirmNativeAction } from '../confirmAction';
 import { errorText } from '../dmmCall';
 import type { RootStackParamList } from '../navigation';
+import { dmmPageUrl } from '../search';
 import { useAppTheme } from '../theme';
 import { seasonRange } from '../titles';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, IconButton, Pressable, Screen, SearchField, styles, TextField, type SheetAction } from '../ui';
-import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, onWantedChange, seasonsLabel, shownItems, SORTS, STATUSES, toggled, traktListUrl, wantedApi, wantedChanged, wantLabel, type FollowedList, type WantedApi, type WantedItem, type WantedQuery } from '../wanted';
+import { bytesAsBlob, followSummary, importSummary, isWanted, lastRead, needsSimklOnDmm, onWantedChange, seasonsLabel, shownItems, simklListUrl, SORTS, STATUSES, toggled, traktListUrl, wantedApi, wantedChanged, wantLabel, type FollowedList, type WantedApi, type WantedItem, type WantedQuery } from '../wanted';
 import { shortDate, timeAgo } from '../web/utils/timeAgo';
 import { episodeCode, episodeRanges, KIND_WORDS, progressLabel, REASON_WORDS } from '../web/utils/wantedProgress';
 import { WANTED_GUIDE_URL, wantedUnread } from '../web/utils/wantedUnread';
@@ -362,4 +363,29 @@ export function WantedButton({ imdbId, kind, title, season, seasons = [] }: { im
 			{picking ? <ActionSheet title="Wanted seasons" actions={numbered.map((number) => ({ label: `Season ${number}`, checked: chosen.includes(number), onPress: () => void press(number) }))} onClose={() => setPicking(false)} /> : null}
 		</>
 	);
+}
+
+/** DMM web's "Follow with Want" on a Simkl list: its titles, new ones too, become wanted. Without an active key it opens Wanted. */
+export function FollowSimklList({ owner, id }: { owner: number; id: number }) {
+	const navigation = useNavigation<Navigation>();
+	const { browserState } = useApp();
+	const { api, active, available } = useWanted();
+	const [busy, setBusy] = useState(false);
+	if (!available) return null;
+	const onDmm = async () => Linking.openURL(await dmmPageUrl('/simkl/mylists', await browserState()));
+	const follow = async () => {
+		setBusy(true);
+		try {
+			Alert.alert('Followed', followSummary(await api.follow(simklListUrl(owner, id))));
+		} catch (caught) {
+			if (!needsSimklOnDmm(caught)) return Alert.alert('Could not follow', errorText(caught));
+			Alert.alert('Follow it on DMM web', "DMM reads a Simkl list with a Simkl sign-in made on its site. Sign in to Simkl at debridmediamanager.com/simkl/mylists and follow the list there.", Platform.isTV ? undefined : [
+				{ text: 'Not now', style: 'cancel' },
+				{ text: 'Open on DMM', onPress: () => void onDmm().catch((error) => Alert.alert('Could not open DMM', errorText(error))) },
+			]);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return <SmallButton icon="bookmark-plus-outline" label={busy ? 'Reading…' : 'Follow with Want'} disabled={busy} onPress={() => (active ? void follow() : navigation.navigate('Wanted'))} />;
 }

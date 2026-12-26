@@ -87,9 +87,10 @@ export async function simklCustomLists(tracker: Asker): Promise<SimklCustomList[
 	});
 }
 
-/** One custom list in its owner's order. `unlinked` counts titles without an IMDb id, which have no page here. Simkl meters each read: only when it is opened. */
-export async function simklCustomList(tracker: Asker, id: number): Promise<{ items: ListEntry[]; unlinked: number }> {
-	const { rows } = await simklPages(tracker, `/lists/${id}`, 'items');
+/** One custom list in its owner's order. `unlinked` counts titles without an IMDb id, which have no page here; `owner`, whose list it is, is half of its address. Simkl meters each read: only when it is opened. */
+export async function simklCustomList(tracker: Asker, id: number): Promise<{ items: ListEntry[]; unlinked: number; owner?: number }> {
+	const { rows, first } = await simklPages(tracker, `/lists/${id}`, 'items');
+	const owner = Number(first?.user?.id);
 	const seen = new Set<string>();
 	const items = rows.flatMap((row): ListEntry[] => {
 		const imdbId = row?.ids?.imdb;
@@ -98,7 +99,7 @@ export async function simklCustomList(tracker: Asker, id: number): Promise<{ ite
 		const film = row.type === 'movie' || row.type === 'movies' || row.anime_type === 'movie';
 		return [{ imdbId, kind: film ? 'movie' : 'tv', title: String(row.title ?? imdbId), ...(Number.isInteger(row.year) && row.year > 0 ? { year: row.year } : {}) }];
 	});
-	return { items, unlinked: rows.filter((row) => !/^tt\d+$/.test(String(row?.ids?.imdb ?? ''))).length };
+	return { items, unlinked: rows.filter((row) => !/^tt\d+$/.test(String(row?.ids?.imdb ?? ''))).length, ...(owner ? { owner } : {}) };
 }
 
 const titleBody = (entry: ListEntry, extra: object = {}) => {

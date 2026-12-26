@@ -1,4 +1,4 @@
-import { callDmm, DmmError, type DmmFetch } from './dmmCall';
+import { callDmm, DmmError, errorText, type DmmFetch } from './dmmCall';
 import type { SeasonProgress } from './web/utils/wantedProgress';
 
 /** DMM web's Wanted page and buttons (dmm src/pages/wanted.tsx, src/components/WantedButton.tsx): the titles a sponsor's zurg fetches. */
@@ -202,6 +202,15 @@ export function importSummary(result: ImportResult): string {
 /** The addresses DMM reads a connected Trakt account's lists by. Their owner has to have them public. */
 export const traktListUrl = (list: { id: string; kind: string }, slug: string | undefined): string | null =>
 	list.kind === 'watchlist' ? (slug ? `https://trakt.tv/users/${slug}/watchlist` : null) : /^\d+$/.test(list.id) ? `https://trakt.tv/lists/${list.id}` : null;
+
+/** A Simkl list's page, the address DMM follows it by (DMM web's /simkl/list/<id>). */
+export const simklListUrl = (owner: number, id: number): string => `https://simkl.com/${owner}/list/${id}`;
+
+/**
+ * DMM reads a Simkl list with the Simkl sign-in of the browser that followed it, which the app does not have: it can
+ * read again a list already followed, and a new one is refused with these words (dmm src/services/wantedLists.ts).
+ */
+export const needsSimklOnDmm = (error: unknown): boolean => /Sign in to Simkl on DMM/.test(errorText(error));
 
 /** A file's bytes as the little of Blob that reading a zip needs: React Native's own Blob cannot be read. */
 export function bytesAsBlob(bytes: Uint8Array): Blob & { bytes: Uint8Array } {

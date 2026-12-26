@@ -156,7 +156,7 @@ describe("Simkl's custom lists", () => {
 	it('reads one list, counting titles without an IMDb id; the 200 a free account gets is a refusal', async () => {
 		const [item] = custom.listItems.items;
 		const items = [item, { ...item, type: 'movie', ids: { simkl_id: 1, slug: 'x' } }];
-		expect(await simklCustomList(at({ 'GET /lists/216324': ok({ ...custom.listItems, items }) }).sync, 216324)).toEqual({ items: [{ imdbId: 'tt4574334', kind: 'tv', title: 'Stranger Things', year: 2016 }], unlinked: 1 });
+		expect(await simklCustomList(at({ 'GET /lists/216324': ok({ ...custom.listItems, items }) }).sync, 216324)).toEqual({ items: [{ imdbId: 'tt4574334', kind: 'tv', title: 'Stranger Things', year: 2016 }], unlinked: 1, owner: 8199460 });
 		await expect(simklCustomList(at({ 'GET /lists/1': ok(custom.premiumOnly) }).sync, 1)).rejects.toThrow('PRO and VIP');
 		await expect(simklCustomList(at({ 'GET /lists/1': { status: 403, data: custom.privateList } }).sync, 1)).rejects.toThrow('private');
 	});

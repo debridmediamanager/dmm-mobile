@@ -490,7 +490,8 @@ link lists and STRM files to a folder.
 
 **Calendar and lists.** Calendar's "All shows" lists every show's episodes, with
 search, a Wanted filter for sponsors and an .ics export. Lists adds the Trakt
-collection and Simkl custom lists. A title page adds to or removes from Trakt's
+collection and Simkl custom lists. A Simkl list can be followed into Wanted; DMM reads it
+with the Simkl sign-in of its site, so a list not followed there yet is sent to DMM web. A title page adds to or removes from Trakt's
 and Simkl's lists.
 
 **Accounts.** put.io joins the six library providers on every platform. Each
