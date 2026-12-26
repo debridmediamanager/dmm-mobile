@@ -964,7 +964,7 @@ export class LibrarySession {
 		const selections = copies.map((copy) => copy.files.filter((file) => file.selected).map((file) => file.id));
 		if (copies.some((copy, index) => copy.status !== 'finished' || selections[index].length === 0)) throw new Error('Could not tell which files each copy has, so all were kept.');
 		const files = [...new Set(selections.flat())];
-		const full = copies.findLastIndex((copy, index) => selections[index].length === files.length && !copy.uncached && !copy.notice);
+		const full = copies.findLastIndex((copy, index) => selections[index].length === files.length && copy.linked);
 		if (full >= 0) return group[full];
 		const last = group[group.length - 1];
 		await this.api.reinsertItem(token, last, files, undefined, true);

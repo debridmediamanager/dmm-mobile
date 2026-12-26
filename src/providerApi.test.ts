@@ -491,6 +491,15 @@ describe('adds, reinserts and the cached-only paths', () => {
 		expect(await reinsertAs({ files })).toEqual(['kept', [old.id]]);
 	});
 
+	it('says a Real-Debrid torrent is fully linked only with a link of its own for every selected file', async () => {
+		const linked = async (links: unknown) => {
+			record(() => ({ ...rdTv, status: 'downloaded', progress: 100, links }));
+			return (await getLibraryDetail('rd', 'token', `rd:${rdTv.id}`)).linked;
+		};
+		expect(await linked(rdTv.links)).toBe(true);
+		for (const links of [undefined, null, [], rdTv.links.slice(1), rdTv.links.map(() => ''), rdTv.links.map(() => rdTv.links[0])]) expect(await linked(links)).toBe(false);
+	});
+
 	it('takes a new Real-Debrid torrent out again when its files could not be selected or read, and says when that fails too', async () => {
 		const failing = async (part: string, cleanup = 200) => {
 			const deleted: string[] = [];

@@ -306,14 +306,14 @@ describe('what DMM tools take from the session', () => {
 });
 
 describe('merging same-hash rows', () => {
-	type Copy = { selected: string[]; uncached?: boolean; status?: 'finished' | 'downloading'; notice?: string };
+	type Copy = { selected: string[]; linked?: boolean; uncached?: boolean; status?: 'finished' | 'downloading'; notice?: string };
 	const setup = async (copies: Record<string, Copy>, fails?: boolean) => {
 		const order: string[] = [];
 		const provider = api(vi.fn(async () => []));
 		provider.getLibraryDetail = vi.fn(async (_provider, _token, id: string) => {
 			if (!copies[id]) throw new Error('gone');
 			const { selected, ...rest } = copies[id];
-			return { ...row(id), ...rest, files: ['1', '2', '3', '4'].map((file) => ({ id: file, name: file, size: 1, selected: selected.includes(file) })) };
+			return { ...row(id), linked: true, ...rest, files: ['1', '2', '3', '4'].map((file) => ({ id: file, name: file, size: 1, selected: selected.includes(file) })) };
 		}) as unknown as SessionApi['getLibraryDetail'];
 		provider.reinsertItem = vi.fn(async (_token, item, files, _signal, whole) => {
 			order.push(`reinsert ${item.id} ${files} ${whole}`);
@@ -339,8 +339,10 @@ describe('merging same-hash rows', () => {
 		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1'] } })).order).toEqual(['delete rd:1']);
 	});
 	it('does not settle for a full copy Real-Debrid no longer serves whole', async () => {
-		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1', '2'], uncached: true } })).order).toEqual(['reinsert rd:2 1,2 true', 'delete rd:1']);
-		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1', '2'], notice: 'Some of these files have expired.' } })).order).toEqual(['reinsert rd:2 1,2 true', 'delete rd:1']);
+		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1', '2'], uncached: true, linked: false } })).order).toEqual(['reinsert rd:2 1,2 true', 'delete rd:1']);
+		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1', '2'], notice: 'Some of these files have expired.', linked: false } })).order).toEqual(['reinsert rd:2 1,2 true', 'delete rd:1']);
+		// Its links were not in the answer at all: nothing proves it can be played.
+		expect((await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['1', '2'], linked: undefined } })).order).toEqual(['reinsert rd:2 1,2 true', 'delete rd:1']);
 	});
 	it('deletes nothing when the reinsert fails', async () => {
 		const { order, result } = await merge({ 'rd:1': { selected: ['1'] }, 'rd:2': { selected: ['2'] } }, true);
