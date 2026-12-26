@@ -3,12 +3,11 @@ import { Alert, Linking, Platform, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
-import type { CalendarEpisode } from '../calendar';
 import { castStore } from '../castStore';
 import { DMM_PAGE_LINK, showsSearchTab } from '../dmmPages';
+import { episodeReleases } from '../explore';
 import type { RootStackParamList } from '../navigation';
 import { dmmPageUrl } from '../search';
-import type { BrowserState } from '../sync';
 import { useAppTheme } from '../theme';
 import { canSendToRd } from '../transfers';
 import { DMM_ORIGIN } from '../tvLink';
@@ -33,7 +32,6 @@ import { musicPlayer } from '../musicStore';
 import { MusicHost } from './MusicHost';
 import { MusicScreen } from './MusicScreen';
 import { PrefsScreen } from './PrefsScreen';
-import { QrSheet } from './QrSheet';
 import { ReleasesScreen } from './ReleasesScreen';
 import { RequestButton, RequestsScreen } from './RequestsScreen';
 import { ScheduleScreen } from './ScheduleScreen';
@@ -91,10 +89,10 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	parseHashlistLink,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,
-	QrSheet,
-	openSeason,
+	/** The calendar's aired episode that is not in the library: what its row says and opens. */
+	episodeReleases,
 	link: DMM_PAGE_LINK,
-	missingEpisode: DMM_PAGE_LINK === 'qr' ? 'Not in your library · QR code for DMM' : 'Not in your library · Open on DMM',
+	missingEpisode: 'Not in your library · Find releases',
 };
 
 /** To DMM web's movie or season page, native: every release DMM and the addons know. */
@@ -106,13 +104,6 @@ function FindReleases({ imdbId, kind, title, season }: { imdbId: string; kind: '
 			<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>Find releases</Text>
 		</Pressable>
 	);
-}
-
-async function openSeason(ep: CalendarEpisode, browserState: () => Promise<BrowserState>, setQr: (qr: { title: string; url: string }) => void) {
-	const path = `/show/${ep.imdbId}/${ep.season}`;
-	// A TV has no browser: the plain page as a QR code, never with a sign-in code a phone would take the TV's logins from.
-	if (DMM_PAGE_LINK === 'qr') return setQr({ title: `${ep.show} season ${ep.season}`, url: `${DMM_ORIGIN}${path}` });
-	await Linking.openURL(await dmmPageUrl(path, await browserState()));
 }
 
 /**

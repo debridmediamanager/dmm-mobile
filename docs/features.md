@@ -392,8 +392,8 @@ ones Trakt's own calendar lists (what you watched, your watchlist and collection
 
 - **In the library** (any copy whose file names hold that season and episode, a two-episode file too): it plays,
   with the watched tick as everywhere else.
-- **Aired, not in the library**: **Open on DMM** opens the season's DMM page in the browser signed in as the app (as
-  Search does); a TV shows a QR code of the plain page instead.
+- **Aired, not in the library**: on Android its releases open in the app, on that episode
+  ([below](#dmm-webs-features-on-android)); on Apple's platforms the show's page opens.
 - **Still to come**: its date and time; a tap opens the show.
 
 Where the dates come from, and how often (measured 2026-11-12):
@@ -444,12 +444,13 @@ posted its notification with the app in the background, and the alarms came back
 ## Search
 
 Android only: iPhone, iPad and Apple TV have no Search tab and no link to DMM's title pages at all (no
-**Open on DMM** on a title's page or in the Calendar, and no Movies and Shows pages on Home), after App Review's second 5.6 rejection (2026-12-07;
+**Open on DMM** on a title's page, no releases from the Calendar, and no Movies and Shows pages on Home), after App Review's second 5.6 rejection (2026-12-07;
 `src/dmmPages.ts`). There a title the library lacks only shows what it is.
 
 DMM web's quick search on its own tab: the six best movie and show matches,
-then up to three anime. A row opens that title's page on DMM in the phone's
-browser, already signed in with the app's logins: the app hands them to DMM
+then up to three anime. A film or show opens its page in the app and an anime
+its releases, on a TV too. A title without an IMDb id opens DMM's search in the phone's
+browser (a QR code on a TV), already signed in with the app's logins: the app hands them to DMM
 behind a one-time code that lives two minutes, carried in the link's `#`
 fragment, which never reaches a server. A browser that is already signed in to
 DMM keeps its own login. Pasting an IMDb id opens that title directly.

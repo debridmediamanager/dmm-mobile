@@ -1,3 +1,4 @@
+import type { CalendarEpisode } from './calendar';
 import type { ListEntry } from './lists';
 import { TRAKT_API, TRAKT_CLIENT_ID } from './trakt';
 import { DMM_ORIGIN } from './tvLink';
@@ -18,6 +19,9 @@ export type ShelfSource =
 	| { type: 'person'; slug: string };
 
 type Fetch = (url: string, init?: { headers: Record<string, string> }) => Promise<{ status: number; json(): Promise<unknown> }>;
+/** An aired episode's releases, from the calendar: its season's page, opened on the episode. */
+export const episodeReleases = (ep: Pick<CalendarEpisode, 'imdbId' | 'show' | 'season' | 'episode'>) => ({ kind: 'tv' as const, imdbId: ep.imdbId, title: ep.show, season: ep.season, episode: ep.episode });
+
 const defaultFetch = fetch as unknown as Fetch;
 
 async function read(fetcher: Fetch, url: string, what: string, headers?: Record<string, string>): Promise<any> {

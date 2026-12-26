@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 
-import { fetchDetails, fetchRecentAnime, fetchShelves, GENRES, parseBrowseKey, TOPICS } from './explore';
+import { episodeReleases, fetchDetails, fetchRecentAnime, fetchShelves, GENRES, parseBrowseKey, TOPICS } from './explore';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./test/fixtures/${name}-2026-12-26.json`, import.meta.url), 'utf8'));
 const serve = (body: unknown, status = 200) => {
@@ -79,4 +79,10 @@ it('reads recent anime with the page id DMM gives each entry', async () => {
 it("holds DMM web's genres and topics", () => {
 	expect(GENRES).toHaveLength(27);
 	expect(new Set(TOPICS).size).toBe(TOPICS.length);
+});
+
+// The calendar sent an aired episode to DMM web in the browser, or a TV to a QR code.
+it("opens a calendar episode's releases on its season and episode", () => {
+	const ep = { imdbId: 'tt14218830', show: 'Abbott Elementary', season: 6, episode: 5, title: '', airsAt: 0 };
+	expect(episodeReleases(ep)).toEqual({ kind: 'tv', imdbId: 'tt14218830', title: 'Abbott Elementary', season: 6, episode: 5 });
 });
