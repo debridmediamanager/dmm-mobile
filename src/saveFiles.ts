@@ -22,18 +22,23 @@ export const safeName = (name: string): string => {
 	return `${clean.slice(0, clean.length - extension.length).slice(0, 150).trim() || 'file'}${extension}`;
 };
 
-/** Written in the cache first, under its final name: a folder never holds half a file, and one of the same name is replaced. */
-export async function saveInto(folder: Directory, name: string, write: (file: File) => Promise<void>): Promise<void> {
-	const work = new Directory(Paths.cache, 'saving', String(Date.now()));
+let works = 0;
+/** A file in a cache folder of its own, so two of one name never meet; gone once `use` is done with it. */
+export async function withCacheFile(name: string, write: (file: File) => Promise<void>, use: (file: File) => Promise<void>): Promise<void> {
+	const work = new Directory(Paths.cache, 'saving', `${Date.now()}-${++works}`);
 	work.create({ intermediates: true, idempotent: true });
 	try {
 		const file = new File(work, safeName(name));
 		await write(file);
-		await file.copy(folder, { overwrite: true });
+		await use(file);
 	} finally {
 		work.delete();
 	}
 }
+
+/** Written in the cache first, under its final name: a folder never holds half a file, and one of the same name is replaced. */
+export const saveInto = (folder: Directory, name: string, write: (file: File) => Promise<void>): Promise<void> =>
+	withCacheFile(name, write, (file) => file.copy(folder, { overwrite: true }));
 
 export const saveText = (folder: Directory, name: string, text: string): Promise<void> => saveInto(folder, name, async (file) => file.write(text));
 

@@ -25,6 +25,6 @@ export async function saveFiles(files: readonly OutFile[]): Promise<number> {
 		if (/cancel/i.test(error instanceof Error ? error.message : String(error))) return 0;
 		throw error;
 	}
-	for (const { name, mimeType, content } of files) folder.createFile(name, mimeType).write(content);
+	for (const { name, mimeType, content } of files) await folder.createFile(name, mimeType).write(content);
 	return files.length;
 }

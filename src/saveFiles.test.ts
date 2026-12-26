@@ -1,14 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
-vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, FileMode: {}, Paths: {} }));
-import { RangeMismatch, readRange, safeName } from './saveFiles';
+vi.mock('expo-file-system', () => import('./test/fakeFiles'));
+import { RangeMismatch, readRange, safeName, withCacheFile } from './saveFiles';
+import { disk, resetDisk } from './test/fakeFiles';
 
 const answer = (status: number, ...chunks: number[][]) => {
 	const left = chunks.map((chunk) => Uint8Array.from(chunk));
 	return vi.fn(async () => ({ status, body: { getReader: () => ({ read: async () => (left.length ? { done: false, value: left.shift() } : { done: true }), cancel: async () => undefined }) } }));
 };
 
+beforeEach(resetDisk);
+
 describe('saving files', () => {
+	it('hands on a cache file once it is written, apart from another of its name, and removes it', async () => {
+		const sent: string[] = [];
+		const send = (text: string) => withCacheFile('a.nzb', async (file) => file.write(text), async (file) => void sent.push(await file.text()));
+		await Promise.all([send('one'), send('two')]);
+		expect(sent).toEqual(['one', 'two']);
+		expect(disk.size).toBe(0);
+	});
 	it('makes a name every folder takes and keeps the extension of a long one', () => {
 		expect(safeName('A/B: "C"?.mkv')).toBe('A B C.mkv');
 		expect(safeName('...')).toBe('file');
