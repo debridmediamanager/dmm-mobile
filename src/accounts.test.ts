@@ -15,6 +15,7 @@ import { SavedAccounts, unionStates } from './savedAccounts';
 import { LibrarySession, type SessionApi } from './session';
 import { _resetSettingsCache } from './settings';
 import type { CredentialStorage } from './storage';
+import { webPrefs } from './webPrefs';
 import { DMM_ORIGIN, OFFICIAL_DMM_ORIGIN, setDmmOrigin } from './tvLink';
 import { LoginNotAccepted, type BrowserState, type BrowserStateApi, type SyncIdentity } from './sync';
 
@@ -755,6 +756,297 @@ describe('a merge DMM did not take', () => {
 		session.schedulePush();
 		await settle();
 		expect(rows['dmm:key']).toMatchObject({ 'rd:accessToken': '"ann-1"', 'settings:unknown': '1' });
+	});
+});
+
+describe('a login DMM could not save to', () => {
+	const PREF = 'defaultTorrentsFilter';
+	const start = async () => {
+		const made = dmm();
+		const kept = storage();
+		const open = () => new LibrarySession(kept, api(), made.sync);
+		const session = open();
+		await session.connect('ad', 'ann-1');
+		await session.connect('tb', 'ann-2');
+		await session.connect('pt', 'ann-3');
+		await webPrefs.set(PREF, 'old');
+		session.schedulePush();
+		await settle();
+		expect(made.rows['ad:ann']).toMatchObject({ [`settings:${PREF}`]: 'old', 'pt:accessToken': '"ann-3"' });
+		return { ...made, session, open };
+	};
+	const change = async (session: LibrarySession) => {
+		await session.disconnect('pt');
+		await webPrefs.set(PREF, 'new');
+		session.schedulePush();
+		await settle();
+	};
+	const bothNew = (rows: Record<string, BrowserState>) => {
+		for (const row of [rows['ad:ann'], rows['tb:ann']]) {
+			expect(row).toMatchObject({ 'ad:apiKey': '"ann-1"', 'tb:apiKey': '"ann-2"', [`settings:${PREF}`]: 'new' });
+			expect(row['pt:accessToken']).toBeUndefined();
+		}
+		expect(webPrefs.get(PREF)).toBe('new');
+	};
+
+	it('gets the changes it missed, and does not undo them, once it is back', async () => {
+		const { session, rows, refused } = await start();
+		refused.add('ann-1');
+		await change(session);
+		expect(rows['ad:ann'][`settings:${PREF}`]).toBe('old');
+		refused.clear();
+		session.schedulePush();
+		await settle();
+		bothNew(rows);
+	});
+
+	it('gets them after a restart, by itself', async () => {
+		const { session, open, rows, refused } = await start();
+		refused.add('ann-1');
+		await change(session);
+		refused.clear();
+		await open().loadCredentials();
+		await settle();
+		bothNew(rows);
+	});
+
+	it('gets them when it is signed in to again', async () => {
+		const { session, rows, refused } = await start();
+		refused.add('ann-1');
+		await change(session);
+		await session.connect('ad', 'ann-9');
+		await settle();
+		expect(session.snapshot().connected.pt).toBe(false);
+		expect(webPrefs.get(PREF)).toBe('new');
+		for (const row of [rows['ad:ann'], rows['tb:ann']]) {
+			expect(row[`settings:${PREF}`]).toBe('new');
+			expect(row['pt:accessToken']).toBeUndefined();
+		}
+	});
+
+	it('gets them when it is the only one left', async () => {
+		const { session, rows, refused } = await start();
+		refused.add('ann-1');
+		await change(session);
+		await session.disconnect('tb');
+		refused.clear();
+		await settle();
+		expect(rows['ad:ann'][`settings:${PREF}`]).toBe('new');
+		expect(rows['ad:ann']['pt:accessToken']).toBeUndefined();
+	});
+
+	it('gets them when only the save was refused, which DMM tells by a count', async () => {
+		const { session, sync, rows } = await start();
+		const save = vi.mocked(sync.save).getMockImplementation()!;
+		vi.mocked(sync.save).mockImplementationOnce(async (identities, state) => (await save(identities.filter(({ service }) => service !== 'ad'), state), 1));
+		await change(session);
+		expect(rows['ad:ann'][`settings:${PREF}`]).toBe('old');
+		session.schedulePush();
+		await settle();
+		bothNew(rows);
+	});
+
+	it('does not hold a removal against the others, where another device may have undone it', async () => {
+		const { session, rows, refused } = await start();
+		refused.add('ann-1');
+		await change(session);
+		rows['tb:ann']['pt:accessToken'] = '"ann-4"';
+		session.schedulePush();
+		await settle();
+		expect(rows['tb:ann']['pt:accessToken']).toBe('"ann-4"');
+	});
+
+	it('keeps none of the others from saving when DMM cannot answer for it, and is tried again only so often', async () => {
+		const { session, sync, rows } = await start();
+		const restore = vi.mocked(sync.restore).getMockImplementation()!;
+		vi.mocked(sync.restore).mockImplementation(async (identity) => {
+			if (identity.service === 'oc') throw new Error('DMM answered 503 for the saved logins.');
+			return restore(identity);
+		});
+		rows['oc:ann'] = { 'settings:unknown': '1' };
+		await session.connect('oc', 'ann-5');
+		await settle();
+		expect(rows['tb:ann']['oc:apiKey']).toBe('"ann-5"');
+		expect(rows['oc:ann']).toEqual({ 'settings:unknown': '1' });
+		vi.mocked(sync.save).mockClear();
+		await vi.advanceTimersByTimeAsync(24 * 3600_000);
+		expect(vi.mocked(sync.save).mock.calls.length).toBeGreaterThan(1);
+		expect(vi.mocked(sync.save).mock.calls.length).toBeLessThan(10);
+		// It saves again as soon as something changes, and to all of them once DMM answers.
+		vi.mocked(sync.restore).mockImplementation(restore);
+		session.schedulePush();
+		await settle();
+		expect(rows['oc:ann']).toMatchObject({ 'settings:unknown': '1', 'ad:apiKey': '"ann-1"', 'oc:apiKey': '"ann-5"' });
+	});
+});
+
+describe('a save answered after the account changed', () => {
+	it('does not replace the saved accounts of the new one', async () => {
+		const cat = { id: 'cat', label: 'cat', keys: { 'tb:apiKey': '"cat-1"' }, savedAt: 1 };
+		const { sync } = dmm({ 'tb:bob': { 'tb:apiKey': '"bob-1"', 'dmm:accounts:tb': JSON.stringify([cat]) } });
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('pt', 'ann-1');
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const release = holdNext(sync.save);
+		session.schedulePush(0);
+		await soon();
+		await session.disconnect('tb');
+		await session.connect('tb', 'bob-1');
+		await soon();
+		expect(session.savedAccounts('tb').map(({ id }) => id)).toEqual(['cat']);
+		release();
+		await soon();
+		expect(session.savedAccounts('tb').map(({ id }) => id)).toEqual(['cat']);
+	});
+});
+
+describe('the credential kept on the device', () => {
+	/** Holds one write of a login back until told to let it land. */
+	const slowly = (kept: CredentialStorage, part: string) => {
+		const set = kept.set;
+		let release = () => undefined as void;
+		kept.set = async (provider, token) => {
+			if (token.includes(part)) await new Promise<void>((resolve) => (release = resolve));
+			await set(provider, token);
+		};
+		return () => release();
+	};
+	const cat = JSON.stringify([{ id: 'cat', label: 'cat', keys: { 'tb:apiKey': '"cat-1"' }, savedAt: 1 }]);
+
+	it('is none after signing out, even of a switch another failed sign-in had called off', async () => {
+		const kept = storage();
+		const session = new LibrarySession(kept, api(), dmm({ 'rd:ann': { 'rd:accessToken': '"ann-1"', 'dmm:accounts:tb': cat } }).sync);
+		await session.connect('rd', 'ann-1');
+		await settle();
+		const release = slowly(kept, 'cat-1');
+		const outcome = expect(session.switchAccount('tb', 'cat')).rejects.toThrow('cancelled');
+		await soon();
+		await expect(session.connect('tb', 'bad')).rejects.toThrow('bad token');
+		await session.disconnect('rd');
+		release();
+		await outcome;
+		await settle();
+		expect(await kept.get('tb')).toBeNull();
+	});
+
+	const switching = async (kept: CredentialStorage) => {
+		const session = new LibrarySession(kept, api(), dmm().sync);
+		await session.connect('ad', 'ann-9');
+		await session.connect('tb', 'ann-1');
+		await settle();
+		// The write that parks Ann fails, late.
+		let fail = () => undefined as void;
+		vi.mocked(setItemAsync).mockImplementation(async (key, value) => {
+			if (key === 'dmm.library.accounts' && value.includes('"ann":{')) await new Promise<void>((_, reject) => (fail = () => reject(new Error('store full'))));
+			else await new Promise((resolve) => setTimeout(resolve, 5));
+			store.set(key, value);
+		});
+		const outcome = expect(session.addAccount('tb', 'bob-1')).rejects.toThrow();
+		await soon();
+		return { session, outcome, fail: () => fail() };
+	};
+	afterEach(() => void vi.mocked(setItemAsync).mockImplementation(async (key, value) => void store.set(key, value)));
+
+	it('stays gone when the account was disconnected while a switch from it failed', async () => {
+		const kept = storage();
+		const { session, outcome, fail } = await switching(kept);
+		// Whatever is cleaned up after it takes its time, and Ann is disconnected meanwhile.
+		fail();
+		await vi.advanceTimersByTimeAsync(0);
+		const gone = session.disconnect('tb');
+		await settle();
+		await Promise.all([gone, outcome]);
+		expect(session.snapshot().connected.tb).toBe(false);
+		expect(await kept.get('tb')).toBeNull();
+	});
+
+	it('stays parked when a save comes in the middle of a switch', async () => {
+		const kept = storage();
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(kept, api(), sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const release = slowly(kept, 'bob-1');
+		const switched = session.addAccount('tb', 'bob-1');
+		await soon();
+		session.schedulePush(0);
+		await soon();
+		// Nor is she saved as parked while she is still the one signed in.
+		expect(ids(rows['tb:ann'], 'tb')).toEqual([]);
+		release();
+		await switched;
+		expect(session.savedAccounts('tb').map(({ id }) => id)).toEqual(['ann']);
+		await settle();
+		expect(ids(rows['tb:bob'], 'tb')).toEqual(['ann']);
+	});
+
+	it('parks the account once when a second switch overtakes the one parking it', async () => {
+		const kept = storage();
+		const release = slowly(kept, 'bob-1');
+		const session = new LibrarySession(kept, api(), dmm().sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const first = expect(session.addAccount('tb', 'bob-1')).rejects.toThrow('cancelled');
+		await soon();
+		const second = session.addAccount('tb', 'cat-1');
+		await soon();
+		release();
+		await Promise.all([first, second]);
+		expect(session.snapshot().labels.tb).toBe('cat@example.com');
+		expect(session.savedAccounts('tb').map(({ id }) => id)).toEqual(['ann']);
+		expect(await kept.get('tb')).toContain('cat-1');
+	});
+
+	it('is still the old account when a switch failed as the DMM server changed', async () => {
+		const kept = storage();
+		const { session, outcome, fail } = await switching(kept);
+		setDmmOrigin('http://192.168.1.5:3000');
+		fail();
+		await settle();
+		await outcome;
+		expect(session.snapshot().labels.tb).toBe('ann@example.com');
+		expect(await kept.get('tb')).toContain('ann-1');
+		expect(session.savedAccounts('tb')).toEqual([]);
+	});
+
+	it('is the renewed one when a failed sign-in came in between', async () => {
+		const kept = storage();
+		await kept.set('dl', JSON.stringify({ token: 'ann-old', refresh: 'once', id: 'ann', expiresAt: 1 }));
+		const provider = api();
+		const session = new LibrarySession(kept, provider, dmm().sync);
+		await session.loadCredentials();
+		vi.mocked(provider.renewCredential).mockImplementation(async (_provider, credential) => ({ ...credential, token: 'ann-new', refresh: 'twice', expiresAt: Date.now() + 24 * 3600_000 }));
+		const release = holdNext(provider.renewCredential);
+		const token = session.providerToken('dl');
+		await soon();
+		await expect(session.connect('dl', 'bad')).rejects.toThrow('bad token');
+		release();
+		// Debrid-Link's refresh token worked once: the old one is dead by now.
+		expect(await token).toBe('ann-new');
+		expect(await kept.get('dl')).toContain('twice');
+		expect(provider.renewCredential).toHaveBeenCalledTimes(1);
+	});
+
+	it('parks the renewed login when a switch overtakes the renewal', async () => {
+		const provider = api();
+		const session = new LibrarySession(storage(), provider, dmm().sync);
+		await session.connect('dl', { token: 'ann-old', refresh: 'once', expiresAt: Date.now() + 24 * 3600_000 });
+		await settle();
+		const checking = holdNext(provider.validateCredential);
+		const switched = session.addAccount('dl', { token: 'bob-1', refresh: 'bob', expiresAt: Date.now() + 48 * 3600_000 });
+		await soon();
+		vi.mocked(provider.renewCredential).mockImplementation(async (_provider, credential) => ({ ...credential, token: 'ann-new', refresh: 'twice', expiresAt: Date.now() + 24 * 3600_000 }));
+		const release = holdNext(provider.renewCredential);
+		await vi.advanceTimersByTimeAsync(24 * 3600_000);
+		void session.providerToken('dl');
+		await soon();
+		checking();
+		await soon();
+		release();
+		await switched;
+		expect(session.snapshot().labels.dl).toBe('bob@example.com');
+		expect(session.savedAccounts('dl')[0].keys['dl:refreshToken']).toBe('"twice"');
 	});
 });
 

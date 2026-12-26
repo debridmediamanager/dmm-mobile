@@ -982,6 +982,9 @@ const rawId = (itemId: string, prefix: string): string => {
 	return value;
 };
 
+/** Whether RD listed a link of its own for each of `count` files. Fewer: some expired, or all are in an archive that cannot be checked. */
+const linksEach = (links: unknown, count: number): boolean => count > 0 && Array.isArray(links) && links.length === count && new Set(links.filter((link) => link && typeof link === 'string')).size === count;
+
 async function detailRealDebrid(token: string, itemId: string, signal?: AbortSignal): Promise<LibraryItem> {
 	const result = await request<Record<string, unknown>>(
 		'rd',
@@ -992,7 +995,9 @@ async function detailRealDebrid(token: string, itemId: string, signal?: AbortSig
 	const files = rdFiles(result.body, false);
 	const item = normalizeRd(result.body, files);
 	const links = asArray(result.body.links).length;
-	if (item.status === 'finished' && links > 0 && links < files.filter((file) => file.selected).length) item.notice = links === 1 ? 'Real-Debrid packed these files into one archive.' : 'Some of these files have expired.';
+	const selected = files.filter((file) => file.selected).length;
+	item.linked = item.status === 'finished' && linksEach(result.body.links, selected);
+	if (item.status === 'finished' && links > 0 && links < selected) item.notice = links === 1 ? 'Real-Debrid packed these files into one archive.' : 'Some of these files have expired.';
 	return item;
 }
 
@@ -1600,8 +1605,7 @@ export async function reinsertItem(token: string, item: LibraryItem, fileIds?: s
 			const fresh = await info(newId);
 			const narrows = selection.length < oldSelection.length && selection.every((id) => oldSelection.includes(id));
 			const held = new Set(rdFiles(fresh, false).filter((file) => file.selected).map((file) => file.id));
-			// Fewer links than files: some expired, or all are in an archive that cannot be checked.
-			const short = rdStatus(fresh.status) !== 'finished' || asArray(fresh.links).length !== held.size || !selection.every((id) => held.has(id));
+			const short = rdStatus(fresh.status) !== 'finished' || !linksEach(fresh.links, held.size) || !selection.every((id) => held.has(id));
 			if (whole ? short : fresh.progress !== 100 && narrows) throw new ProviderApiError('rd', 'Real-Debrid has not cached this selection and would download it again; your torrent was left as it was.', 'not_cached');
 		}
 	} catch (error) {

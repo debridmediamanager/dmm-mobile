@@ -276,3 +276,9 @@ it('gives up on a DMM that never answers, so later saves are not held back', asy
 	timeout.mockRestore();
 	vi.unstubAllGlobals();
 }, 1000);
+
+it('passes on how many logins DMM saved behind', async () => {
+	vi.stubGlobal('fetch', async () => Response.json({ saved: 1 }));
+	expect(await browserStateApi.save([{ service: 'pm', apiKey: 'k' }, { service: 'tb', apiKey: 'k' }], {})).toBe(1);
+	vi.unstubAllGlobals();
+});

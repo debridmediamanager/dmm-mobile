@@ -104,6 +104,8 @@ export interface LibraryItem {
 	reinsertable?: boolean;
 	/** The provider no longer serves it: RD finished with no links, AllDebrid status 11. */
 	uncached?: boolean;
+	/** Real-Debrid's detail showed a link of its own for every selected file: proof that all of them are there. */
+	linked?: boolean;
 	/** What is wrong with its files, when the provider's detail shows it. */
 	notice?: string;
 }
