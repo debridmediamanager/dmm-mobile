@@ -12,6 +12,8 @@ import { Note, reasonOf } from './toolParts';
 
 /** Stremio's own links need the app itself: a TV and a phone open them alike. */
 export const openStremio = (url: string) => void Linking.openURL(url).catch(() => Alert.alert('Stremio did not open', 'Install Stremio on this device first.'));
+/** Without Stremio here the cast still stands, for the TV or computer that has it. */
+const openCast = (url: string) => void Linking.openURL(url).catch(() => Alert.alert('Cast', 'Open it in Stremio on any device with your DMM Cast addon.'));
 
 /** Sends casting settings on to the addons set up here once one changes. */
 export function useCastSettingsSync() {
@@ -59,8 +61,8 @@ export function useCast() {
 			else if ('easynews' in target) done = await castEasynews(target.easynews, login);
 			else done = await castRelease(target.service, target.release, login);
 			if (!mounted.current) return;
-			if (done.note) Alert.alert('Cast in part', done.note, [{ text: 'Close', style: 'cancel' }, { text: 'Open Stremio', onPress: () => openStremio(done.url) }]);
-			else openStremio(done.url);
+			if (done.note) Alert.alert('Cast in part', done.note, [{ text: 'Close', style: 'cancel' }, { text: 'Open Stremio', onPress: () => openCast(done.url) }]);
+			else openCast(done.url);
 		} catch (caught) {
 			if (!mounted.current) return;
 			if (caught instanceof NeedsTitle) setAsking({ release: caught.release, target });
