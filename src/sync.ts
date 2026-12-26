@@ -22,7 +22,7 @@ type Credentials = Partial<Record<ProviderId, StoredCredential>>;
 export type SyncedLogin = ProviderId | 'trakt' | 'dmm' | 'en';
 
 /** The keys each provider's login, and Trakt's, live under on DMM web. */
-const LOGIN_KEYS: Record<SyncedLogin, string[]> = {
+export const LOGIN_KEYS: Record<SyncedLogin, string[]> = {
 	rd: ['rd:clientId', 'rd:clientSecret', 'rd:refreshToken', 'rd:accessToken'],
 	ad: ['ad:apiKey'],
 	tb: ['tb:apiKey'],

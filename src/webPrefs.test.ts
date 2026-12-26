@@ -27,7 +27,7 @@ describe('DMM web settings in the app', () => {
 		await prefs.adopt({ ...WEB, 'settings:movieMaxSize': '5' });
 		expect(prefs.get('movieMaxSize')).toBe('5');
 		expect(prefs.pending()).toEqual({ 'settings:defaultTorrentsFilter': '' });
-		await prefs.saved(prefs.pending());
+		await prefs.saved(prefs.version);
 		await prefs.adopt({ ...WEB, 'settings:defaultTorrentsFilter': '' });
 		expect([prefs.get('defaultTorrentsFilter'), prefs.pending()]).toEqual(['', {}]);
 	});
@@ -44,7 +44,7 @@ describe('DMM web settings in the app', () => {
 		const store = memory();
 		const prefs = new WebPrefs(store);
 		await prefs.set('movieMaxSize', '5');
-		const sent = prefs.pending();
+		const sent = prefs.version;
 		await prefs.set('movieMaxSize', '15');
 		await prefs.saved(sent);
 		const restarted = new WebPrefs(store);

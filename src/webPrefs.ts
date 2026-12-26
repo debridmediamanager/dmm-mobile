@@ -29,8 +29,8 @@ const secureStore: PrefStore = {
 
 export class WebPrefs {
 	private values: Values = {};
-	/** Changed here and not saved at DMM yet: a restore must not undo them, and only these are written there. */
-	private changed = new Set<PrefName>();
+	/** Changed here, in which version, and not saved at DMM yet: a restore must not undo them, and only these are written there. */
+	private changed = new Map<PrefName, number>();
 	private loaded: Promise<void> | null = null;
 	private readonly listeners = new Set<(here: boolean) => void>();
 	version = 0;
@@ -44,7 +44,7 @@ export class WebPrefs {
 				if (!raw) return;
 				const saved = JSON.parse(raw) as { values: Values; changed: PrefName[] };
 				this.values = saved.values;
-				this.changed = new Set(saved.changed);
+				this.changed = new Map(saved.changed.map((name) => [name, this.version]));
 				this.notify(false);
 			})
 			// Unreadable: the defaults, until DMM's saved state comes in.
@@ -60,7 +60,7 @@ export class WebPrefs {
 	async set(name: PrefName, value: string): Promise<void> {
 		await this.load();
 		this.values = { ...this.values, [name]: value };
-		this.changed.add(name);
+		this.changed.set(name, this.version + 1);
 		this.notify(true);
 		await this.write();
 	}
@@ -81,7 +81,7 @@ export class WebPrefs {
 
 	/** What a save across devices carries: only what was changed here. */
 	pending(): BrowserState {
-		return Object.fromEntries([...this.changed].map((name) => [webKey(name), this.get(name)]));
+		return Object.fromEntries([...this.changed.keys()].map((name) => [webKey(name), this.get(name)]));
 	}
 
 	/** Every setting that was ever set, for a TV linked from this device. */
@@ -89,10 +89,10 @@ export class WebPrefs {
 		return Object.fromEntries(NAMES.flatMap((name) => (this.values[name] === undefined ? [] : [[webKey(name), this.values[name]!]])));
 	}
 
-	/** DMM saved `sent`; a setting changed again meanwhile stays pending. */
-	async saved(sent: BrowserState): Promise<void> {
+	/** DMM saved what was `pending` at `version`; a setting changed since stays so, even to the same value: another person may be signed in by now. */
+	async saved(version: number): Promise<void> {
 		let any = false;
-		for (const name of [...this.changed]) if (sent[webKey(name)] === this.get(name)) any = this.changed.delete(name) || any;
+		for (const [name, changed] of [...this.changed]) if (changed <= version) any = this.changed.delete(name) || any;
 		if (any) await this.write();
 	}
 
@@ -108,7 +108,7 @@ export class WebPrefs {
 	}
 
 	private write(): Promise<void> {
-		return this.store.write(JSON.stringify({ values: this.values, changed: [...this.changed] }));
+		return this.store.write(JSON.stringify({ values: this.values, changed: [...this.changed.keys()] }));
 	}
 }
 

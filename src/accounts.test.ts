@@ -880,6 +880,264 @@ describe('a login DMM could not save to', () => {
 	});
 });
 
+describe('what was changed here', () => {
+	const PREF = 'defaultTorrentsFilter';
+
+	it('is not undone by a login that comes back while DMM cannot answer for the others', async () => {
+		const { rows, refused, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await session.connect('tb', 'ann-2');
+		await webPrefs.set(PREF, 'old');
+		session.schedulePush();
+		await settle();
+		await session.disconnect('tb');
+		await webPrefs.set(PREF, 'new');
+		session.schedulePush();
+		await settle();
+		refused.add('ann-1');
+		await session.connect('tb', 'ann-2');
+		await settle();
+		expect(webPrefs.get(PREF)).toBe('new');
+		refused.clear();
+		session.schedulePush();
+		await settle();
+		expect(webPrefs.get(PREF)).toBe('new');
+		for (const row of [rows['ad:ann'], rows['tb:ann']]) expect(row[`settings:${PREF}`]).toBe('new');
+	});
+
+	it('is not undone by what an earlier missed save held', async () => {
+		server();
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await session.connect('tb', 'ann-2');
+		await settle();
+		const save = vi.mocked(sync.save).getMockImplementation()!;
+		const adOnly = async (identities: SyncIdentity[], state: BrowserState) => (await save(identities.filter(({ service }) => service === 'ad'), state), 1);
+		vi.mocked(sync.save).mockImplementationOnce(adOnly).mockImplementationOnce(adOnly);
+		await session.easynews!.signIn('ann', 'right');
+		await settle();
+		await session.easynews!.signOut();
+		await settle();
+		await session.connect('oc', 'ann-3');
+		await settle();
+		expect(session.easynews!.username).toBeNull();
+		for (const row of [rows['ad:ann'], rows['tb:ann'], rows['oc:ann']]) expect(row).toMatchObject({ 'oc:apiKey': '"ann-3"' });
+		for (const row of [rows['ad:ann'], rows['tb:ann'], rows['oc:ann']]) expect(row['en:account']).toBeUndefined();
+	});
+
+	it('does not win over what another device saved behind a login this one kept up with', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await session.connect('tb', 'ann-2');
+		await webPrefs.set(PREF, 'here');
+		session.schedulePush();
+		await settle();
+		await session.disconnect('ad');
+		await settle();
+		rows['tb:ann'][`settings:${PREF}`] = 'there';
+		await session.connect('ad', 'ann-1');
+		await settle();
+		expect(webPrefs.get(PREF)).toBe('there');
+		for (const row of [rows['ad:ann'], rows['tb:ann']]) expect(row[`settings:${PREF}`]).toBe('there');
+	});
+
+	it('does not cost a login DMM could not answer for what only that one holds', async () => {
+		const { rows, refused, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await settle();
+		rows['ad:ann']['settings:unknown'] = '1';
+		refused.add('ann-1');
+		await session.connect('tb', 'ann-2');
+		await settle();
+		refused.clear();
+		session.schedulePush();
+		await settle();
+		for (const row of [rows['ad:ann'], rows['tb:ann']]) expect(row['settings:unknown']).toBe('1');
+	});
+
+	it('is in the save that was reading when it changed', async () => {
+		server();
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await session.easynews!.signIn('ann', 'right');
+		await settle();
+		await session.connect('tb', 'ann-2');
+		await soon();
+		// The save has read the first login and waits for the second.
+		const restore = vi.mocked(sync.restore).getMockImplementation()!;
+		let release = () => undefined as void;
+		vi.mocked(sync.restore).mockImplementation(async (identity) => {
+			if (identity.service === 'tb') await new Promise<void>((resolve) => (release = resolve));
+			return restore(identity);
+		});
+		session.schedulePush(0);
+		await soon();
+		await session.easynews!.signOut();
+		vi.mocked(sync.restore).mockImplementation(restore);
+		release();
+		await settle();
+		for (const row of [rows['ad:ann'], rows['tb:ann']]) {
+			expect(row['tb:apiKey']).toBe('"ann-2"');
+			expect(row['en:account']).toBeUndefined();
+		}
+	});
+
+	it('leaves an account taken out of the list out, also where only the others were told', async () => {
+		const { rows, refused, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('ad', 'ann-1');
+		await session.connect('pt', 'bob-1');
+		await session.addAccount('pt', 'ann-3');
+		await session.connect('tb', 'ann-2');
+		await settle();
+		expect(ids(rows['ad:ann'], 'pt')).toEqual(['bob']);
+		refused.add('ann-1');
+		await session.forgetAccount('pt', 'bob');
+		await settle();
+		expect(ids(rows['tb:ann'], 'pt')).toEqual([]);
+		await session.disconnect('tb');
+		refused.clear();
+		await settle();
+		expect(session.savedAccounts('pt')).toEqual([]);
+		expect(ids(rows['ad:ann'], 'pt')).toEqual([]);
+	});
+
+	it('is still to be saved for the next person who chose the same as the last', async () => {
+		const { rows, sync } = dmm();
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('tb', 'ann-1');
+		await settle();
+		const release = holdNext(sync.save);
+		await webPrefs.set(PREF, 'same');
+		session.schedulePush(0);
+		await soon();
+		await session.disconnect('tb');
+		await webPrefs.set(PREF, 'same');
+		release();
+		await soon();
+		await session.connect('tb', 'bob-1');
+		await settle();
+		expect(rows['tb:bob'][`settings:${PREF}`]).toBe('same');
+	});
+
+	/** Runs of random changes, outages, sign-ins, sign-outs and restarts, over one to three logins. */
+	it.each(Array.from({ length: 60 }, (_, seed) => seed + 1))('never returns to an older form, and reaches every login DMM can check (run %i)', async (seed) => {
+		let random = seed * 7919;
+		const below = (n: number) => ((random = (random * 48271) % 2147483647), random % n);
+		server();
+		// Behind each login is something this device does not know.
+		const { rows, refused, sync } = dmm({ 'ad:ann': { 'settings:of-ad': '1' }, 'tb:ann': { 'settings:of-tb': '1' }, 'oc:ann': { 'settings:of-oc': '1' } });
+		const answers = { ...sync };
+		const awhile = () => new Promise((resolve) => setTimeout(resolve, below(5)));
+		const down = new Set<string>();
+		let saves: 'work' | 'fail' | 'fail late' | 'miss one' = 'work';
+		const [restore, save] = [vi.mocked(answers.restore).getMockImplementation()!, vi.mocked(answers.save).getMockImplementation()!];
+		sync.restore = async (identity) => {
+			await awhile();
+			if (down.has(identity.service)) throw new Error('503');
+			return restore(identity);
+		};
+		sync.save = async (identities, state) => {
+			await awhile();
+			if (saves === 'fail') throw new Error('503');
+			// DMM asks the providers again: one that went down since is passed over.
+			const [missed] = saves === 'miss one' ? identities.slice(below(identities.length)) : [];
+			const reached = identities.filter((identity) => identity !== missed && !down.has(identity.service) && !refused.has(`ann-${identity.service}`));
+			if (reached.length === 0) throw new LoginNotAccepted('401');
+			await save(reached, state);
+			await awhile();
+			if (saves === 'fail late') throw new Error('504');
+			return reached.length;
+		};
+		const kept = storage();
+		let session = new LibrarySession(kept, api(), sync);
+		const services = ['ad', 'tb', 'oc'] as const;
+		const want = { pref: '0', pt: null as string | null, en: null as string | null, on: new Set<ProviderId>(['ad']) };
+		const story: string[] = [];
+		let count = 0;
+		const check = (when: string) => {
+			const { connected } = session.snapshot();
+			const now = { pref: webPrefs.get(PREF), pt: connected.pt, en: session.easynews!.username, on: services.filter((service) => connected[service]) };
+			expect(now, `${when}\n${story.join('\n')}`).toEqual({ pref: want.pref, pt: want.pt !== null, en: want.en, on: services.filter((service) => want.on.has(service)) });
+		};
+		const checkRows = (which: readonly ProviderId[]) => {
+			for (const service of which) {
+				const row = rows[`${service}:ann`] ?? {};
+				expect({ service, pref: row[`settings:${PREF}`], pt: row['pt:accessToken'], en: row['en:account'] }, story.join('\n')).toEqual({ service, pref: want.pref, pt: want.pt === null ? undefined : `"${want.pt}"`, en: want.en === null ? undefined : JSON.stringify({ username: want.en, password: 'right' }) });
+				expect(row[`settings:of-${service}`], `${service}\n${story.join('\n')}`).toBe('1');
+				for (const other of services) expect(Boolean(row[`${other}:apiKey`]), `${other} behind ${service}\n${story.join('\n')}`).toBe(want.on.has(other));
+			}
+		};
+		await webPrefs.set(PREF, '0');
+		await session.connect('ad', 'ann-ad');
+		await settle();
+		for (let step = 0; step < 25; step++) {
+			const service = services[below(3)];
+			const action = below(12);
+			if (action < 2) {
+				want.pref = String(++count);
+				story.push(`pref ${want.pref}`);
+				await webPrefs.set(PREF, want.pref);
+				session.schedulePush();
+			} else if (action === 2) {
+				want.pt = want.pt === null ? `ann-${++count}` : null;
+				story.push(`put.io ${want.pt}`);
+				await (want.pt === null ? session.disconnect('pt') : session.connect('pt', want.pt));
+			} else if (action === 3) {
+				want.en = want.en === null ? `en${++count}` : null;
+				story.push(`easynews ${want.en}`);
+				await (want.en === null ? session.easynews!.signOut() : session.easynews!.signIn(want.en, 'right'));
+			} else if (action < 6) {
+				if (want.on.has(service) && want.on.size > 1) {
+					story.push(`disconnect ${service}`);
+					want.on.delete(service);
+					await session.disconnect(service);
+				} else {
+					story.push(`connect ${service}`);
+					want.on.add(service);
+					await session.connect(service, `ann-${service}`);
+				}
+			} else if (action < 8) {
+				const outage = below(2) ? down : refused;
+				const name = outage === down ? service : `ann-${service}`;
+				if (!outage.delete(name)) outage.add(name);
+				story.push(`${outage === down ? '503' : '401'} ${outage.has(name) ? 'from' : 'over for'} ${service}`);
+			} else if (action === 8) {
+				saves = (['work', 'fail', 'fail late', 'miss one'] as const)[below(4)];
+				story.push(`saves ${saves}`);
+			} else if (action === 9) {
+				story.push('restart');
+				vi.clearAllTimers();
+				session = new LibrarySession(kept, api(), sync);
+				await session.loadCredentials();
+				await session.easynews!.load();
+			}
+			// Sometimes the next thing happens before the save, or during it.
+			const wait = [5000, 5000, 5000, below(20), 1990 + below(30)][below(5)];
+			story.push(`wait ${wait}`);
+			await vi.advanceTimersByTimeAsync(wait);
+			check(`step ${step}`);
+		}
+		// Saves work again: whichever login DMM can check gets everything, at the latest with the retry.
+		saves = 'work';
+		story.push('saves work');
+		await vi.advanceTimersByTimeAsync(3 * 24 * 3600_000);
+		check('saves work');
+		checkRows(services.filter((service) => want.on.has(service) && !down.has(service) && !refused.has(`ann-${service}`)));
+		down.clear();
+		refused.clear();
+		story.push('all back');
+		await vi.advanceTimersByTimeAsync(3 * 24 * 3600_000);
+		check('all back');
+		checkRows(services.filter((service) => want.on.has(service)));
+	});
+});
+
 describe('a save answered after the account changed', () => {
 	it('does not replace the saved accounts of the new one', async () => {
 		const cat = { id: 'cat', label: 'cat', keys: { 'tb:apiKey': '"cat-1"' }, savedAt: 1 };
