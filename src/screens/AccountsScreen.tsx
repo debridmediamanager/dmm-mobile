@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import type { StoredCredential } from '../auth';
 import { useApp } from '../AppContext';
 import { DEMO_KEY } from '../demo';
+import { discovery } from './discovery';
 import { PROVIDERS, PROVIDER_META, type ProviderId } from '../model';
 import { saveDmmOrigin } from '../settings';
 import { useAppTheme } from '../theme';
@@ -14,6 +15,7 @@ export function AccountsScreen() {
 	const { wide } = useLayout();
 	const { ready, startupError, snapshot, connect, disconnect, retryStartup, linkState } = useApp();
 	const signedIn = PROVIDERS.some((provider) => snapshot.connected[provider]);
+	const last = PROVIDERS.filter((provider) => snapshot.connected[provider]).length === 1;
 	// A TV can also take a key typed with the remote.
 	const [keyEntry, setKeyEntry] = useState(false);
 	// A new server restarts the TV's pairing there.
@@ -22,7 +24,7 @@ export function AccountsScreen() {
 		<Screen>
 			<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
 				<ScrollView contentContainerStyle={[styles.content, wide && styles.contentWide]} keyboardShouldPersistTaps="handled">
-					<Text style={[styles.heading, { color: theme.text }]}>{signedIn ? 'Accounts' : 'Sign in'}</Text>
+					<Text style={[styles.heading, { color: theme.text }]}>{signedIn || snapshot.guest ? 'Accounts' : 'Sign in'}</Text>
 					<Text style={[styles.subheading, { color: theme.muted }]}>{Platform.isTV ? 'Link this TV from your phone: no typing with the remote.' : `${signedIn ? 'Connect the providers whose libraries you want to manage.' : 'Sign in to one or more providers to see your DMM library.'} Credentials are checked with a read-only account request and kept in the device secure store.`}</Text>
 					{!ready ? <Text style={[styles.detailMeta, { color: theme.muted }]}>Reading secure accounts…</Text> : null}
 					{startupError ? <ErrorBanner message={`Secure account storage: ${startupError}`} actionLabel="Retry secure account load" onAction={() => void retryStartup()} busy={!ready} /> : null}
@@ -41,7 +43,13 @@ export function AccountsScreen() {
 						</Pressable>
 					) : null}
 					{/* On a TV the phone does the signing in; connected providers are listed to disconnect, all of them when typing a key. */}
-					{PROVIDERS.filter((provider) => !Platform.isTV || keyEntry || snapshot.connected[provider]).map((provider) => <AccountRow key={provider} provider={provider} connected={snapshot.connected[provider]} label={snapshot.labels[provider]} error={snapshot.failures.find((failure) => failure.provider === provider)?.message} onConnect={(credential) => connect(provider, credential)} onDisconnect={() => new Promise<void>((resolve) => Alert.alert(`Disconnect ${PROVIDER_META[provider].label}?`, 'The saved credential and this provider’s in-memory library rows will be deleted.', [{ text: 'Cancel', style: 'cancel', onPress: () => resolve() }, { text: 'Disconnect', style: 'destructive', onPress: () => { void disconnect(provider).catch((caught) => Alert.alert('Disconnect failed', caught instanceof Error ? caught.message : 'Could not disconnect this provider.')).finally(resolve); } }]))} busy={snapshot.loading[provider]} />)}
+					{PROVIDERS.filter((provider) => !Platform.isTV || keyEntry || snapshot.connected[provider]).map((provider) => (
+						<Fragment key={provider}>
+							<AccountRow provider={provider} connected={snapshot.connected[provider]} label={snapshot.labels[provider]} error={snapshot.failures.find((failure) => failure.provider === provider)?.message} onConnect={(credential) => connect(provider, credential)} onDisconnect={() => new Promise<void>((resolve) => Alert.alert(`Disconnect ${PROVIDER_META[provider].label}?`, `The saved credential and this provider’s in-memory library rows will be deleted.${last ? ' It is the last one here, so everything else signed in on this device goes with it.' : ''}`, [{ text: 'Cancel', style: 'cancel', onPress: () => resolve() }, { text: 'Disconnect', style: 'destructive', onPress: () => { void disconnect(provider).catch((caught) => Alert.alert('Disconnect failed', caught instanceof Error ? caught.message : 'Could not disconnect this provider.')).finally(resolve); } }]))} busy={snapshot.loading[provider]} />
+							{discovery ? <discovery.AccountSwitcher provider={provider} /> : null}
+						</Fragment>
+					))}
+					{ready && discovery ? <discovery.OtherSignIns typing={keyEntry} /> : null}
 					<DmmServer origin={origin} onSaved={setOrigin} />
 				</ScrollView>
 			</KeyboardAvoidingView>

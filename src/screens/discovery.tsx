@@ -10,6 +10,7 @@ import { DMM_ORIGIN } from '../tvLink';
 import { Pressable, QrCode, styles } from '../ui';
 import { BrowseScreen } from './BrowseScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
+import { AccountSwitcher, OtherSignIns } from './MoreAccounts';
 import { ListButton, MoreLists, OtherListScreen } from './OtherListScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
@@ -23,6 +24,8 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	ShelvesScreen,
 	AnimeScreen,
 	PrefsScreen,
+	AccountSwitcher,
+	OtherSignIns,
 	ScheduleScreen,
 	OtherListScreen,
 	MoreLists,
