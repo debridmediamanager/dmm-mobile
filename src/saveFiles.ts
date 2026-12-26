@@ -1,4 +1,4 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 /** Saving into a folder the user picks: Android phones and tablets (a TV has no folder picker). Only discovery's screens use this. */
@@ -43,7 +43,8 @@ export interface ByteRange {
 	/** Inclusive, as in a Range header. */
 	end: number;
 }
-type StreamFetch = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ status: number; body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<unknown> } } | null }>;
+type Streamed = { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<unknown> } } | null;
+type StreamFetch = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ status: number; body: Streamed }>;
 
 /** A server that ignores the range would send the whole archive: anything but 206 with exactly these bytes fails. */
 export class RangeMismatch extends Error {}
@@ -70,3 +71,56 @@ export async function readRange(range: ByteRange, onBytes: (bytes: Uint8Array) =
 	}
 	if (got !== expected) throw new RangeMismatch('The provider sent a different part of the file.');
 }
+
+/** A range's bytes in memory, for the few header bytes a book is found by. */
+export async function rangeBytes(url: string, start: number, end: number): Promise<Uint8Array> {
+	const out = new Uint8Array(end - start + 1);
+	let at = 0;
+	await readRange({ url, start, end }, (bytes) => {
+		out.set(bytes, at);
+		at += bytes.length;
+	});
+	return out;
+}
+
+/** Fills a file from ranges or a response body and copies it into `folder` only after `check` accepted its size and md5. */
+export const saveChecked = (
+	folder: Directory,
+	name: string,
+	fill: (write: { ranges(ranges: readonly ByteRange[]): Promise<void>; body(response: { body?: unknown }): Promise<void> }) => Promise<void>,
+	check: (size: number, md5: string) => void,
+	onBytes?: (count: number) => void,
+	signal?: AbortSignal
+): Promise<void> =>
+	saveInto(folder, name, async (file) => {
+		file.create();
+		const handle = file.open(FileMode.WriteOnly);
+		let written = 0;
+		const put = async (bytes: Uint8Array) => {
+			await handle.writeBytes(bytes);
+			onBytes?.((written += bytes.length));
+		};
+		try {
+			await fill({
+				ranges: async (ranges) => {
+					for (const range of ranges) await readRange(range, put, signal);
+				},
+				body: async (response) => {
+					const reader = (response.body as Streamed)?.getReader();
+					if (!reader) throw new Error('The download was empty.');
+					for (;;) {
+						if (signal?.aborted) {
+							await reader.cancel().catch(() => undefined);
+							throw new Error('Stopped');
+						}
+						const { done, value } = await reader.read();
+						if (done) return;
+						if (value) await put(value);
+					}
+				},
+			});
+		} finally {
+			handle.close();
+		}
+		check(file.size, await file.digest('MD5'));
+	});

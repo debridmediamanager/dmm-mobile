@@ -344,7 +344,7 @@ const adStatus = (row: Record<string, unknown>): LibraryStatus => {
 	return 'error';
 };
 
-const flattenAdFiles = (files: unknown[], parent = '', includeLinks = true): LibraryFile[] => {
+export const flattenAdFiles = (files: unknown[], parent = '', includeLinks = true): LibraryFile[] => {
 	const result: LibraryFile[] = [];
 	for (const raw of files) {
 		const file = assertObject(raw, 'ad');
@@ -1294,6 +1294,18 @@ async function selectRdDefault(token: string, rdId: string, signal?: AbortSignal
 	const videos = files.filter((file) => isVideoPath(file.name));
 	await formRequest('rd', `${RD_BASE}/torrents/selectFiles/${encodeURIComponent(rdId)}`, token, { files: (videos.length ? videos : files).map((file) => file.id).join(',') }, signal);
 }
+
+/** One request with a provider's login, for the books adapters (src/bookProviders.ts). Nothing here is sent twice. */
+export const providerCall = {
+	rd: <T>(token: string, path: string, form?: Record<string, unknown>, method?: 'DELETE') =>
+		(form ? formRequest<T>('rd', `${RD_BASE}/${path}`, token, form) : request<T>('rd', `${RD_BASE}/${path}`, { method, headers: authHeaders(token) })).then(({ body }) => body),
+	/** AllDebrid's `data`; a refusal keeps its own code. */
+	ad: async <T>(token: string, path: string, form: Record<string, unknown>): Promise<T> => {
+		const { body } = await formRequest<{ status?: string; data?: T; error?: { code?: string } }>('ad', `${AD_BASE}/${path}`, token, form);
+		if (body?.status !== 'success' || !body.data) throw new ProviderApiError('ad', errorText(body?.error, 'AllDebrid rejected the request.'), String(body?.error?.code ?? 'provider_error'));
+		return body.data;
+	},
+};
 
 const rdAddedId = (body: Record<string, unknown>): string => {
 	if (typeof body.id !== 'string' || !body.id) throw new ProviderApiError('rd', 'Real-Debrid returned no torrent id.', 'invalid_response');

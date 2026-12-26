@@ -26,6 +26,8 @@ export type RootStackParamList = {
 	Hashlists: undefined;
 	/** One list: a shared link's `fragment`, or a published `page`'s file name. */
 	Hashlist: { fragment?: string; page?: string };
+	/** DMM web's ebooks and audiobooks. */
+	Books: undefined;
 	/** DMM web's Settings for search, results and casting, and the DMM API key. */
 	Prefs: undefined;
 	/** Your shows' episodes: the last 7 days and the next 30. */

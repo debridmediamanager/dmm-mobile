@@ -4,7 +4,7 @@ import { Pressable, QrCode, styles, TvScale, useSheetStyles } from '../ui';
 
 // Only discovery's screens import this: it stays out of the Apple bundle with them.
 /** A TV's way to a DMM page: a QR code for a phone to open it. */
-export function QrSheet({ title, url, onClose }: { title: string; url: string; onClose: () => void }) {
+export function QrSheet({ title, url, onClose, detail = 'Scan to open it on DMM with your phone; what you add there shows up here.' }: { title: string; url: string; onClose: () => void; detail?: string }) {
 	const theme = useAppTheme();
 	const sheet = useSheetStyles();
 	return (
@@ -14,7 +14,7 @@ export function QrSheet({ title, url, onClose }: { title: string; url: string; o
 					<View style={[sheet.sheet, { backgroundColor: theme.surface, alignItems: 'center', gap: 12 }]}>
 						<Text style={[styles.modalTitle, { color: theme.text, textAlign: 'center' }]}>{title}</Text>
 						<QrCode value={url} size={220} />
-						<Text style={{ color: theme.muted, fontSize: 13.5, textAlign: 'center' }}>Scan to open it on DMM with your phone; what you add there shows up here.</Text>
+						<Text style={{ color: theme.muted, fontSize: 13.5, textAlign: 'center' }}>{detail}</Text>
 						<Pressable hasTVPreferredFocus accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[styles.outlineButton, { borderColor: theme.accent, alignSelf: 'stretch', alignItems: 'center' }]}>
 							<Text style={[styles.outlineButtonText, { color: theme.accent }]}>Close</Text>
 						</Pressable>

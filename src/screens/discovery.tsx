@@ -8,6 +8,7 @@ import type { BrowserState } from '../sync';
 import { useAppTheme } from '../theme';
 import { DMM_ORIGIN } from '../tvLink';
 import { Pressable, QrCode, styles } from '../ui';
+import { BooksScreen } from './BooksScreen';
 import { BrowseScreen } from './BrowseScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
 import { ExportActions } from './ExportActions';
@@ -19,6 +20,7 @@ import { SearchScreen } from './SearchScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
 export const discovery = DMM_PAGE_LINK === 'none' ? null : {
+	BooksScreen,
 	BrowseScreen,
 	ExploreScreen,
 	ShelvesScreen,

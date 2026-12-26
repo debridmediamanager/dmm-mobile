@@ -73,6 +73,7 @@ export function ExploreScreen({ navigation }: NativeStackScreenProps<RootStackPa
 				<HubRow icon="television-classic" title="Shows" detail="Trakt's popular, trending and coming soon" onPress={() => navigation.navigate('Browse', { kind: 'shows' })} />
 				<HubRow icon="star-four-points-outline" title="Anime" detail="Recently updated seasons, films and OVAs" onPress={() => navigation.navigate('Anime')} />
 				<HubRow icon="format-list-bulleted" title="Hash lists" detail="Shared libraries to add from" onPress={() => navigation.navigate('Hashlists')} />
+				<HubRow icon="book-open-variant" title="Books" detail="Ebooks, audiobooks and papers" onPress={() => navigation.navigate('Books')} />
 				{heading('Genres')}
 				<View style={chips}>{GENRES.map(([slug, name]) => <FilterButton key={slug} label={name} active={false} onPress={() => open({ type: 'genre', genre: slug }, name)} />)}</View>
 				{heading('Lists about')}

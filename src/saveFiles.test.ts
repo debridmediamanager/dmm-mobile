@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
-vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: {} }));
+vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, FileMode: {}, Paths: {} }));
 import { RangeMismatch, readRange, safeName } from './saveFiles';
 
 const answer = (status: number, ...chunks: number[][]) => {
