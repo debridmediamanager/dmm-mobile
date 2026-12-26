@@ -26,8 +26,9 @@ export function useCachedAdd(imdbId: string) {
 		const before = find();
 		if (before) return before.status === 'finished' ? 'added' : 'uncached';
 		let kept = false;
+		// Of the moment it was pressed: its turn may come after another account was signed in.
+		const still = loginScope(provider);
 		const add = async (): Promise<AddOutcome> => {
-			const still = loginScope(provider);
 			const stay = () => {
 				if (!still() || (run && !run.still())) throw new Error(`Your ${PROVIDER_META[provider].label} account or the DMM server changed, so this was not added.`);
 			};

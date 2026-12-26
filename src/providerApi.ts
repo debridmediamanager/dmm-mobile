@@ -1,12 +1,13 @@
 import { pmHashes } from './pmHashes';
 import { findProgram, type ListedFile } from './web/utils/programFiles';
-import { inTurn, moment, stayedSince, stays } from './addTurns';
+import { EVERY, gone, inTurn, mayTakeOut, moment, stays, unsure } from './addTurns';
 import type {
 	LibraryFile,
 	LibraryItem,
 	LibraryStatus,
 	ProviderId,
 } from './model';
+import { PROVIDER_META } from './model';
 import { ProviderApiError } from './providerError';
 import { addPutio, checkPutio, deletePutio, detailPutio, listPutio, putioFileUrl, readPutioAccount, uploadPutio } from './putio';
 import { displayName, isBtih, normalizePercent, safeDate, safeNumber } from './validation';
@@ -753,6 +754,13 @@ export async function findRealDebridUncached(token: string, onProgress?: (done: 
 	return uncached;
 }
 
+const partOnly = (provider: ProviderId) => new ProviderApiError(provider, `${PROVIDER_META[provider].label} did not list its whole library. Try again later.`, 'partial_listing');
+/** A listing that says what was there before an add: with a row it cannot tell apart, nothing may be deleted by it. */
+export function wholeListing(provider: ProviderId, items: LibraryItem[]): LibraryItem[] {
+	if (provider === 'ad' && items.some((item) => !/^ad:\d+$/.test(item.id) || !item.hash)) throw partOnly(provider);
+	return items;
+}
+
 async function listAllDebrid(token: string, signal?: AbortSignal): Promise<LibraryItem[]> {
 	const result = await formRequest<{ status?: string; data?: unknown }>(
 		'ad',
@@ -763,6 +771,7 @@ async function listAllDebrid(token: string, signal?: AbortSignal): Promise<Libra
 	);
 	const body = assertAd(result.body);
 	const data = assertObject(body.data, 'ad');
+	if (data.fullsync === false || !Array.isArray(data.magnets)) throw partOnly('ad');
 	return asArray<Record<string, unknown>>(data.magnets).map((row) => normalizeAd(row, adFilesFromRow(row, false)));
 }
 
@@ -814,7 +823,9 @@ async function listTorBox(token: string, signal?: AbortSignal): Promise<LibraryI
 /** Premiumize's transfers alone, in one request: the rest of its library takes two more, and one for each transfer whose hash is not known. */
 export async function premiumizeTransfers(token: string): Promise<LibraryItem[]> {
 	const { body } = await formRequest<Record<string, unknown>>('pm', `${PM_BASE}/transfer/list`, token, {});
-	return buildPremiumizeItems(asArray<PremiumizeTransfer>(assertPremiumize(body).transfers), [], []);
+	const { transfers } = assertPremiumize(body);
+	if (!Array.isArray(transfers)) throw partOnly('pm');
+	return buildPremiumizeItems(transfers as PremiumizeTransfer[], [], []);
 }
 
 async function listPremiumize(token: string, signal?: AbortSignal): Promise<LibraryItem[]> {
@@ -1368,6 +1379,9 @@ const rdAddedId = (body: Record<string, unknown>): string => {
 	return body.id;
 };
 
+/** An add without a clear answer: the service may have taken it all the same. */
+const mayBeThere = (error: unknown): boolean => !(error instanceof ProviderApiError) || (error.status ?? 0) >= 500 || ['network', 'timeout', 'non_json_response', 'invalid_response'].includes(error.code);
+
 /** Adds a magnet, or a bare info hash. Debrid-Link takes a bare hash only when it is cached, which spares its daily quota. */
 export async function addMagnet(
 	provider: ProviderId,
@@ -1388,7 +1402,12 @@ export async function addMagnet(
 			options.onAdded?.(id, ready);
 		};
 		return inTurn(provider, magnetHash(magnet), async () => {
-			await addMagnet(provider, token, magnetOrHash, signal, { ...options, onAdded, trial: true });
+			try {
+				await addMagnet(provider, token, magnetOrHash, signal, { ...options, onAdded, trial: true });
+			} catch (error) {
+				if (!made && mayBeThere(error)) unsure(provider, magnetHash(magnet));
+				throw error;
+			}
 			if (made) stays(made);
 		});
 	}
@@ -1403,9 +1422,10 @@ export async function addMagnet(
 		case 'ad': {
 			// AllDebrid answers a magnet it already has with that one's id: only what was not listed before may be taken out again.
 			const listing: Listing | undefined = options.cachedOnly ? (options.listed?.() ?? { at: moment(), items: listAllDebrid(token, signal) }) : undefined;
-			const before = (await listing?.items) ?? [];
+			const before = wholeListing('ad', (await listing?.items) ?? []);
 			const held = before.find((item) => item.hash.toLowerCase() === magnetHash(magnet).toLowerCase());
-			if (held?.status === 'finished') return;
+			// There for a moment, maybe (a book being read): from now on it is to stay.
+			if (held?.status === 'finished') return stays(held.id);
 			if (held) throw new ProviderApiError('ad', 'It is in your AllDebrid library, but not ready yet.', 'not_cached');
 			const result = await formRequest<Record<string, unknown>>('ad', `${AD_BASE}/magnet/upload`, token, { 'magnets[]': magnet }, signal);
 			const body = assertAd(result.body);
@@ -1418,8 +1438,10 @@ export async function addMagnet(
 			const uploaded = magnetResults[0];
 			if (uploaded) options.onAdded?.(`ad:${uploaded.id}`, uploaded.ready === true);
 			if (options.cachedOnly && uploaded && uploaded.ready !== true) {
-				if (!before.some((item) => item.id === `ad:${uploaded.id}`) && !stayedSince(`ad:${uploaded.id}`, listing!.at)) await formRequest('ad', `${AD_BASE}/magnet/delete`, token, { id: String(uploaded.id) }, signal);
-				throw new ProviderApiError('ad', 'Not cached on AllDebrid, so it was not kept.', 'not_cached');
+				const id = `ad:${uploaded.id}`;
+				const ours = !before.some((item) => item.id === id) && mayTakeOut('ad', magnetHash(magnet), id, listing!.at);
+				if (ours) await deleteLibraryItem('ad', token, id, signal);
+				throw new ProviderApiError('ad', ours ? 'Not cached on AllDebrid, so it was not kept.' : 'Not cached on AllDebrid. It may be from another add of yours, so it was left in your library.', 'not_cached');
 			}
 			return;
 		}
@@ -1497,35 +1519,50 @@ export async function addTorrentFile(provider: ProviderId, token: string, file: 
 		(form.append as (name: string, value: Blob, filename: string) => void)(field, bytes, file.name);
 		return (await request<T>(provider, url, { method: 'POST', headers: authHeaders(token), body: form }, signal)).body;
 	};
-	switch (provider) {
-		case 'rd': {
-			const result = await request<Record<string, unknown>>('rd', `${RD_BASE}/torrents/addTorrent`, { method: 'PUT', headers: { ...authHeaders(token), 'Content-Type': 'application/x-bittorrent' }, body: bytes }, signal);
-			await selectRdDefault(token, rdAddedId(assertObject(result.body, 'rd')), signal);
-			return;
+	return inTurn(provider, EVERY, async () => {
+		try {
+			for (const id of await upload()) stays(id);
+		} catch (error) {
+			if (mayBeThere(error)) unsure(provider, EVERY);
+			throw error;
 		}
-		case 'ad': {
-			const body = assertAd(await multipart<unknown>(`${AD_BASE.replace('/v4.1', '/v4')}/magnet/upload/file`, 'files[]'));
-			const refused = asArray<Record<string, unknown>>(assertObject(body.data, 'ad').files).find((entry) => entry.error);
-			if (refused) throw new ProviderApiError('ad', errorText(refused.error, 'AllDebrid rejected the torrent file.'), 'provider_error');
-			for (const { id } of asArray<Record<string, unknown>>(assertObject(body.data, 'ad').files)) if (id) stays(`ad:${id}`);
-			return;
+	});
+	/** The library ids of what it made, where the answer says. */
+	async function upload(): Promise<string[]> {
+		switch (provider) {
+			case 'rd': {
+				const result = await request<Record<string, unknown>>('rd', `${RD_BASE}/torrents/addTorrent`, { method: 'PUT', headers: { ...authHeaders(token), 'Content-Type': 'application/x-bittorrent' }, body: bytes }, signal);
+				await selectRdDefault(token, rdAddedId(assertObject(result.body, 'rd')), signal);
+				return [];
+			}
+			case 'ad': {
+				const body = assertAd(await multipart<unknown>(`${AD_BASE.replace('/v4.1', '/v4')}/magnet/upload/file`, 'files[]'));
+				const refused = asArray<Record<string, unknown>>(assertObject(body.data, 'ad').files).find((entry) => entry.error);
+				if (refused) throw new ProviderApiError('ad', errorText(refused.error, 'AllDebrid rejected the torrent file.'), 'provider_error');
+				return asArray<Record<string, unknown>>(assertObject(body.data, 'ad').files).flatMap(({ id }) => (id ? [`ad:${id}`] : []));
+			}
+			case 'tb': {
+				const { data } = assertTorBox(await multipart<unknown>(`${TB_BASE}/${nzb ? 'usenet/createusenetdownload' : 'torrents/createtorrent'}`, 'file'));
+				const { torrent_id: id } = (data ?? {}) as { torrent_id?: unknown };
+				return id ? [`tb:${id}`] : [];
+			}
+			case 'pm': {
+				const { id } = assertPremiumize(await multipart<unknown>(`${PM_BASE}/transfer/create`, 'src'));
+				return typeof id === 'string' ? [`pm:t:${id}`] : [];
+			}
+			case 'oc': {
+				const body = assertOffcloud(await multipart<unknown>(`${OC_BASE}/cloud`, 'file'));
+				if (typeof body.requestId !== 'string') throw new ProviderApiError('oc', 'Offcloud returned no request id.', 'invalid_response');
+				return [`oc:${body.requestId}`];
+			}
+			case 'dl': {
+				const { id } = (assertDebridLink(await multipart<unknown>(`${DL_BASE}/seedbox/add`, 'file')).value ?? {}) as { id?: unknown };
+				return id ? [`dl:${id}`] : [];
+			}
+			case 'pt':
+				await uploadPutio(token, bytes);
+				return [];
 		}
-		case 'tb':
-			assertTorBox(await multipart<unknown>(`${TB_BASE}/${nzb ? 'usenet/createusenetdownload' : 'torrents/createtorrent'}`, 'file'));
-			return;
-		case 'pm':
-			assertPremiumize(await multipart<unknown>(`${PM_BASE}/transfer/create`, 'src'));
-			return;
-		case 'oc': {
-			const body = assertOffcloud(await multipart<unknown>(`${OC_BASE}/cloud`, 'file'));
-			if (typeof body.requestId !== 'string') throw new ProviderApiError('oc', 'Offcloud returned no request id.', 'invalid_response');
-			return;
-		}
-		case 'dl':
-			assertDebridLink(await multipart<unknown>(`${DL_BASE}/seedbox/add`, 'file'));
-			return;
-		case 'pt':
-			return uploadPutio(token, bytes);
 	}
 }
 
@@ -1589,6 +1626,10 @@ export async function deleteLibraryItem(
 	itemId: string,
 	signal?: AbortSignal
 ): Promise<void> {
+	await deleteItem(provider, token, itemId, signal);
+	gone(itemId);
+}
+async function deleteItem(provider: ProviderId, token: string, itemId: string, signal?: AbortSignal): Promise<void> {
 	switch (provider) {
 		case 'rd':
 			await request('rd', `${RD_BASE}/torrents/delete/${encodeURIComponent(rawId(itemId, 'rd'))}`, { method: 'DELETE', headers: authHeaders(token) }, signal);

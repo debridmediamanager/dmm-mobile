@@ -93,17 +93,18 @@ export async function planSeasons(show: ShowSeasons, provider: CachedProvider, i
 }
 
 /** How many episodes of the season a pack's own file names leave out, and how many of its videos nobody can place. */
-function gaps(row: SearchResult, season: number, expected: number): { missing: number; unplaced: number } {
-	const placed = row.files.filter((file) => !file.marker && isVideo({ path: file.filename })).flatMap((file) => episodeOf(file.filename, season) ?? []);
+type Files = { videoCount?: number; files?: { filename: string; marker?: unknown }[] };
+function gaps(row: Files, season: number, expected: number): { missing: number; unplaced: number } {
+	const placed = (row.files ?? []).filter((file) => !file.marker && isVideo({ path: file.filename })).flatMap((file) => episodeOf(file.filename, season) ?? []);
 	const has = new Set(placed.flatMap((at) => (at.season === season ? Array.from({ length: (at.end ?? at.episode) - at.episode + 1 }, (_, n) => at.episode + n) : [])));
-	return { missing: Array.from({ length: expected }, (_, n) => n + 1).filter((episode) => !has.has(episode)).length, unplaced: row.videoCount - placed.length };
+	return { missing: Array.from({ length: expected }, (_, n) => n + 1).filter((episode) => !has.has(episode)).length, unplaced: (row.videoCount ?? 0) - placed.length };
 }
 /** More episodes missing than the files nobody can place could be. A pack with no readable name at all says nothing. */
-const lacksEpisodes = (row: SearchResult, season: number, expected: number): boolean => {
+const lacksEpisodes = (row: Files, season: number, expected: number): boolean => {
 	const { missing, unplaced } = gaps(row, season, expected);
-	return unplaced < row.videoCount && missing > unplaced;
+	return unplaced < (row.videoCount ?? 0) && missing > unplaced;
 };
-const coversSeason = (row: SearchResult, season: number, expected: number): boolean => gaps(row, season, expected).missing === 0;
+const coversSeason = (row: Files, season: number, expected: number): boolean => gaps(row, season, expected).missing === 0;
 
 /**
  * DMM web's "Whole season" and "Every episode": the same run over the releases listed on the season's page. Null when
@@ -183,6 +184,11 @@ export async function runSeasonPlan(plan: SeasonPlan, add: AddCached, onSeason: 
 		}
 		return null;
 	};
+	/** By the names of its files, or by their number where the names say nothing. */
+	const isWhole = (pack: Candidate, { season, expectedEpisodeCount }: SeasonPlanEntry): boolean => {
+		const promised = pack.seasons?.length ? plan.entries.filter((entry) => pack.seasons!.includes(entry.season)).reduce((sum, entry) => sum + entry.expectedEpisodeCount, 0) : 0;
+		return coversSeason(pack, season, expectedEpisodeCount) || ((pack.videoCount ?? 0) >= Math.max(expectedEpisodeCount, promised) && !lacksEpisodes(pack, season, expectedEpisodeCount));
+	};
 	for (const entry of plan.entries) {
 		if (entry.status === 'held' || entry.status === 'gap') continue;
 		if (over()) {
@@ -191,7 +197,8 @@ export async function runSeasonPlan(plan: SeasonPlan, add: AddCached, onSeason: 
 		}
 		onSeason(entry.season);
 		if (entry.status === 'pack') {
-			if (!(await first(entry.packCandidates))) run.missing.push(entry.season);
+			const got = await first(entry.packCandidates);
+			if (!got || !isWhole(got, entry)) run.missing.push(entry.season);
 			continue;
 		}
 		const covered = new Set<number>();
