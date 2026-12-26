@@ -93,6 +93,7 @@ export function BooksScreen({ navigation }: NativeStackScreenProps<RootStackPara
 			const { name, refusals } = await downloadBook(sources, chosen, (provider) => snapshot.connected[provider], {
 				sponsorToken,
 				token: async (provider) => (await loginForDmm(provider)).token,
+				signal: controller.signal,
 				read: rangeBytes,
 				save: (file, fill, check) => saveChecked(folder, file, fill as Parameters<typeof saveChecked>[2], check, (bytes) => mounted.current && setStatus(`${formatBytes(bytes)} of ${formatBytes(chosen.copy.size)}`), controller.signal),
 				warn: (provider) => void left.push(provider),

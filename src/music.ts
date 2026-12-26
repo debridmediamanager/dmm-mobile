@@ -1,4 +1,4 @@
-import { providerCall, ProviderApiError } from './providerApi';
+import { providerCall, ProviderApiError, RD_REFUSED } from './providerApi';
 import { DMM_ORIGIN } from './tvLink';
 import type { MusicAlbum, MusicTrack } from './webStubs/pages/api/music/library';
 import type { MusicAlbumSummary, MusicPlaylistSummary, MusicTrackRow } from './webStubs/utils/musicRows';
@@ -66,7 +66,10 @@ export async function trackUrl(track: MusicTrack, token: string, send = defaultS
 			const { download } = await providerCall.rd<{ download?: string }>(token, 'unrestrict/link', { link: track.link });
 			if (download) return download;
 		} catch (error) {
-			if (error instanceof ProviderApiError && error.code === 'bad_token') throw new LoginRefused('Real-Debrid refused your login. Log in again.');
+			const status = error instanceof ProviderApiError ? error.status : undefined;
+			if (status === 401) throw new LoginRefused('Real-Debrid refused your login. Log in again.');
+			if (status === 403) throw new LoginRefused(RD_REFUSED);
+			if (status === 429) throw new Error('Real-Debrid is limiting your account right now. Wait a minute and try again.');
 		}
 	}
 	const response = await send(`${DMM_ORIGIN}/api/music/unrestrict`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ link: track.link, hash: track.hash, fileId: track.fileId, accessToken: token }) });

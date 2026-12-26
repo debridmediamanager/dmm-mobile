@@ -117,6 +117,15 @@ describe('downloading a book', () => {
 		expect(asked).toEqual(['tb', 'pm']);
 		expect(new BookMismatch().message).toContain('Nothing was saved');
 	});
+	it('asks for nothing more once stopped', async () => {
+		const asked: boolean[] = [];
+		const stop = new AbortController();
+		const { deps } = setup(async (_url, init) => (asked.push(JSON.parse(init!.body!).stream), reply({ kind: 'ranges', ranges, filename: 'Emma.epub' })), { signal: stop.signal });
+		const save = deps.save;
+		deps.save = (name, fill, check) => save(name, (write) => fill({ ...write, ranges: async () => (stop.abort(), Promise.reject(new Error('Aborted'))) }), check);
+		await expect(downloadBook(sources, sources[0], all, deps)).rejects.toThrow();
+		expect(asked).toEqual([false]);
+	});
 	it('stops at DMM’s own no, and skips a provider that refused the login', async () => {
 		const no = setup(async () => reply({ error: 'This sponsorship has ended' }, 401));
 		await expect(downloadBook(sources, sources[0], all, no.deps)).rejects.toThrow('This sponsorship has ended');

@@ -50,6 +50,16 @@ describe('a track’s link', () => {
 		expect(bodies).toEqual([{ link: track.link, hash: track.hash, fileId: track.fileId, accessToken: 't' }]);
 		await expect(trackUrl(track, 't', async () => reply({ error: 'Real-Debrid no longer has this track.', dead: true }, 410))).rejects.toThrow('no longer has this track');
 	});
+	it('is not asked of DMM when Real-Debrid refuses the account or is limiting it', async () => {
+		const send = vi.fn();
+		vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'permission_denied', error_code: 9 }, { status: 403 })));
+		const refused = trackUrl(track, 't', send);
+		await expect(refused).rejects.toBeInstanceOf(LoginRefused);
+		await expect(refused).rejects.toThrow('premium');
+		vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'too_many_requests', error_code: 34 }, { status: 429 })));
+		await expect(trackUrl(track, 't', send)).rejects.toThrow('limiting');
+		expect(send).not.toHaveBeenCalled();
+	});
 	it('is not asked of DMM with a refused login', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'bad_token', error_code: 8 }, { status: 401 })));
 		const send = vi.fn();

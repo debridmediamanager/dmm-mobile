@@ -1,6 +1,6 @@
 import { openBook, type OpenBook } from './bookProviders';
 import { PROVIDER_META, type ProviderId } from './model';
-import { ProviderApiError } from './providerApi';
+import { ProviderApiError, RD_REFUSED } from './providerApi';
 import type { BookRecord } from './webStubs/services/books/catalog';
 import { DMM_ORIGIN } from './tvLink';
 import { resolveBookSpan } from './web/services/books/bookSpan';
@@ -140,6 +140,7 @@ export interface BookDownload {
 	/** A collection added for this book may still be in the library. */
 	warn(provider: BookProvider): void;
 	onSource?(source: BookSource, previous: BookSource | null): void;
+	signal?: AbortSignal;
 	send?: Send;
 	open?: typeof openBook;
 }
@@ -154,6 +155,7 @@ const filenameOf = (disposition: string | null): string => {
 function refusedLogin(error: unknown): string | null {
 	if (!(error instanceof ProviderApiError)) return null;
 	const label = PROVIDER_META[error.provider].label;
+	if (error.provider === 'rd' && error.status === 403) return RD_REFUSED;
 	if (error.code === 'bad_token' || /^AUTH_/.test(error.code)) return `${label} refused your login. Log in again.`;
 	return /PREMIUM|FREE_TRIAL/.test(error.code) ? `${label} does not allow this on your account. Check your plan there.` : null;
 }
@@ -216,7 +218,7 @@ async function downloadFrom({ copy, provider }: BookSource, deps: BookDownload):
 		return name;
 	} catch (error) {
 		// Only what could not be read goes through DMM: a file that is not this book stays refused.
-		if (!unread) throw error;
+		if (!unread || deps.signal?.aborted) throw error;
 		const streamed = await ask(true);
 		const filename = filenameOf(streamed.headers.get('content-disposition'));
 		await deps.save(filename, (write) => write.body(streamed), check);
@@ -238,7 +240,7 @@ export async function downloadBook(sources: readonly BookSource[], chosen: BookS
 		try {
 			return { name: await downloadFrom(source, deps), refusals };
 		} catch (error) {
-			if (error instanceof NoSourceHelps) throw error;
+			if (error instanceof NoSourceHelps || deps.signal?.aborted) throw error;
 			const message = error instanceof Error ? error.message : String(error);
 			if (error instanceof AccountRefused) {
 				refusals.push(message);

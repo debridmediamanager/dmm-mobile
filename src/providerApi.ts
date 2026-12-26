@@ -1295,6 +1295,9 @@ async function selectRdDefault(token: string, rdId: string, signal?: AbortSignal
 	await formRequest('rd', `${RD_BASE}/torrents/selectFiles/${encodeURIComponent(rdId)}`, token, { files: (videos.length ? videos : files).map((file) => file.id).join(',') }, signal);
 }
 
+/** Real-Debrid's 403: about the account or its address, never the file. */
+export const RD_REFUSED = 'Real-Debrid refused your account or network. Check that your premium is active, and try without a VPN.';
+
 /** One request with a provider's login, for the books adapters (src/bookProviders.ts). Nothing here is sent twice. */
 export const providerCall = {
 	rd: <T>(token: string, path: string, form?: Record<string, unknown>, method?: 'DELETE') =>
