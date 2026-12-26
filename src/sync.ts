@@ -165,7 +165,8 @@ export class LoginNotAccepted extends Error {}
 
 export interface BrowserStateApi {
 	restore(identity: SyncIdentity): Promise<BrowserState | null>;
-	save(identities: SyncIdentity[], state: BrowserState): Promise<void>;
+	/** Resolves to how many of the logins DMM saved it behind (it passes over one it cannot check), where it says. */
+	save(identities: SyncIdentity[], state: BrowserState): Promise<number | void>;
 }
 
 /** Saves wait for each other, so one that never answers would hold back all later ones. */
@@ -187,5 +188,7 @@ export const browserStateApi: BrowserStateApi = {
 	async save(identities, state) {
 		const res = await send('PUT', { identities, state });
 		if (!res.ok) throw new Error(`DMM answered ${res.status} when saving logins.`);
+		const body = (await res.json().catch(() => null)) as { saved?: unknown } | null;
+		if (typeof body?.saved === 'number') return body.saved;
 	},
 };

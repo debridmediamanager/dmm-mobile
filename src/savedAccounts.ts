@@ -129,6 +129,9 @@ export class SavedAccounts {
 	/** What `apply` is about to send, to tell it later from changes made while it was on its way. */
 	pending = (): Changes => this.changes;
 
+	/** The lists of `state` that carry the changes `sent`, an emptied one included. */
+	listsOf = (state: BrowserState, sent: Changes): BrowserState => Object.fromEntries((Object.keys(sent) as ProviderId[]).map((provider) => [accountsKey(provider), state[accountsKey(provider)] ?? '[]']));
+
 	/** DMM holds `state` now, with the changes `sent`. */
 	async saved(state: BrowserState, sent: Changes): Promise<void> {
 		for (const [provider, changes] of Object.entries(sent) as [ProviderId, Record<string, SavedAccount | null>][]) {
