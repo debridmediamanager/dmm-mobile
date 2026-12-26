@@ -9,13 +9,23 @@ const MODULES = [
 	'utils/quickSearch', 'utils/bestMatch', 'utils/results', 'utils/usenetMerge', 'utils/subtitleCoverage', 'utils/releaseTokens', 'utils/resolutionTokens',
 	'utils/tvEpisodes', 'utils/seasonFilter', 'utils/yearFilter', 'utils/mergeSearchResults', 'utils/tbHeldElsewhere', 'utils/seasonPacks', 'utils/trackLanguageOptions',
 	'utils/hashlistGrouping', 'utils/contentRequest', 'utils/wantedProgress', 'utils/nzbSanitize',
+	'utils/searchAvailability', 'utils/subtitleLanguageCache', 'utils/trackerStats', 'utils/seasonPaging', 'utils/searchNotice', 'utils/rdFilenameFilter', 'utils/originalAudio', 'hooks/useExternalSources',
 ];
 /** Tests worth carrying: those that need only the modules here and their fixtures. */
 const TESTS = ['utils/releaseTokens', 'utils/resolutionTokens', 'utils/bestMatch', 'utils/quickSearch', 'utils/usenetMerge', 'utils/subtitleCoverage'];
 /** Written by hand for the app in src/webStubs: these reach the network, the DOM or web-only packages. */
-const STUBS = ['services/allDebrid', 'services/easynews', 'services/nzb2rd'];
+const STUBS = [
+	'services/allDebrid', 'services/easynews', 'services/nzb2rd', 'services/torbox', 'services/premiumize', 'services/offcloud',
+	'utils/token', 'utils/fetchWithRetry', 'utils/toastOptions', 'react-hot-toast',
+];
+/** Modules that call DMM by path: their fetch becomes the app's, which knows the server (src/webStubs/dmmFetch.ts). */
+const FETCHES = ['utils/availability.ts'];
 /** Web markup inside otherwise shared modules: these exports, and imports only they use, are left out. */
-const CUT = { 'utils/results.tsx': { exports: ['torrentPrefix', 'btnIcon', 'btnLabel'], imports: ['lucide-react', '@/utils/providerColors'] } };
+const CUT = {
+	'utils/results.tsx': { exports: ['torrentPrefix', 'btnIcon', 'btnLabel'], imports: ['lucide-react', '@/utils/providerColors'] },
+	// The addons' list and how their answers read; src/releaseSources.ts asks them.
+	'hooks/useExternalSources.ts': { from: "/** The key MediaFusion's URLs carry", imports: ['@/utils/browserStorage', '@/utils/token', 'axios', 'react'] },
+};
 
 const web = process.argv[2];
 if (!web || !existsSync(join(web, 'src/utils/quickSearch.ts'))) throw new Error('Pass the path of a dmm checkout');
@@ -38,9 +48,12 @@ while (todo.length) {
 	if (/\.tsx?$/.test(file)) {
 		for (const name of CUT[file]?.imports ?? []) text = cut(text, new RegExp(`^import [^;]*'${name}';\n`, 'm'), name);
 		for (const name of CUT[file]?.exports ?? []) text = cut(text, new RegExp(`^export const ${name} = [\\s\\S]*?;\n(?=\n)`, 'm'), name);
+		if (CUT[file]?.from) text = cut(text, new RegExp(`\\n${RegExp.escape(CUT[file].from)}[\\s\\S]*$`), CUT[file].from);
+		if (FETCHES.includes(file)) text = `import { dmmFetch } from '@/webStubs/dmmFetch';\n${text.replace(/(?<![\w.])fetch\(/g, 'dmmFetch(')}`;
+		if (text.includes("'react-hot-toast'")) text = text.replace("'react-hot-toast'", "'@/react-hot-toast'");
 		text = text.replace(/(from\s+|import\s*\(\s*)'(@\/|\.\.?\/)([^']+)'/g, (_all, lead, prefix, rest) => {
-			const id = prefix === '@/' ? rest : relative('.', join(dirname(file), prefix + rest));
-			const stub = STUBS.includes(id);
+			const id = prefix === '@/' ? rest.replace(/^webStubs\//, '') : relative('.', join(dirname(file), prefix + rest));
+			const stub = STUBS.includes(id) || id === 'dmmFetch';
 			const target = stub ? null : find(id);
 			if (!stub && !target) throw new Error(`${file} imports ${id}, which was not found`);
 			if (target) todo.push(target);

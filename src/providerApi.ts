@@ -1299,6 +1299,20 @@ export async function addMagnet(
 	}
 }
 
+/** One provider's own cache check, as it answers (src/releaseProviders.ts reads it). */
+export async function cacheRequest(provider: 'tb' | 'pm' | 'oc', token: string, hashes: string[], signal?: AbortSignal): Promise<Record<string, unknown>> {
+	switch (provider) {
+		case 'tb': {
+			const query = `hash=${hashes.join(',')}&format=object&list_files=true`;
+			return assertTorBox((await request('tb', `${TB_BASE}/torrents/checkcached?${query}`, { headers: authHeaders(token) }, signal)).body);
+		}
+		case 'pm':
+			return assertPremiumize((await formRequest('pm', `${PM_BASE}/cache/check`, token, { 'items[]': hashes }, signal)).body);
+		case 'oc':
+			return assertOffcloud((await jsonRequest('oc', `${OC_BASE}/cache`, token, { hashes }, signal)).body);
+	}
+}
+
 /** TorBox alone downloads plain web links. */
 export async function addWebDownload(token: string, link: string, signal?: AbortSignal): Promise<void> {
 	if (!/^https?:\/\//i.test(link)) throw new ProviderApiError('tb', 'Enter an http or https link.', 'invalid_link');
