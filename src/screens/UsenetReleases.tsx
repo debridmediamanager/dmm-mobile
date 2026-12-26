@@ -121,7 +121,7 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 		if (hasRd && indexer) actions.push({ label: 'Send to Real-Debrid', onPress: () => void working(row, 'Sending…', () => toRd(indexer)) });
 		if (hasTb && indexer) actions.push({ label: 'Send to TorBox (Pro plan)', onPress: () => void working(row, 'Sending…', () => toTorBox(indexer)) });
 		if (file) actions.push({ label: 'Cast to Stremio', onPress: () => void working(row, 'Casting…', async () => { await cast({ easynews: { imdbId: target.imdbId, kind: kind === 'movie' ? 'movie' : 'tv', path: file.path, size: file.size } }); return ''; }) });
-		if (file && isSponsor) actions.push({ label: 'Send to zurg', onPress: () => void working(row, 'Sending…', () => toZurg(file)) });
+		if (file && isSponsor && easynews?.sendsToZurg) actions.push({ label: 'Send to zurg', onPress: () => void working(row, 'Sending…', () => toZurg(file)) });
 		if (!Platform.isTV) actions.push({ label: 'Save the NZB', onPress: () => void working(row, 'Cleaning the NZB…', () => save(row)) });
 		if (hasRd && indexer) actions.push({ label: 'Open Transfers', onPress: onTransfers });
 		setSheet({ title: row.title, detail: formatBytes(row.size), actions });
