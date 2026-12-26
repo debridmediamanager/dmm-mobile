@@ -210,7 +210,8 @@ export function DetailScreen({ route, navigation }: Props) {
 					{/* A TV has no share sheet. */}
 					{Platform.isTV ? null : actionButton('share-variant', 'Magnet', 'Share item magnet', shareMagnet)}
 					{Platform.isTV ? null : actionButton('format-list-bulleted', 'Hash list', 'Share hash list link', shareHashlist)}
-					{item.files.length > 0 && !Platform.isTV ? actionButton('link-variant', action.startsWith('links:') ? `Links ${action.slice(6)}…` : 'Links', 'Share all file links', () => void shareAllLinks(), Boolean(action)) : null}
+					{/* A put.io link carries the account's own lasting token: fit for a player here, not for sending on. */}
+					{item.files.length > 0 && !Platform.isTV && item.provider !== 'pt' ? actionButton('link-variant', action.startsWith('links:') ? `Links ${action.slice(6)}…` : 'Links', 'Share all file links', () => void shareAllLinks(), Boolean(action)) : null}
 					{item.reinsertable ? actionButton('restore', action === 'reinsert' ? 'Reinserting…' : 'Reinsert', 'Reinsert item', confirmReinsert, Boolean(action)) : null}
 					{actionButton('delete-outline', action === 'delete' ? 'Deleting…' : 'Delete', 'Delete item', confirmDelete, action === 'delete', theme.danger)}
 				</View>
