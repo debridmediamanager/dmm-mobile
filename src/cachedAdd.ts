@@ -1,6 +1,6 @@
 import { inTurn, moment, stayedSince, stays } from './addTurns';
 import { PROVIDER_META, type LibraryItem, type ProviderId } from './model';
-import { addMagnet, deleteLibraryItem, getLibraryDetail, listLibrary, premiumizeTransfers, ProviderApiError, refusesFurtherAdds } from './providerApi';
+import { addMagnet, deleteLibraryItem, getLibraryDetail, listLibrary, premiumizeTransfers, ProviderApiError, refusesFurtherAdds, tooManyRequests } from './providerApi';
 import type { AddOutcome } from './seasonAdder';
 
 /** How long an add may take to show as ready before it counts as not cached. */
@@ -28,7 +28,7 @@ export function outcomeOf(error: unknown): AddOutcome {
 	if (!(error instanceof ProviderApiError)) throw error;
 	const { status = 0, code, reason } = error;
 	if (reason === 'DOWNLOAD_NOT_CACHED' || reason === 'notAddTorrent') return 'uncached';
-	if (reason !== 'floodDetected' && (status === 429 || status === 451 || status >= 500 || code === 'network' || code === 'timeout')) return 'paused';
+	if (tooManyRequests(error) || (reason !== 'floodDetected' && (status === 451 || status >= 500 || code === 'network' || code === 'timeout'))) return 'paused';
 	throw error;
 }
 

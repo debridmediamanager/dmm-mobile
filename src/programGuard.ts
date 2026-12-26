@@ -2,7 +2,7 @@ import { Alert } from 'react-native';
 import { runBulk, type BulkResult } from './core';
 import { isDemoToken } from './demo';
 import { PROVIDER_META, type ProviderId } from './model';
-import { listedFiles, ProviderApiError } from './providerApi';
+import { listedFiles, ProviderApiError, refusesFurtherAdds, tooManyRequests } from './providerApi';
 import type { AddEntry } from './share';
 import { findProgram, type ProgramFinding } from './web/utils/programFiles';
 
@@ -48,9 +48,11 @@ export async function programIn(provider: ProviderId, token: string | null, hash
 	}
 }
 
-const refusedToSay = (error: unknown): error is ProviderApiError => error instanceof ProviderApiError && [401, 403, 429].includes(error.status ?? 0);
-const unlooked = ({ provider, status }: ProviderApiError) =>
-	new Error(`Not added. ${PROVIDER_META[provider].label} ${status === 429 ? 'is limiting requests' : 'refused its login'}, so nobody could look for a program in it. ${status === 429 ? 'Try again in a few minutes.' : 'Check it in Accounts.'}`);
+const refusedToSay = (error: unknown): error is ProviderApiError => error instanceof ProviderApiError && (tooManyRequests(error) || refusesFurtherAdds(error));
+const unlooked = (error: ProviderApiError) => {
+	const [why, then] = tooManyRequests(error) ? ['is limiting requests', 'Try again in a few minutes.'] : ['refused its login', 'Check it in Accounts.'];
+	return new Error(`Not added. ${PROVIDER_META[error.provider].label} ${why}, so nobody could look for a program in it. ${then}`);
+};
 
 const askAnyway = (name: string) =>
 	new Promise<boolean>((resolve) =>

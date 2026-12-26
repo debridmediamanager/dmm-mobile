@@ -107,6 +107,12 @@ describe('a service that will not say', () => {
 		expect(result.failed).toHaveLength(100);
 		expect(result.failed[99].message).toMatch(/^Not added\. Premiumize/);
 	});
+	it.each(['authentication_failed', 'rate_limit_reached'])('knows Premiumize\'s %s, which comes as an HTTP 200', async (code) => {
+		const mock = serve(() => ({ status: 'error', message: 'no', code }));
+		const add = vi.fn(async (todo: readonly AddEntry[]) => ({ done: todo.length, failed: [] }));
+		const result = await addGuarded('pm', 'k', Array.from({ length: 20 }, (_, n): AddEntry => ({ kind: 'hash', hash: String(n).padStart(40, '0') })), add);
+		expect([mock.mock.calls.length <= 4, add.mock.calls.length, result.failed.length]).toEqual([true, 0, 20]);
+	});
 	it('does not add a single one either, and says so', async () => {
 		refuse(429);
 		await expect(clearedToAdd('pm', 'k', fakeHash)).rejects.toThrow(/^Not added\. Premiumize/);

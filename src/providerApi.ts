@@ -1329,10 +1329,10 @@ export interface AddOptions {
 	onAdded?: (id: string, ready?: boolean) => void;
 }
 
-/** What refuses every further add: a spent quota, or Debrid-Link's lock of an hour. */
-const NO_MORE_ADDS = ['maxTorrent', 'floodDetected', 'MAGNET_MUST_BE_PREMIUM', 'MAGNET_TOO_MANY_ACTIVE', 'FREE_TRIAL_LIMIT_REACHED'];
+/** What refuses every further add: a spent quota, Debrid-Link's lock of an hour, or a login Premiumize turns down with an HTTP 200. */
+const NO_MORE_ADDS = ['authentication_failed', 'maxTorrent', 'floodDetected', 'MAGNET_MUST_BE_PREMIUM', 'MAGNET_TOO_MANY_ACTIVE', 'FREE_TRIAL_LIMIT_REACHED'];
 /** Refused for its pace alone: the same request will do later. */
-export const tooManyRequests = (error: unknown): boolean => error instanceof ProviderApiError && error.status === 429 && error.reason !== 'floodDetected';
+export const tooManyRequests = (error: unknown): boolean => error instanceof ProviderApiError && (error.status === 429 || error.code === 'rate_limit_reached') && error.reason !== 'floodDetected';
 /** Whether the next add would be refused too: for the login, or for one of those. */
 export const refusesFurtherAdds = (error: unknown): boolean =>
 	error instanceof ProviderApiError && (error.status === 401 || error.status === 403 || [error.code, error.reason ?? ''].some((code) => code.startsWith('AUTH_') || NO_MORE_ADDS.includes(code)));
