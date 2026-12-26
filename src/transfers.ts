@@ -120,8 +120,9 @@ export class TransferTracker {
 	/**
 	 * Sends a release TorBox has to the user's Real-Debrid. One transfer per release: one this device already knows, or
 	 * one DMM knows from anybody, is joined rather than started again, and still ends in this user's Real-Debrid.
+	 * `keys.still`: whether they are still those of the logins, on the same DMM server (LibrarySession.scope).
 	 */
-	async send(input: SendInput, keys: { rd: string; account: string; tb: string; sponsor: string | null }, addToRd: AddToRd): Promise<SendOutcome> {
+	async send(input: SendInput, keys: { rd: string; account: string; tb: string; sponsor: string | null; still: () => boolean }, addToRd: AddToRd): Promise<SendOutcome> {
 		await this.load();
 		const { account } = keys;
 		const owner = ownerOf(account);
@@ -138,6 +139,7 @@ export class TransferTracker {
 				return 'started';
 			}
 		}
+		if (!keys.still() || owner !== ownerOf(account)) throw new Error('The accounts or the DMM server changed. Try again.');
 		const answer = await callDmm(
 			'/api/debrid-uploader/jobs',
 			{ method: 'POST', headers: keys.sponsor ? { 'x-dmm-sponsor': keys.sponsor } : {}, json: { hash: input.hash, imdbId: input.imdbId, rdKey: keys.rd, tbKey: keys.tb, sizeBytes: input.sizeBytes, title: input.title, returnPath: input.returnPath } },
@@ -182,6 +184,7 @@ export class TransferTracker {
 		await this.load();
 		const owed = this.jobs.filter((job) => job.owner === ownerOf(account) && job.adopted && !job.rdAdded && this.now() - job.createdAt < OWED_FOR_MS);
 		for (const tracked of owed) {
+			if (tracked.owner !== ownerOf(account)) return;
 			const job = await this.read(tracked.id).catch(() => null);
 			if (job?.status === 'completed') await this.deliver(tracked, job.info_hash, account, addToRd).catch(() => undefined);
 		}

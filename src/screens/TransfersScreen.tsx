@@ -31,14 +31,15 @@ const nameOf = (release: string): string => {
 
 /** Sends a release TorBox has to Real-Debrid, or joins the transfer of it already running. */
 export function useSend() {
-	const { add, providerAccount } = useApp();
+	const { add, loginScope, providerAccount } = useApp();
 	const { read, sponsorToken } = useKeys();
 	const addToRd = useCallback((hash: string, account: string) => add('rd', hash, account), [add]);
 	const send = useCallback(async (input: Parameters<TransferTracker['send']>[0]) => {
+		const still = loginScope('rd', 'tb');
 		const [rd, { tb }] = await Promise.all([providerAccount('rd'), read()]);
 		if (!rd || !tb) throw new Error('Connect Real-Debrid and TorBox in Accounts first.');
-		return tracker.send(input, { rd: rd.token, account: rd.id, tb, sponsor: await sponsorToken() }, addToRd);
-	}, [addToRd, providerAccount, read, sponsorToken]);
+		return tracker.send(input, { rd: rd.token, account: rd.id, tb, sponsor: await sponsorToken(), still }, addToRd);
+	}, [addToRd, loginScope, providerAccount, read, sponsorToken]);
 	return { send, addToRd };
 }
 
@@ -48,7 +49,7 @@ const FIRST: Page = { cursor: null, start: 0 };
 /** DMM web's /transfers: every job on the Real-Debrid account, whichever device started it. */
 export function TransfersScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'Transfers'>) {
 	const theme = useAppTheme();
-	const { snapshot, providerAccount } = useApp();
+	const { snapshot, loginScope, providerAccount } = useApp();
 	const { read, hasRd, hasTb } = useKeys();
 	const { send, addToRd } = useSend();
 	const [rows, setRows] = useState<TransferRow[] | null>(null);
@@ -65,20 +66,23 @@ export function TransfersScreen({ navigation }: NativeStackScreenProps<RootStack
 
 	const refresh = useCallback(async () => {
 		const { cursor } = page;
+		const still = loginScope('rd');
+		// An answer for the page that was left would show its rows under the new one's range, one for another account somebody else's.
+		const wanted = () => shown.current === cursor && still();
 		try {
 			const { rd } = await read();
+			if (!wanted()) return;
 			if (!rd) return setRows([]);
 			const answer = await fetchTransfers(rd, cursor);
-			// An answer for the page that was left would show its rows under the new one's range.
-			if (shown.current !== cursor) return;
+			if (!wanted()) return;
 			setRows(answer.transfers);
 			setDegraded(answer.degraded.length > 0);
 			setNext(answer.next);
 			setError('');
 		} catch (caught) {
-			if (shown.current === cursor) setError(errorText(caught));
+			if (wanted()) setError(errorText(caught));
 		}
-	}, [page, read]);
+	}, [loginScope, page, read]);
 
 	useFocusEffect(useCallback(() => {
 		if (!hasRd) return;
@@ -197,19 +201,22 @@ export function TransfersScreen({ navigation }: NativeStackScreenProps<RootStack
 /** The NZB's title files the finished release under it for everyone; without one it only reaches this account. */
 function NzbSheet({ nzb, onClose }: { nzb: { name: string; nzbText: string }; onClose: () => void }) {
 	const theme = useAppTheme();
-	const { browserState } = useApp();
+	const { browserState, loginScope } = useApp();
 	const { read, sponsorToken } = useKeys();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
 	const upload = async (pick?: TitlePick) => {
 		setBusy(true);
 		setError('');
+		const still = loginScope('rd');
 		try {
 			const { rd } = await read();
 			if (!rd) throw new Error('Connect Real-Debrid in Accounts first.');
 			const state = await browserState();
 			const [clientId, clientSecret, refreshToken] = ['rd:clientId', 'rd:clientSecret', 'rd:refreshToken'].map((key) => readValue(state[key]));
-			await uploadNzb({ ...nzb, rdKey: rd, oauth: clientId && clientSecret && refreshToken ? { clientId, clientSecret, refreshToken } : null, imdbId: pick?.imdbId, returnPath: pick?.kind ? pageOf(pick.kind, pick.imdbId, releaseSeason(nzb.name) ?? undefined) : undefined }, await sponsorToken(), undefined, await appTokenHeaders());
+			const [sponsor, proof] = [await sponsorToken(), await appTokenHeaders()];
+			if (!still()) throw new Error('The account or the DMM server changed. Try again.');
+			await uploadNzb({ ...nzb, rdKey: rd, oauth: clientId && clientSecret && refreshToken ? { clientId, clientSecret, refreshToken } : null, imdbId: pick?.imdbId, returnPath: pick?.kind ? pageOf(pick.kind, pick.imdbId, releaseSeason(nzb.name) ?? undefined) : undefined }, sponsor, undefined, proof);
 			onClose();
 		} catch (caught) {
 			setError(errorText(caught));
