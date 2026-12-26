@@ -263,7 +263,7 @@ export function SettingsScreen() {
 						)
 					: null}
 				{trackersAvailable && !syncs
-					? row('Remembered across devices', 'This device only. DMM cannot check a put.io login; signing in to any other provider too turns this on.', null)
+					? row('Remembered across devices', 'This device only: it takes a login DMM can check. Signing in to a debrid provider other than put.io turns it on.', null)
 					: demoOnly
 					? row('Remembered across devices', 'This device only. Adding a provider in Accounts turns on sync for logins and settings. Use a private account.', null)
 					: row('Remembered across devices', 'Always on in the app. Sign in to any one provider here or on DMM web with "Remember my logins and settings across devices", and your other logins and these settings come back. Anyone who can sign in to one of those accounts gets all of them, so do not use a shared debrid account.', <Text style={{ color: theme.accent, fontWeight: '700' }}>On</Text>)}

@@ -19,8 +19,10 @@ export type SyncIdentity =
 
 type Credentials = Partial<Record<ProviderId, StoredCredential>>;
 
+export type SyncedLogin = ProviderId | 'trakt' | 'dmm' | 'en';
+
 /** The keys each provider's login, and Trakt's, live under on DMM web. */
-const LOGIN_KEYS: Record<ProviderId | 'trakt' | 'dmm', string[]> = {
+const LOGIN_KEYS: Record<SyncedLogin, string[]> = {
 	rd: ['rd:clientId', 'rd:clientSecret', 'rd:refreshToken', 'rd:accessToken'],
 	ad: ['ad:apiKey'],
 	tb: ['tb:apiKey'],
@@ -31,6 +33,7 @@ const LOGIN_KEYS: Record<ProviderId | 'trakt' | 'dmm', string[]> = {
 	// put.io rides along with another login; it is no identity on DMM's side.
 	pt: ['pt:accessToken'],
 	dmm: ['dmm:apiKey', 'dmm:sponsorToken'],
+	en: ['en:account'],
 };
 
 /** A device sign-in carries an expiry (RD, DL) or OAuth client data; a pasted key has neither. */
@@ -41,8 +44,11 @@ const isDeviceLogin = (credential: StoredCredential): boolean =>
 const withoutDemo = (credentials: Credentials): Credentials =>
 	Object.fromEntries(Object.entries(credentials).filter(([, credential]) => !isDemoToken(credential?.token))) as Credentials;
 
-/** The logins DMM can verify, one per provider, as DMM web's syncIdentities builds them. */
-export function identitiesFor(all: Credentials): SyncIdentity[] {
+/**
+ * The logins DMM can verify, one per provider, as DMM web's syncIdentities builds them. The DMM API key comes last: it
+ * stands on its own only for a sponsor with no debrid login.
+ */
+export function identitiesFor(all: Credentials, dmmKey?: string | null): SyncIdentity[] {
 	const credentials = withoutDemo(all);
 	const identities: SyncIdentity[] = [];
 	for (const provider of PROVIDERS) {
@@ -53,6 +59,7 @@ export function identitiesFor(all: Credentials): SyncIdentity[] {
 			identities.push({ service: 'rd', clientId: credential.clientId, clientSecret: credential.clientSecret, refreshToken: credential.refresh });
 		} else if (credential.token) identities.push({ service: provider, apiKey: credential.token });
 	}
+	if (dmmKey) identities.push({ service: 'dmm', apiKey: dmmKey });
 	return identities;
 }
 
@@ -142,7 +149,7 @@ export function settingsFromState(state: BrowserState): AppSettings {
  * What to save: everything DMM web keeps that the app does not use rides along untouched,
  * the logins of providers removed in the app are dropped, and the app's own values win.
  */
-export function mergeState(remote: BrowserState, app: BrowserState, removed: Iterable<ProviderId | 'trakt' | 'dmm'>): BrowserState {
+export function mergeState(remote: BrowserState, app: BrowserState, removed: Iterable<SyncedLogin>): BrowserState {
 	const merged = { ...remote };
 	for (const login of removed) for (const key of LOGIN_KEYS[login]) delete merged[key];
 	for (const key of Object.keys(app)) {
@@ -152,6 +159,9 @@ export function mergeState(remote: BrowserState, app: BrowserState, removed: Ite
 	}
 	return { ...merged, ...app };
 }
+
+/** DMM did not accept the login: a revoked key, or a sponsorship that lapsed. It says nothing about what is saved. */
+export class LoginNotAccepted extends Error {}
 
 export interface BrowserStateApi {
 	restore(identity: SyncIdentity): Promise<BrowserState | null>;
@@ -166,6 +176,7 @@ export const browserStateApi: BrowserStateApi = {
 	async restore(identity) {
 		const res = await send('POST', { identity });
 		if (res.status === 204) return null;
+		if (res.status === 401) throw new LoginNotAccepted('DMM could not check this login.');
 		if (res.status !== 200) throw new Error(`DMM answered ${res.status} for the saved logins.`);
 		const body = (await res.json()) as { state?: BrowserState };
 		return body.state ?? null;

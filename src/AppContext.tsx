@@ -16,6 +16,8 @@ import type { TraktAccount } from './trakt';
 import { TrackerSync } from './trackerSync';
 import { watched } from './watched';
 import { webPrefs } from './webPrefs';
+import type { EasynewsAccount } from './easynews';
+import type { SavedAccount, SavedAccounts } from './savedAccounts';
 import type { SponsorAccount } from './sponsor';
 
 /** The title index's memory between launches; the OS may clear it, which only costs a slower load. */
@@ -62,6 +64,15 @@ interface AppContextValue {
 	simkl: TrackerSync<SimklAccount> | null;
 	/** The sponsorship's DMM API key; null on Apple's platforms and where nothing syncs. */
 	sponsor: SponsorAccount | null;
+	/** The person's Easynews login and its search; null on Apple's platforms and where nothing syncs. */
+	easynews: EasynewsAccount | null;
+	/** Accounts parked beside the signed-in ones; null as above. */
+	accounts: SavedAccounts | null;
+	savedAccounts(provider: ProviderId): SavedAccount[];
+	/** Signs in to another account of a provider, parking the current one. */
+	addAccount(provider: ProviderId, credential: string | StoredCredential): Promise<void>;
+	switchAccount(provider: ProviderId, id: string): Promise<void>;
+	forgetAccount(provider: ProviderId, id: string): Promise<void>;
 	/** Both of them, for what goes to every tracker (scrobbles, resume points). */
 	trackers: TrackerSync[];
 	/** Whether a real provider login is connected: the demo key alone never reaches a tracker. */
@@ -100,7 +111,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 		setStartupError('');
 		try {
 			await loadDmmOrigin();
-			await Promise.all([session.loadCredentials(), webPrefs.load(), session.sponsor?.load()]);
+			await Promise.all([session.loadCredentials(), webPrefs.load(), session.sponsor?.load(), session.easynews?.load(), session.accounts?.load()]);
 			setReady(true);
 			sync();
 			// DMM web's Trakt login, when this device has none (or an older one), is used as it is; reading it starts a sync.
@@ -155,6 +166,16 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 		}),
 		[run, session]
 	);
+	const addAccount = useCallback((provider: ProviderId, credential: string | StoredCredential) => run(async () => {
+		await session.addAccount(provider, credential);
+		await session.refreshProvider(provider);
+	}), [run, session]);
+	const switchAccount = useCallback((provider: ProviderId, id: string) => run(async () => {
+		await session.switchAccount(provider, id);
+		await session.refreshProvider(provider);
+	}), [run, session]);
+	const forgetAccount = useCallback((provider: ProviderId, id: string) => session.forgetAccount(provider, id), [session]);
+	const savedAccounts = useCallback((provider: ProviderId) => session.savedAccounts(provider), [session]);
 	const disconnect = useCallback((provider: ProviderId) => run(() => session.disconnect(provider)), [run, session]);
 	const refreshAll = useCallback(() => run(async () => {
 		trackers.forEach((tracker) => void tracker.sync(true));
@@ -202,11 +223,17 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			trakt,
 			simkl,
 			sponsor: session.sponsor,
+			easynews: session.easynews,
+			accounts: session.accounts,
+			savedAccounts,
+			addAccount,
+			switchAccount,
+			forgetAccount,
 			trackers,
 			trackersAvailable: session.hasRealLogin,
 			syncs: session.titleIdentities().length > 0,
 		}),
-		[titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[savedAccounts, addAccount, switchAccount, forgetAccount, titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

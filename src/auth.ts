@@ -41,6 +41,8 @@ export interface StoredCredential {
 	clientSecret?: string;
 	/** Account name shown in Accounts, so it survives a restart. */
 	label?: string;
+	/** The provider's own id of the account, by which saved accounts are told apart. */
+	id?: string;
 }
 
 export const parseCredential = (raw: string): StoredCredential => {
@@ -56,7 +58,7 @@ export const parseCredential = (raw: string): StoredCredential => {
 };
 
 export const serializeCredential = (credential: StoredCredential): string =>
-	credential.refresh || credential.expiresAt || credential.label ? JSON.stringify(credential) : credential.token;
+	credential.refresh || credential.expiresAt || credential.label || credential.id ? JSON.stringify(credential) : credential.token;
 
 export const needsRenewal = (credential: StoredCredential, now = Date.now()): boolean =>
 	Boolean(credential.refresh && credential.expiresAt && credential.expiresAt - RENEW_MARGIN_MS <= now);

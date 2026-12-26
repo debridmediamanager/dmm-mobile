@@ -1,0 +1,166 @@
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import type { BrowserState } from './sync';
+import { DMM_ORIGIN } from './tvLink';
+import type { EasynewsResult } from './webStubs/services/easynews';
+
+export type { EasynewsResult };
+
+/** The person's own Easynews login (DMM web's `en:account`). DMM searches Easynews with it per request and keeps none. */
+export interface EasynewsLogin {
+	username: string;
+	password: string;
+}
+export interface EasynewsTarget {
+	title: string;
+	year?: string;
+	seasonNum?: number;
+	/** A show's origin countries (ISO codes), so The.Office.PL stays off The Office (US). */
+	countries?: string[];
+}
+
+const KEY = 'en:account';
+export const EASYNEWS_KEYS = [KEY];
+
+interface Stored {
+	login?: EasynewsLogin;
+	/** Signed in here and not saved at DMM yet. */
+	unsaved?: boolean;
+	/** The username signed out here: a copy DMM still holds is not taken back. */
+	declined?: string;
+}
+export type EasynewsSend = (path: string, body: Record<string, unknown>) => Promise<{ status: number; data: Record<string, unknown> | null }>;
+
+const dmmSend: EasynewsSend = async (path, body) => {
+	const res = await fetch(`${DMM_ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+	return { status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
+};
+
+const STORE_KEY = 'dmm.library.easynews';
+const secureStore = {
+	read: async (): Promise<string | null> => (Platform.OS === 'web' ? null : SecureStore.getItemAsync(STORE_KEY)),
+	write: async (text: string): Promise<void> => {
+		if (Platform.OS !== 'web') await SecureStore.setItemAsync(STORE_KEY, text);
+	},
+};
+
+function readLogin(raw: string | undefined): EasynewsLogin | null {
+	try {
+		const { username, password } = JSON.parse(raw ?? '') as Partial<EasynewsLogin>;
+		return typeof username === 'string' && username && typeof password === 'string' && password ? { username, password } : null;
+	} catch {
+		return null;
+	}
+}
+
+export class EasynewsAccount {
+	private stored: Stored = {};
+	private loaded: Promise<void> | null = null;
+	private readonly listeners = new Set<() => void>();
+	/** Signed out here: the next save takes the login out of DMM's store too. */
+	removed = false;
+	version = 0;
+
+	constructor(private readonly changed: () => void, private readonly send: EasynewsSend = dmmSend, private readonly store = secureStore) {}
+
+	load(): Promise<void> {
+		this.loaded ??= this.store
+			.read()
+			.then((raw) => {
+				if (raw) this.stored = JSON.parse(raw) as Stored;
+			})
+			.catch(() => undefined)
+			.then(() => this.notify());
+		return this.loaded;
+	}
+
+	get username(): string | null {
+		return this.stored.login?.username ?? null;
+	}
+
+	subscribe = (listener: () => void): (() => void) => {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	};
+	getVersion = (): number => this.version;
+	private notify(): void {
+		this.version++;
+		this.listeners.forEach((listener) => listener());
+	}
+	private async save(stored: Stored): Promise<void> {
+		this.stored = stored;
+		this.notify();
+		await this.store.write(JSON.stringify(stored));
+	}
+
+	/** Kept only once Easynews has accepted it. */
+	async signIn(username: string, password: string): Promise<void> {
+		await this.load();
+		const login = { username: username.trim(), password };
+		if (!login.username || !password) throw new Error('Enter your Easynews username and password.');
+		await this.ask('/api/easynews/account', login, {});
+		this.removed = false;
+		await this.save({ login, unsaved: true });
+		this.changed();
+	}
+
+	async signOut(): Promise<void> {
+		await this.load();
+		this.removed = true;
+		await this.save({ declined: this.stored.login?.username });
+		this.changed();
+	}
+
+	/** Signed out of everything: the next person must not inherit this login. */
+	async forget(): Promise<void> {
+		await this.load();
+		this.removed = false;
+		await this.save({});
+	}
+
+	/** Takes the login DMM web or another device saved: a password changed there replaces ours, unless ours is newer. */
+	async adopt(state: BrowserState): Promise<void> {
+		await this.load();
+		const login = readLogin(state[KEY]);
+		if (!login || this.stored.unsaved || login.username === this.stored.declined) return;
+		if (login.username === this.stored.login?.username && login.password === this.stored.login.password) return;
+		await this.save({ login });
+	}
+
+	/** What a save across devices carries: only a login made here. */
+	state(): BrowserState {
+		return this.stored.login && this.stored.unsaved ? { [KEY]: JSON.stringify(this.stored.login) } : {};
+	}
+
+	/** DMM saved `sent`; a login made meanwhile still waits. */
+	async saved(sent: BrowserState): Promise<void> {
+		if (sent[KEY] && sent[KEY] === this.state()[KEY]) await this.save({ login: this.stored.login });
+	}
+
+	private async ask(path: string, login: EasynewsLogin | undefined, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+		if (!login) throw new Error('Sign in to Easynews in Accounts first.');
+		const { status, data } = await this.send(path, { ...body, ...login });
+		if (status === 200 && data) return data;
+		throw new Error(typeof data?.error === 'string' ? data.error : `DMM answered ${status} for Easynews.`);
+	}
+
+	/** Easynews' files for a film or a show's season, for a title's Usenet results. */
+	async search(target: EasynewsTarget): Promise<EasynewsResult[]> {
+		await this.load();
+		const { results } = await this.ask('/api/easynews/search', this.stored.login, { ...target });
+		return Array.isArray(results) ? (results as EasynewsResult[]) : [];
+	}
+
+	/**
+	 * A result's signed link, new on every call and free of the login: a player can open it as it is. With the title it
+	 * was found for, DMM also keeps the result's NZB for that title's Usenet table, as it does for DMM web.
+	 */
+	async link(result: EasynewsResult, title?: { imdbId: string; kind: 'movie' | 'show' }): Promise<string> {
+		await this.load();
+		const { url } = await this.ask('/api/easynews/link', this.stored.login, { path: result.path, ...(title && { ...title, sig: result.sig, size: result.size }) });
+		if (typeof url !== 'string') throw new Error('Easynews did not hand out a link.');
+		return url;
+	}
+}
+
+export const createEasynews = (changed: () => void): EasynewsAccount | null => new EasynewsAccount(changed);

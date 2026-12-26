@@ -51,7 +51,7 @@ export class SponsorAccount {
 	removed = false;
 	version = 0;
 
-	constructor(private readonly changed: () => void, private readonly send: SponsorSend = dmmSend, private readonly store = secureStore, private readonly now: () => number = Date.now) {}
+	constructor(private readonly changed: (linked?: boolean) => void, private readonly send: SponsorSend = dmmSend, private readonly store = secureStore, private readonly now: () => number = Date.now) {}
 
 	load(): Promise<void> {
 		this.loaded ??= this.store
@@ -96,7 +96,7 @@ export class SponsorAccount {
 		if (!data?.isSponsor || !data.token) throw new Error(data?.error || `DMM answered ${status} for that key.`);
 		this.removed = false;
 		await this.save({ apiKey, token: data.token, expiresAt: this.expiry(data) });
-		this.changed();
+		this.changed(true);
 	}
 
 	async disconnect(): Promise<void> {
@@ -166,4 +166,4 @@ export class SponsorAccount {
 	}
 }
 
-export const createSponsor = (changed: () => void): SponsorAccount | null => new SponsorAccount(changed);
+export const createSponsor = (changed: (linked?: boolean) => void): SponsorAccount | null => new SponsorAccount(changed);
