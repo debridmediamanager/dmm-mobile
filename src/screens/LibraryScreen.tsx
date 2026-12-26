@@ -538,6 +538,8 @@ function RestoreModal({ connectedProviders, onClose }: { connectedProviders: Pro
 			const result = await addMany(provider, fresh.map((hash) => ({ kind: 'hash' as const, hash })), { cachedOnly: (provider === 'tb' || provider === 'ad') && cachedOnly }, (finished, total) => setBusy(`Restoring ${finished}/${total}…`));
 			Alert.alert('Restore finished', summarize('Restored', result));
 			onClose();
+		} catch (caught) {
+			setError(caught instanceof Error ? caught.message : 'Could not restore the backup.');
 		} finally {
 			setBusy('');
 		}

@@ -38,6 +38,17 @@ describe('adding to several services', () => {
 		expect(seen).toEqual(['1/3', '3/3']);
 	});
 
+	it('goes on to the next service when one cannot be asked at all, and says why', async () => {
+		const done = new Set<string>();
+		const add = vi.fn(async (provider: ProviderId, entries: readonly AddEntry[]): Promise<BulkResult> => {
+			if (provider === 'ad') throw new Error('The login has expired.');
+			return { done: entries.length, failed: [] };
+		});
+		const result = await addToServices(['ad', 'tb'], [hash('a'), hash('b')], add, done);
+		expect(result).toEqual({ done: 2, failed: ['a', 'b'].map((digit) => ({ label: `AllDebrid, ${digit.repeat(40)}`, message: 'The login has expired.' })) });
+		expect([...done].every((key) => key.startsWith('tb|'))).toBe(true);
+	});
+
 	it('tries only what failed when Add is pressed again', async () => {
 		const done = new Set<string>();
 		await addToServices(['rd', 'tb'], [hash('a'), hash('b')], service((provider, entry) => provider === 'tb' && nameOf(entry).startsWith('b')), done);

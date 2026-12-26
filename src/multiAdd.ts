@@ -13,7 +13,7 @@ export const addTargets = (choice: AddChoice | null, connected: readonly Provide
 const nameOf = (entry: AddEntry) => (entry.kind === 'url' ? entry.url : entry.hash);
 
 /**
- * Adds to one service after another. Web links go to TorBox alone. `done` remembers what went in while the dialog is
+ * Adds to one service after another; one that cannot be asked fails for itself alone. Web links go to TorBox alone. `done` remembers what went in while the dialog is
  * open, so pressing Add again after a failure tries only what failed: Real-Debrid would hold the rest twice.
  */
 export async function addToServices(
@@ -30,7 +30,7 @@ export async function addToServices(
 	for (const { provider, todo } of jobs) {
 		if (!todo.length) continue;
 		const start = before;
-		const result = await add(provider, todo, (finished) => onProgress(start + finished, total));
+		const result = await add(provider, todo, (finished) => onProgress(start + finished, total)).catch((error: unknown): BulkResult => ({ done: 0, failed: todo.map((entry) => ({ label: nameOf(entry), message: error instanceof Error ? error.message : String(error) })) }));
 		before += todo.length;
 		const failed = new Set(result.failed.map(({ label }) => label));
 		for (const entry of todo) if (!failed.has(nameOf(entry))) done.add(`${provider}|${nameOf(entry)}`);
