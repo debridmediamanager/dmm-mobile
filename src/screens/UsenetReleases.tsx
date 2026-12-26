@@ -14,8 +14,11 @@ import { readValue } from '../sync';
 import { useAppTheme } from '../theme';
 import { ActionSheet, DropdownChip, EmptyState, ErrorBanner, FilterButton, Pressable, SearchField, styles, type SheetAction } from '../ui';
 import { cleanNzb, searchUsenet, sendUsenetToRd, usenetTransfers, type UsenetResult } from '../usenet';
-import { hasTerm, orderReleases, releaseSelects, resolutionChips, titleTerms, toggleTerm } from '../usenetView';
+import type { ReleaseTarget } from '../releaseSearch';
+import { seasonChips } from '../releaseView';
+import { hasTerm, markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm } from '../usenetView';
 import { withRelease } from '../web/utils/releaseTokens';
+import { createTvEpisodeReader, firstUnairedEpisode, type TvEpisodeFilter } from '../web/utils/tvEpisodes';
 import { toggleResolutionToken } from '../web/utils/resolutionTokens';
 import { filterReleases, mergeReleases, type UsenetRelease } from '../web/utils/usenetMerge';
 import { webPrefs } from '../webPrefs';
@@ -26,8 +29,19 @@ import { useRead } from './ExploreScreen';
 
 const SENT = { started: 'Transfer started', joined: 'Joined a running transfer', held: 'In your Real-Debrid library' } as const;
 
+type Aired = { season_number: number; episode_number: number } | null;
+interface Props {
+	target: { imdbId: string; season?: number; title: string; year?: string; countries?: string[] };
+	/** A show's season, whose postings are read by episode. */
+	show?: Extract<ReleaseTarget, { kind: 'season' }>;
+	airs?: { next_episode_to_air?: Aired; last_episode_to_air?: Aired };
+	/** The episode the page was opened on. */
+	episode?: number;
+	onTransfers: () => void;
+}
+
 /** DMM web's Usenet tab. DMM's indexers list the postings; Real-Debrid gets one through DMM, TorBox from this device. */
-export function UsenetReleases({ target, onTransfers }: { target: { imdbId: string; season?: number; title: string; year?: string; countries?: string[] }; onTransfers: () => void }) {
+export function UsenetReleases({ target, show, airs, episode, onTransfers }: Props) {
 	const theme = useAppTheme();
 	const { addFile, browserState, easynews, sponsor } = useApp();
 	const isSponsor = Boolean(sponsor?.apiKey);
@@ -35,7 +49,7 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 	const { read, sponsorToken, hasRd, hasTb } = useKeys();
 	const [query, setQuery] = useState('');
 	const typed = useDeferredValue(query);
-	const [packs, setPacks] = useState(false);
+	const [part, setPart] = useState<TvEpisodeFilter | null>(episode ?? null);
 	const [bestFirst, setBestFirst] = useState(true);
 	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
 	const bestMatch = webPrefs.get('bestMatch').trim();
@@ -56,9 +70,11 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 			current = false;
 		};
 	}, [data, read]);
-	const all = useMemo(() => orderReleases(mergeReleases(data ?? [], own.data ?? []), bestFirst ? bestMatch : ''), [bestFirst, bestMatch, data, own.data]);
-	const hasPacks = all.some((row) => row.isPack);
-	const listed = useMemo(() => (packs ? all.filter((row) => row.isPack) : all), [all, packs]);
+	const reader = useMemo(() => (show ? createTvEpisodeReader(show) : null), [show]);
+	const all = useMemo(() => orderReleases(mergeReleases(markPacks(data ?? [], reader), own.data ?? []), bestFirst ? bestMatch : ''), [bestFirst, bestMatch, data, own.data, reader]);
+	// Counted before the text filter, so typing never changes a chip.
+	const chips = useMemo(() => (show && reader && all.length ? seasonChips(all.map((row) => row.title), reader, show.episodeCounts[show.season] ?? 0, firstUnairedEpisode(show.season, airs?.next_episode_to_air, airs?.last_episode_to_air)) : []), [airs, all, reader, show]);
+	const listed = useMemo(() => releasesOf(all, part, reader), [all, part, reader]);
 	const rowsFor = useCallback((text: string) => filterReleases(text, listed), [listed]);
 	const rows = useMemo(() => rowsFor(typed), [rowsFor, typed]);
 	const resolutions = useMemo(() => resolutionChips(typed, rowsFor), [rowsFor, typed]);
@@ -143,11 +159,19 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 				contentContainerStyle={{ paddingBottom: 24 }}
 				ListHeaderComponent={
 					<View style={{ gap: 10, paddingVertical: PADDING }}>
+						{chips.length ? (
+							<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING }}>
+								{chips.map((chip) => (
+									<View key={String(chip.part)} style={{ opacity: chip.empty && chip.part !== part ? 0.45 : 1 }}>
+										<FilterButton label={chip.count ? `${chip.label} ${chip.count}` : chip.label} accessibilityLabel={`${chip.label}${chip.count === undefined ? '' : `, ${chip.count} postings`}${chip.unaired ? ', not aired yet' : ''}`} active={chip.part === part} onPress={() => setPart(chip.part === part ? null : (chip.part as TvEpisodeFilter | null))} />
+									</View>
+								))}
+							</ScrollView>
+						) : null}
 						<View style={{ paddingHorizontal: PADDING }}><SearchField accessibilityLabel="Filter postings" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={(text) => setQuery(text.toLowerCase())} /></View>
 						{all.length ? (
 							<ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING }}>
 								{bestMatch ? <FilterButton label="Best match" active={bestFirst} onPress={() => setBestFirst(!bestFirst)} /> : null}
-								{hasPacks ? <FilterButton label="Season packs" active={packs} onPress={() => setPacks(!packs)} /> : null}
 								{resolutions.map(({ resolution, active, count }) => <FilterButton key={resolution} label={`${resolution} ${count}`} accessibilityLabel={`${resolution}, ${count} postings`} active={active} onPress={() => setQuery(toggleResolutionToken(query, resolution))} />)}
 								{selects.map(({ kind, label, chosen, options }) => (
 									<DropdownChip key={kind} label={chosen ? `${label}: ${chosen}` : label} active={Boolean(chosen)} onPress={() => setSheet({ title: label, actions: [{ label: 'Any', checked: !chosen, onPress: () => setQuery(withRelease(query, kind, '')) }, ...options.map((option) => ({ label: `${option.label} (${option.count})`, checked: option.value === chosen, onPress: () => setQuery(withRelease(query, kind, option.value)) }))] })} />
@@ -160,7 +184,7 @@ export function UsenetReleases({ target, onTransfers }: { target: { imdbId: stri
 						{own.error ? <ErrorBanner message={`Easynews: ${own.error}`} actionLabel="Retry" onAction={own.reload} busy={own.loading} /> : null}
 					</View>
 				}
-				ListEmptyComponent={searched ? <EmptyState title={all.length ? 'No posting matches' : 'Nothing on Usenet'} detail={all.length ? 'Clear the filter.' : 'DMM’s indexers list no posting of this title.'} /> : error ? undefined : <ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />}
+				ListEmptyComponent={searched ? <EmptyState title={all.length ? 'No posting matches' : 'Nothing on Usenet'} detail={all.length ? (listed.length ? 'Clear the filter.' : 'Pick another episode.') : 'DMM’s indexers list no posting of this title.'} /> : error ? undefined : <ActivityIndicator style={{ marginTop: 24 }} color={theme.accent} />}
 				renderItem={({ item }) => {
 					const state = stateOf(item);
 					const facts = [formatBytes(item.size), item.isPack ? 'Season pack' : '', item.indexer?.pubDate ? timeAgo(item.indexer.pubDate) : '', item.easynews ? (item.indexer ? 'Also on Easynews' : 'Easynews') : ''].filter(Boolean).join(' · ');

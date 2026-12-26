@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { orderReleases, releaseSelects, resolutionChips, titleTerms, toggleTerm } from './usenetView';
-import { filterReleases, type UsenetRelease } from './web/utils/usenetMerge';
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('react-native', () => ({ Platform: { OS: 'android', isTV: false } }));
+vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined }));
+import { seasonChips } from './releaseView';
+import { markPacks, orderReleases, releasesOf, releaseSelects, resolutionChips, titleTerms, toggleTerm } from './usenetView';
+import { createTvEpisodeReader, type TvEpisodeFilter } from './web/utils/tvEpisodes';
+import { filterReleases, mergeReleases, type UsenetRelease } from './web/utils/usenetMerge';
 
 const GB = 1024 ** 3;
 const row = (title: string, size = 1): UsenetRelease => ({ key: title, title, size: size * GB });
@@ -58,5 +62,27 @@ describe('quick filters on the Usenet tab', () => {
 		expect(chips.hdr).toBeUndefined();
 		// A choice that leaves nothing stays in view, so it can be cleared.
 		expect(releaseSelects('hdr:dv', rowsFor).find(({ kind }) => kind === 'hdr')?.chosen).toBe('dv');
+	});
+});
+
+describe('episodes on the Usenet tab', () => {
+	const read = createTvEpisodeReader({ season: 2, episodeCounts: { 1: 3, 2: 3 }, seasonCount: 2, anime: false });
+	const posting = (title: string, isPack?: boolean) => ({ id: title, title, size: 9 * GB, ...(isPack === undefined ? {} : { isPack }) });
+	// The episode search returns whole seasons too, unflagged, and the pack search can name another season.
+	const postings = [posting('Show.S02E01.1080p.WEB'), posting('Show.S02E01E02.1080p.WEB'), posting('Show.S02.1080p.WEB'), posting('Show.S01.1080p.WEB', true)];
+	const easynews = [{ path: 'abc.mkv/Show.S02E03.mkv', title: 'Show.S02E03.720p', size: GB }];
+	const rows = mergeReleases(markPacks(postings, read), easynews);
+
+	it('opens as many postings as each chip says, Easynews files included', () => {
+		const chips = seasonChips(rows.map((each) => each.title), read, 3, null);
+		expect(chips.map(({ label, count }) => [label, count])).toEqual([['All', undefined], ['Packs', 1], ['E01', 2], ['E02', 1], ['E03', 1], ['Other', 1]]);
+		for (const { part, count } of chips.slice(1)) expect(releasesOf(rows, part as TvEpisodeFilter, read)).toHaveLength(count!);
+		expect(releasesOf(rows, null, read)).toHaveLength(5);
+	});
+	it('marks as a season pack what the Packs chip lists', () => {
+		expect(rows.filter((each) => each.isPack).map((each) => each.title)).toEqual(['Show.S02.1080p.WEB']);
+	});
+	it('leaves a film\'s postings as they came', () => {
+		expect(markPacks(postings, null)).toEqual(postings);
 	});
 });

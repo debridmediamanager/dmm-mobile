@@ -118,7 +118,7 @@ export function ReleasesScreen({ route, navigation }: Props) {
 			)}
 			{facts.error ? <ErrorBanner message={facts.error} actionLabel="Retry" onAction={facts.reload} busy={facts.loading} /> : null}
 			{target && facts.data && usenet ? (
-				<UsenetReleases key={season} target={{ imdbId: target.imdbId, season: target.kind === 'season' ? target.season : undefined, title: target.title, year: target.kind === 'movie' && facts.data.info.year ? String(facts.data.info.year) : undefined, countries: facts.data.info.origin_country }} onTransfers={() => navigation.navigate('Transfers')} />
+				<UsenetReleases key={season} target={{ imdbId: target.imdbId, season: target.kind === 'season' ? target.season : undefined, title: target.title, year: target.kind === 'movie' && facts.data.info.year ? String(facts.data.info.year) : undefined, countries: facts.data.info.origin_country }} show={target.kind === 'season' ? target : undefined} airs={facts.data.info} episode={params.kind === 'tv' && season === params.season ? params.episode : undefined} onTransfers={() => navigation.navigate('Transfers')} />
 			) : target && facts.data ? (
 				<Results key={target.kind === 'season' ? target.season : id} target={target} facts={facts.data.info} episode={params.kind === 'tv' && season === params.season ? params.episode : undefined} />
 			) : facts.error ? null : (

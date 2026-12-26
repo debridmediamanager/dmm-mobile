@@ -1,7 +1,9 @@
 import { bestMatchScores, byBestMatch } from './web/utils/bestMatch';
 import { chosenRelease, countedReleaseOptions, withRelease, type ReleaseOption, type ReleaseTermKind } from './web/utils/releaseTokens';
 import { hasResolutionToken, RESOLUTIONS, toggleResolutionToken } from './web/utils/resolutionTokens';
+import { matchesTvEpisodeFilter, type TvEpisodeFilter, type TvEpisodeMatch } from './web/utils/tvEpisodes';
 import { filterReleases, type UsenetRelease } from './web/utils/usenetMerge';
+import type { UsenetResult } from './webStubs/services/nzb2rd';
 
 /** What the Usenet tab shows and decides, apart from drawing it. */
 
@@ -41,3 +43,13 @@ const SELECTS: [ReleaseTermKind, string][] = [['size', 'Size'], ['quality', 'Qua
 /** Size, quality, codec and HDR, each with what choosing it leaves; one that would leave nothing is not offered. */
 export const releaseSelects = (query: string, rowsFor: RowsFor): { kind: ReleaseTermKind; label: string; chosen: string; options: (ReleaseOption & { count: number })[] }[] =>
 	SELECTS.map(([kind, label]) => ({ kind, label, chosen: chosenRelease(query, kind), options: countedReleaseOptions(kind, rowsFor(withRelease(query, kind, '')), (row) => row.size) })).filter(({ chosen, options }) => chosen || options.length);
+
+type EpisodeReader = (title: string) => TvEpisodeMatch;
+
+/** Marks the postings the Packs chip counts: the indexers flag only those their own pack search found. */
+export const markPacks = (postings: readonly UsenetResult[], read: EpisodeReader | null): UsenetResult[] =>
+	postings.map((posting) => (read ? { ...posting, isPack: read(posting.title).kind === 'pack' } : posting));
+
+/** The releases behind an episode chip; all of them with none picked. */
+export const releasesOf = (rows: UsenetRelease[], part: TvEpisodeFilter | null, read: EpisodeReader | null): UsenetRelease[] =>
+	part === null || !read ? rows : rows.filter((row) => matchesTvEpisodeFilter(read(row.title), part));
