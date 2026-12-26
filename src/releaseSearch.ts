@@ -130,9 +130,10 @@ export class ReleaseSearch {
 
 	private async request(part: ReleasePart, page: number): Promise<{ rows: SearchResult[]; notice: 'loaded' | 'processing'; hasMore: boolean; episodes?: AnimeEpisodeSummary }> {
 		const { target } = this;
-		const sponsor = target.kind === 'season' ? await this.deps.sponsor() : null;
 		for (let attempt = 0; ; attempt++) {
 			const [dmmProblemKey, solution] = await searchToken.get();
+			// Read for every try: it may have been taken out during a wait.
+			const sponsor = target.kind === 'season' ? await this.deps.sponsor() : null;
 			const query = new URLSearchParams({ dmmProblemKey, solution, page: String(page) });
 			if (target.kind === 'anime') {
 				query.set('animeId', target.slug);

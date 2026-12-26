@@ -6,6 +6,7 @@ import { PROVIDER_META, type LibraryItem } from '../model';
 import { canSaveFiles, pickFolder, saveText } from '../saveFiles';
 import { useAppTheme } from '../theme';
 import { ActionSheet, Icon, Pressable, styles } from '../ui';
+import { http, whileSame } from '../dmmCall';
 
 const DOWNLOAD_PAGE: Partial<Record<LibraryItem['provider'], (links: string[]) => string>> = {
 	rd: (links) => `https://real-debrid.com/downloader?links=${encodeURIComponent(links.slice(0, 553).join('\n'))}`,
@@ -15,14 +16,17 @@ const DOWNLOAD_PAGE: Partial<Record<LibraryItem['provider'], (links: string[]) =
 /** DMM web's Export links, Generate STRM and Download all for a library item. A TV has no folder to save to and no browser. */
 export function ExportActions({ item }: { item: LibraryItem }) {
 	const theme = useAppTheme();
-	const { heldLinks, loginForDmm, openFile } = useApp();
+	const { heldLinks, loginForDmm, loginScope, openFile } = useApp();
 	const [busy, setBusy] = useState('');
 	const [open, setOpen] = useState(false);
 	// A put.io link carries the account's own lasting token: not for a file that may be passed on.
 	if (!canSaveFiles || item.files.length === 0 || item.provider === 'pt') return null;
 
 	const links = async (): Promise<{ links: ExportLink[]; failed: number }> => {
-		if (item.provider === 'rd') return { links: await rdPlayLinks(await loginForDmm('rd'), await heldLinks(item)), failed: 0 };
+		if (item.provider === 'rd') {
+			const still = loginScope('rd');
+			return { links: await rdPlayLinks(await loginForDmm('rd'), await heldLinks(item), whileSame(still, http)), failed: 0 };
+		}
 		if (item.provider === 'ad') return { links: await heldLinks(item), failed: 0 };
 		const found: ExportLink[] = [];
 		// One request per file: TorBox limits how fast it hands out links.

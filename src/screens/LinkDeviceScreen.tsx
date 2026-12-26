@@ -4,6 +4,8 @@ import { ActivityIndicator, Text } from 'react-native';
 import { useApp } from '../AppContext';
 import { CAST_SERVICES, castName, castSettings, enrolCast, type CastLogin, type CastService } from '../cast';
 import { castLogin, castStore } from '../castStore';
+import { http, whileSame } from '../dmmCall';
+import { PROVIDERS } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { approveKodi, approveTv, formatCode, isWholeCode, sharedNames } from '../pairing';
 import type { BrowserState } from '../sync';
@@ -13,7 +15,7 @@ import { webPrefs } from '../webPrefs';
 import { CopyRow, Heading, Note, reasonOf, ToolButton, ToolField, ToolPage, Wrap } from './toolParts';
 
 /** `apiKey` is what Kodi gets of the sponsorship: only what `names` listed is ever sent. */
-type Shared = { names: string[]; state: BrowserState; logins: [CastService, CastLogin][]; apiKey: string | null };
+type Shared = { names: string[]; state: BrowserState; logins: [CastService, CastLogin][]; apiKey: string | null; still: () => boolean };
 
 /** DMM web's /tv and /kodi pages: approves the code the other screen shows. Nothing is sent before Link is pressed. */
 export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'LinkDevice'>) {
@@ -28,24 +30,26 @@ export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<R
 	const [linked, setLinked] = useState<string[] | null>(null);
 	const device = kind === 'tv' ? 'TV' : 'Kodi';
 
+	const collect = async (): Promise<Shared> => {
+		const still = app.loginScope(...PROVIDERS, 'dmm');
+		const logins: [CastService, CastLogin][] = [];
+		for (const { id } of CAST_SERVICES) {
+			// The demo library's key, and a service that is signed out, have nothing to share.
+			const login = await castLogin(id, app).catch(() => null);
+			if (login) logins.push([id, login]);
+		}
+		if (kind === 'kodi') {
+			await app.sponsor?.load();
+			// Renewed before it is listed, so the list is what goes.
+			const apiKey = (await app.sponsor?.token()) ? (app.sponsor?.apiKey ?? null) : null;
+			return { names: [...logins.map(([id]) => castName(id)), ...(apiKey ? ['DMM API key'] : [])], state: {}, logins, apiKey, still };
+		}
+		const state = await app.deviceState();
+		return { names: sharedNames(state), state, logins, apiKey: null, still };
+	};
 	useEffect(() => {
 		let active = true;
-		void (async (): Promise<Shared> => {
-			const logins: [CastService, CastLogin][] = [];
-			for (const { id } of CAST_SERVICES) {
-				// The demo library's key, and a service that is signed out, have nothing to share.
-				const login = await castLogin(id, app).catch(() => null);
-				if (login) logins.push([id, login]);
-			}
-			if (kind === 'kodi') {
-				await app.sponsor?.load();
-				// Renewed before it is listed, so the list is what goes.
-				const apiKey = (await app.sponsor?.token()) ? (app.sponsor?.apiKey ?? null) : null;
-				return { names: [...logins.map(([id]) => castName(id)), ...(apiKey ? ['DMM API key'] : [])], state: {}, logins, apiKey };
-			}
-			const state = await app.deviceState();
-			return { names: sharedNames(state), state, logins, apiKey: null };
-		})().then((next) => active && setShared(next), (caught) => active && setError(reasonOf(caught)));
+		void collect().then((next) => active && setShared(next), (caught) => active && setError(reasonOf(caught)));
 		return () => { active = false; };
 		// Read once per visit.
 	}, [kind]);
@@ -55,14 +59,19 @@ export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<R
 		setBusy(true);
 		setError('');
 		try {
+			// Read again: the page can have been open since before a login was left.
+			const now = await collect();
+			setShared(now);
+			if (now.names.join() !== shared.names.join()) throw new Error('Your logins changed. Check what will be shared, then link again.');
+			const send = whileSame(now.still, http);
 			let answer: Awaited<ReturnType<typeof approveTv>>;
-			if (kind === 'tv') answer = await approveTv(code, shared.state, confirm);
+			if (kind === 'tv') answer = await approveTv(code, now.state, confirm, send);
 			else {
 				const sponsorToken = (await app.sponsor?.token()) ?? null;
 				const casts: Partial<Record<CastService, string>> = {};
 				const failed: string[] = [];
 				await webPrefs.load();
-				for (const [service, login] of shared.logins) {
+				for (const [service, login] of now.logins) {
 					try {
 						casts[service] = (await castStore.token(service, login)) ?? (await enrolCast(service, login, castSettings(service, webPrefs), sponsorToken));
 						await castStore.setToken(service, login, casts[service]!);
@@ -70,8 +79,8 @@ export function LinkDeviceScreen({ navigation, route }: NativeStackScreenProps<R
 						failed.push(`${castName(service)}: ${reasonOf(caught)}`);
 					}
 				}
-				if (!Object.keys(casts).length && !shared.apiKey) throw new Error(failed.join('\n') || 'Nothing to link.');
-				answer = await approveKodi(code, casts, shared.apiKey, confirm);
+				if (!Object.keys(casts).length && !now.apiKey) throw new Error(failed.join('\n') || 'Nothing to link.');
+				answer = await approveKodi(code, casts, now.apiKey, confirm, send);
 				if (failed.length) setError(failed.join('\n'));
 			}
 			if ('otherNetwork' in answer) setOther(answer.otherNetwork);

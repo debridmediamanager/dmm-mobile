@@ -6,6 +6,7 @@ import { DMM_ORIGIN } from './tvLink';
 import { resolveBookSpan } from './web/services/books/bookSpan';
 import { rangesAcross, type RangeReader } from './web/services/books/locate';
 import { NotStored, type ByteRange } from './saveFiles';
+import { LoginChanged } from './dmmCall';
 
 /** DMM web's /books: the ebook and audiobook catalogues, and one book read from the user's own provider. */
 
@@ -52,7 +53,7 @@ export interface Answer {
 	body?: unknown;
 }
 export type Send = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<Answer>;
-const defaultSend = fetch as unknown as Send;
+export const defaultSend = fetch as unknown as Send;
 
 const COLLECTIONS: Record<string, string> = { libgen: 'LibGen', zlib: 'Z-Library', zlib3: 'Z-Library 3', ia: 'Internet Archive', scihub: 'Sci-Hub', upload: "Anna's Archive uploads", duxiu: 'DuXiu' };
 export const collectionName = (id: string): string => COLLECTIONS[id] ?? id;
@@ -170,7 +171,7 @@ async function downloadFrom({ copy, provider }: BookSource, deps: BookDownload):
 			headers: { 'x-dmm-sponsor': deps.sponsorToken, 'content-type': 'application/json', ...(local ? {} : { authorization: `Bearer ${token}` }) },
 			body: JSON.stringify({ id: copy.id, md5: copy.md5, provider, stream }),
 		}).catch((error: unknown) => {
-			throw stream ? error : new NoSourceHelps('DMM could not be reached.');
+			throw error instanceof LoginChanged ? new NoSourceHelps(error.message) : stream ? error : new NoSourceHelps('DMM could not be reached.');
 		});
 		if (response.status === 200) return response;
 		const { message, accountRefused } = await errorOf(response, 'Download failed');

@@ -2,8 +2,9 @@ import type { LibraryFile, LibraryItem, ProviderId } from './model';
 import { ProviderApiError } from './providerApi';
 import type { SyncIdentity } from './sync';
 import { demoIdentification } from './demo';
+import { LoginChanged, whileSame } from './dmmCall';
 import { askProbes, INFO_HASH, type FileProbe } from './mediaInfo';
-import { askDmm, fetchTitleInfo, identifiable, identificationKey, LoginRefused, showEpisodes, type Identification, type Post, type ShowEpisodes, type TitleInfo } from './titles';
+import { askDmm, fetchTitleInfo, identifiable, identificationKey, LoginRefused, postJson, showEpisodes, type Identification, type Post, type ShowEpisodes, type TitleInfo } from './titles';
 
 /** Where the index keeps itself between launches: one JSON text. */
 export interface CacheStore {
@@ -14,6 +15,8 @@ export interface CacheStore {
 export interface TitleSource {
 	/** The provider logins DMM may check before it names the library, in the order to try; none, and nothing is asked. */
 	identities(): SyncIdentity[];
+	/** LibrarySession.scope: whether a login read now is still the one signed in, on the same server. */
+	scope(login: SyncIdentity['service']): () => boolean;
 	detail(provider: ProviderId, itemId: string): Promise<LibraryItem>;
 	/** A provider signed in with the demo key: its copies are archive.org files, not the torrents their hashes name. */
 	isDemo?(provider: ProviderId): boolean;
@@ -30,6 +33,8 @@ interface Cached {
 	probes: Record<string, [number, FileProbe[]]>;
 }
 
+/** This login does not pass, or was left while it was asked with: another may do. */
+const nextLogin = (error: unknown): boolean => error instanceof LoginRefused || error instanceof LoginChanged;
 const VERSION = 1;
 const DAY = 24 * 3600 * 1000;
 /** DMM's identifier keeps learning: a release it could not name is asked again after a week. */
@@ -130,9 +135,14 @@ export class TitleIndex {
 		return this.running;
 	}
 
+	/** The logins to ask with, each with a sender that stops once it was left. */
+	private logins() {
+		return this.source.identities().map((identity) => ({ identity, post: whileSame(this.source.scope(identity.service), this.post ?? postJson) }));
+	}
+
 	private async run(items: readonly LibraryItem[]): Promise<void> {
 		await this.load();
-		const identities = this.source.identities();
+		const identities = this.logins();
 		const now = this.now();
 		const todo = items.filter((item) => {
 			if (!identifiable(item) || demoIdentification(item.hash)) return false;
@@ -147,18 +157,18 @@ export class TitleIndex {
 		this.changed(false);
 		try {
 			// A login DMM cannot verify (a provider holding a key used from a new address) makes way for the next.
-			for (const identity of identities) {
+			for (const { identity, post } of identities) {
 				try {
 					await askDmm(todo, identity, (answers) => {
 						for (const [key, answer] of answers) this.cached.answers[key] = [this.now(), answer];
 						done += answers.size;
 						this.progress = `Naming titles ${Math.min(done, total).toLocaleString()}/${total.toLocaleString()}…`;
 						this.changed();
-					}, this.post, this.wait);
+					}, post, this.wait);
 					break;
 				} catch (error) {
 					this.error = error instanceof Error ? error.message : 'DMM could not name the library.';
-					if (!(error instanceof LoginRefused)) break;
+					if (!nextLogin(error)) break;
 				}
 			}
 		} finally {
@@ -228,19 +238,19 @@ export class TitleIndex {
 			const kept = this.cached.probes[hash];
 			return !kept || now - kept[0] > (kept[1].length ? PROBE_TTL : MISS_TTL);
 		});
-		const identities = this.source.identities();
+		const identities = this.logins();
 		if (hashes.length === 0 || identities.length === 0) return;
 		hashes.forEach((hash) => this.probing.add(hash));
 		try {
-			for (const identity of identities) {
+			for (const { identity, post } of identities) {
 				try {
 					await askProbes(hashes, identity, (answers) => {
 						for (const [hash, probes] of answers) this.cached.probes[hash] = [this.now(), probes];
 						this.changed();
-					}, this.post);
+					}, post);
 					break;
 				} catch (error) {
-					if (!(error instanceof LoginRefused)) break;
+					if (!nextLogin(error)) break;
 				}
 			}
 		} finally {

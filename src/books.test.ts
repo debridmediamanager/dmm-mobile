@@ -7,6 +7,7 @@ vi.mock('expo-file-system', () => import('./test/fakeFiles'));
 
 import { openBook } from './bookProviders';
 import { AccountRefused, bookOutcome, BookMismatch, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, sourceOrder, type BookDownload, type BookProvider, type BookResult, type Send } from './books';
+import { whileSame } from './dmmCall';
 import { ProviderApiError } from './providerApi';
 import { saveChecked } from './saveFiles';
 import { Directory, faults, resetDisk } from './test/fakeFiles';
@@ -74,6 +75,13 @@ describe('downloading a book', () => {
 	const { sources } = groupCopies([book(1, ['tb', 'pm', 'rd'])])[0];
 	const all = () => true;
 
+	it('sends no login to a DMM server chosen while the provider was read', async () => {
+		let same = true;
+		const sent = vi.fn(async () => reply({ kind: 'ranges', ranges, filename: 'Emma.epub' }));
+		const { deps } = setup(whileSame(() => same, sent as Send), { save: async (_name, fill) => fill({ ranges: async () => { same = false; throw new Error('gone'); }, body: async () => undefined }) });
+		await expect(downloadBook(sources, sources[0], all, deps)).rejects.toThrow('server changed');
+		expect(sent).toHaveBeenCalledTimes(1);
+	});
 	it('reads the ranges DMM found with the provider’s own login', async () => {
 		const calls: { headers?: Record<string, string>; body?: string }[] = [];
 		const { deps, saved, filled } = setup(async (_url, init) => (calls.push(init!), reply({ kind: 'ranges', ranges, filename: 'Emma.epub' })));

@@ -9,6 +9,7 @@ import sightings from './test/fixtures/rd-show-files-sightings-2026-11-12.json';
 
 type Torrent = (typeof rdFiles.torrents)[keyof typeof rdFiles.torrents];
 const torrents = rdFiles.torrents as Record<string, Torrent>;
+const AD_LOGIN = { service: 'ad' as const, apiKey: 'ad-test' };
 const PM_LOGIN = { service: 'pm' as const, apiKey: 'pm-test' };
 
 /** A library row as the app lists it: Real-Debrid's list carries no files. */
@@ -280,7 +281,7 @@ describe('TitleIndex', () => {
 		vi.useFakeTimers({ toFake: ['setTimeout'] });
 		const post = vi.fn<Post>(async (url) => (url.endsWith('/identified') ? json(200, identifyFixture.identified) : json(200, { results: identifyFixture.identify.results.filter((_, n) => !identifyFixture.identified.results[n]), complete: true })));
 		const store = memoryStore();
-		const source = { identities: () => [PM_LOGIN], detail: vi.fn() };
+		const source = { identities: () => [PM_LOGIN], scope: () => () => true, detail: vi.fn() };
 		const index = new TitleIndex(source, store, post);
 		await index.identify(items);
 		expect(post).toHaveBeenCalledTimes(2);
@@ -295,10 +296,23 @@ describe('TitleIndex', () => {
 		expect(relaunched.identification(items.find((item) => item.filename === 'Season 01')!)).toBeNull();
 	});
 
+	it('sends a login that was left nowhere, and goes on with one that was not', async () => {
+		const left = new Set<string>();
+		const post = vi.fn<Post>(async (url) => (url.endsWith('/identified') ? json(200, { results: items.map(() => null) }) : json(429, {}, { 'retry-after': '1' })));
+		const source = { identities: () => [AD_LOGIN, PM_LOGIN], scope: (login: string) => () => !left.has(login), detail: vi.fn() };
+		// AllDebrid is disconnected while DMM's rate limit is waited out, Premiumize during the next wait.
+		const wait = async () => void left.add(left.has('ad') ? 'pm' : 'ad');
+		const index = new TitleIndex(source, memoryStore(), post, wait);
+		await index.identify(items);
+		const asked = post.mock.calls.map(([url, body]) => `${(body as { identity: { service: string } }).identity.service} ${url.split('/').pop()}`);
+		expect(asked).toEqual(['ad identified', 'ad identify', 'pm identified', 'pm identify']);
+		expect(index.error).toContain('changed');
+	});
+
 	it("reads a title's facts once for a page that asks twice, and again only past the age asked for", async () => {
 		let now = Date.parse('2026-12-26T00:00:00Z');
 		const read = vi.fn(async () => ({ title: 'Tulsa King' }));
-		const index = new TitleIndex({ identities: () => [], detail: vi.fn() }, memoryStore(), undefined, undefined, () => now, read);
+		const index = new TitleIndex({ identities: () => [], scope: () => () => true, detail: vi.fn() }, memoryStore(), undefined, undefined, () => now, read);
 		const hour = 3_600_000;
 		await Promise.all([index.info('tt16358384', 'tv'), index.info('tt16358384', 'tv', 6 * hour)]);
 		expect(read).toHaveBeenCalledTimes(1);
@@ -313,7 +327,7 @@ describe('TitleIndex', () => {
 		let now = Date.parse('2026-11-12T00:00:00Z');
 		const post = vi.fn<Post>(async () => json(200, { results: [null], complete: true }));
 		const junk = [row('rd:1', 'Season 01', 'a'.repeat(40))];
-		const index = new TitleIndex({ identities: () => [PM_LOGIN], detail: vi.fn() }, memoryStore(), post, undefined, () => now);
+		const index = new TitleIndex({ identities: () => [PM_LOGIN], scope: () => () => true, detail: vi.fn() }, memoryStore(), post, undefined, () => now);
 		await index.identify(junk);
 		await index.identify(junk);
 		expect(post).toHaveBeenCalledTimes(2);
@@ -330,7 +344,7 @@ describe('TitleIndex', () => {
 			shown.push(identity.service);
 			return identity.service === 'ad' ? json(403, { error: 'This endpoint serves DMM pages only.' }) : json(200, { results: [{ imdbId: 'tt0121955', title: 'South Park', year: 1997, kind: 'tv' }], complete: true });
 		});
-		const index = new TitleIndex({ identities: () => [AD_LOGIN, PM_LOGIN], detail: vi.fn() }, memoryStore(), post);
+		const index = new TitleIndex({ identities: () => [AD_LOGIN, PM_LOGIN], scope: () => () => true, detail: vi.fn() }, memoryStore(), post);
 		await index.identify([items[0]]);
 		expect(shown).toEqual(['ad', 'pm']);
 		expect(index.identification(items[0])?.title).toBe('South Park');
@@ -338,7 +352,7 @@ describe('TitleIndex', () => {
 
 	it('names the demo library without a login or DMM', async () => {
 		const post = vi.fn<Post>();
-		const index = new TitleIndex({ identities: () => [], detail: vi.fn() }, memoryStore(), post);
+		const index = new TitleIndex({ identities: () => [], scope: () => () => true, detail: vi.fn() }, memoryStore(), post);
 		const demo = row('tb:demo1', 'Tears of Steel (2012) 1080p', '209c8226b299b308beaf2b9cd3fb49212dbd13ec');
 		await index.identify([demo]);
 		expect(post).not.toHaveBeenCalled();
@@ -363,7 +377,7 @@ describe('TitleIndex', () => {
 			return { ...rows.find((item) => item.id === itemId)!, files: filesOf(id), filesLoaded: true };
 		});
 		const wait = vi.fn(async () => undefined);
-		const index = new TitleIndex({ identities: () => [], detail }, memoryStore(), undefined, wait);
+		const index = new TitleIndex({ identities: () => [], scope: () => () => true, detail }, memoryStore(), undefined, wait);
 		const progress: string[] = [];
 		await index.loadFiles(rows, (done, total) => progress.push(`${done}/${total}`));
 		expect(peak).toBe(1);

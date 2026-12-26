@@ -8,6 +8,7 @@ import { coverUri, fetchAlbum, fetchAlbums, fetchPopular, LoginRefused, MusicAcc
 import { MusicPlayer } from './musicPlayer';
 import type { MusicAlbum } from './webStubs/pages/api/music/library';
 import { albumItems, rowItem, trackTitle } from './web/components/music/utils';
+import { OFFICIAL_DMM_ORIGIN, setDmmOrigin } from './tvLink';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./test/fixtures/${name}-2026-12-26.json`, import.meta.url), 'utf8'));
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body });
@@ -40,30 +41,37 @@ describe('a track’s link', () => {
 	it('comes from Real-Debrid itself, without DMM', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => Response.json({ download: 'https://cdn.example/1.flac' })));
 		const send = vi.fn();
-		expect(await trackUrl(track, 't', send)).toBe('https://cdn.example/1.flac');
+		expect(await trackUrl(track, { token: 't' }, send)).toBe('https://cdn.example/1.flac');
 		expect(send).not.toHaveBeenCalled();
 	});
 	it('is asked of DMM when the catalogue’s link is dead, with DMM’s reason on failure', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'hoster_unavailable', error_code: 19 }, { status: 503 })));
 		const bodies: unknown[] = [];
-		expect(await trackUrl(track, 't', async (_url, init) => (bodies.push(JSON.parse(init!.body!)), reply({ streamUrl: 'https://cdn.example/2.flac' })))).toBe('https://cdn.example/2.flac');
+		expect(await trackUrl(track, { token: 't' }, async (_url, init) => (bodies.push(JSON.parse(init!.body!)), reply({ streamUrl: 'https://cdn.example/2.flac' })))).toBe('https://cdn.example/2.flac');
 		expect(bodies).toEqual([{ link: track.link, hash: track.hash, fileId: track.fileId, accessToken: 't' }]);
-		await expect(trackUrl(track, 't', async () => reply({ error: 'Real-Debrid no longer has this track.', dead: true }, 410))).rejects.toThrow('no longer has this track');
+		await expect(trackUrl(track, { token: 't' }, async () => reply({ error: 'Real-Debrid no longer has this track.', dead: true }, 410))).rejects.toThrow('no longer has this track');
 	});
 	it('is not asked of DMM when Real-Debrid refuses the account or is limiting it', async () => {
 		const send = vi.fn();
 		vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'permission_denied', error_code: 9 }, { status: 403 })));
-		const refused = trackUrl(track, 't', send);
+		const refused = trackUrl(track, { token: 't' }, send);
 		await expect(refused).rejects.toBeInstanceOf(LoginRefused);
 		await expect(refused).rejects.toThrow('premium');
 		vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'too_many_requests', error_code: 34 }, { status: 429 })));
-		await expect(trackUrl(track, 't', send)).rejects.toThrow('limiting');
+		await expect(trackUrl(track, { token: 't' }, send)).rejects.toThrow('limiting');
+		expect(send).not.toHaveBeenCalled();
+	});
+	it('is not asked of DMM with a login left while Real-Debrid was asked', async () => {
+		let same = true;
+		vi.stubGlobal('fetch', vi.fn(async () => ((same = false), Response.json({ error: 'hoster_unavailable', error_code: 19 }, { status: 503 }))));
+		const send = vi.fn(async () => reply({ streamUrl: 'https://cdn.example/2.flac' }));
+		await expect(trackUrl(track, { token: 't', still: () => same }, send)).rejects.toThrow('server changed');
 		expect(send).not.toHaveBeenCalled();
 	});
 	it('is not asked of DMM with a refused login', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'bad_token', error_code: 8 }, { status: 401 })));
 		const send = vi.fn();
-		await expect(trackUrl(track, 't', send)).rejects.toThrow('Log in again');
+		await expect(trackUrl(track, { token: 't' }, send)).rejects.toThrow('Log in again');
 		expect(send).not.toHaveBeenCalled();
 	});
 });
@@ -83,6 +91,14 @@ describe('the account', () => {
 		});
 		return { account, calls };
 	};
+	it('signs in again at another DMM server, which never sees the first one’s session', async () => {
+		const seen: string[] = [];
+		const { account } = setup((_path, _method, token) => (seen.push(token), reply(null, 204)));
+		await account.me('x');
+		setDmmOrigin('https://dmm.example');
+		await account.me('x').finally(() => setDmmOrigin(OFFICIAL_DMM_ORIGIN));
+		expect(seen).toEqual(['m1', 'm2']);
+	});
 	it('signs in once for the library and the likes', async () => {
 		const { account, calls } = setup(() => reply(null, 204));
 		await Promise.all([account.open(), account.open()]);

@@ -13,7 +13,7 @@ vi.mock('../backgroundMusic', () => ({ backgroundMusic: null }));
 vi.mock('../playback', () => ({ documentStore: () => ({}) }));
 // Neither login has told its name yet.
 vi.mock('../AppContext', () => ({
-	useApp: () => ({ ready: true, snapshot: { connected: { rd: true }, labels: {} }, loginForDmm: async () => accounts.shift(), providerAccount: async () => accounts.shift() ?? null }),
+	useApp: () => ({ ready: true, snapshot: { connected: { rd: true }, labels: {} }, loginForDmm: async () => accounts.shift(), loginScope: () => () => true, providerAccount: async () => accounts.shift() ?? null }),
 }));
 
 import { oneAccount } from '../musicFiles';
@@ -23,7 +23,7 @@ import { MusicHost } from './MusicHost';
 it('tells accounts apart by their id, so a download never goes on with another', async () => {
 	renderToStaticMarkup(createElement(MusicHost));
 	const token = oneAccount(() => musicLogin.current());
-	expect(await token()).toBe('1');
+	expect((await token()).token).toBe('1');
 	await expect(token()).rejects.toThrow('another account');
 	await expect(token()).rejects.toThrow('Log in');
 });

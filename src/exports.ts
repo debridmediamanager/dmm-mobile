@@ -1,6 +1,7 @@
 import type { StoredCredential } from './auth';
 import type { LibraryItem } from './model';
 import { DMM_ORIGIN } from './tvLink';
+import { http } from './dmmCall';
 
 /** DMM web's Export links and Generate STRM for one library item. Only discovery's screens use this. */
 
@@ -18,7 +19,7 @@ const rdPlayId = (link: string): string | null => /^https:\/\/real-debrid\.com\/
  * Real-Debrid links as DMM's play links, which keep working after a CDN link expires. The play route needs a saved
  * credential, so the login is registered first, as DMM web does.
  */
-export async function rdPlayLinks(login: StoredCredential, links: readonly ExportLink[], post: Post = fetch as unknown as Post): Promise<ExportLink[]> {
+export async function rdPlayLinks(login: StoredCredential, links: readonly ExportLink[], post: Post = http): Promise<ExportLink[]> {
 	const ids = links.map((link) => {
 		const id = rdPlayId(link.url);
 		if (!id) throw new Error('Real-Debrid returned a link that cannot be exported.');

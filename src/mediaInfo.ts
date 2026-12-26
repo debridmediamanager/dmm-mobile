@@ -1,7 +1,7 @@
 import { filePath, formatBytes } from './core';
 import type { LibraryFile } from './model';
 import type { SyncIdentity } from './sync';
-import { LoginRefused, qualityOf, type Post } from './titles';
+import { LoginRefused, qualityOf, type Post, postJson } from './titles';
 import { DMM_ORIGIN } from './tvLink';
 
 /**
@@ -435,14 +435,12 @@ export function copyDetails(probe: FileProbe, name: string): DetailSection[] {
 export const PROBE_BATCH = 100;
 export const INFO_HASH = /^[a-f0-9]{40}$/;
 
-const defaultPost: Post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-
 /**
  * DMM's stored probes for these releases (lower-case info hashes), batch by batch: `onAnswer` gets each batch's
  * hashes with their files, an empty list for none stored. A refused batch (the rate limit, an error) ends the
  * run unanswered: the page asks again next time it opens. A refused login throws LoginRefused.
  */
-export async function askProbes(hashes: readonly string[], identity: SyncIdentity, onAnswer: (answers: Map<string, FileProbe[]>) => void, post: Post = defaultPost): Promise<void> {
+export async function askProbes(hashes: readonly string[], identity: SyncIdentity, onAnswer: (answers: Map<string, FileProbe[]>) => void, post: Post = postJson): Promise<void> {
 	for (let at = 0; at < hashes.length; at += PROBE_BATCH) {
 		const batch = hashes.slice(at, at + PROBE_BATCH);
 		const response = await post(`${DMM_ORIGIN}/api/library/mediainfo`, { hashes: batch, identity });

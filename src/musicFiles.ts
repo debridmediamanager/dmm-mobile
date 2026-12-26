@@ -10,14 +10,14 @@ export function trackFileName(track: MusicTrack, tracks: readonly MusicTrack[]):
 	return new Set(tracks.map(({ disc }) => disc ?? 1)).size > 1 ? `${track.disc ?? 1}-${name}` : name;
 }
 
-/** The current token, for as long as the account is the one a download started with. */
-export function oneAccount(login: () => Promise<MusicLogin>): () => Promise<string> {
+/** The current login, for as long as the account is the one a download started with. */
+export function oneAccount(login: () => Promise<MusicLogin>): () => Promise<MusicLogin> {
 	let started = '';
 	return async () => {
-		const { token, account } = await login();
-		started ||= account;
-		if (account !== started) throw new LoginRefused('Real-Debrid was switched to another account.');
-		return token;
+		const now = await login();
+		started ||= now.account;
+		if (now.account !== started) throw new LoginRefused('Real-Debrid was switched to another account.');
+		return now;
 	};
 }
 

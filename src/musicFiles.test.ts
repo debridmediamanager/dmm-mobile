@@ -52,7 +52,7 @@ it.each([401, 403, 429])('asks for no further track once Real-Debrid answers the
 	const asked = vi.fn(async (_url: string) => Response.json({ error: 'no' }, { status }));
 	vi.stubGlobal('fetch', asked);
 	const tracks = album.tracks.map((track) => ({ ...track, link: 'https://real-debrid.com/d/ABCDEFGHIJKLM' }));
-	const { saved, failed } = await saveTracks(album, tracks, folder, (track) => trackUrl(track, 't'), () => undefined, new AbortController().signal);
+	const { saved, failed } = await saveTracks(album, tracks, folder, (track) => trackUrl(track, { token: 't' }), () => undefined, new AbortController().signal);
 	expect([saved, failed.length, asked.mock.calls.length]).toEqual([0, 1, 1]);
 });
 it.each([
@@ -75,6 +75,6 @@ it('never goes on with another account, but does with a renewed token', async ()
 	const logins = [{ account: 'a', token: '1' }, { account: 'a', token: '2' }, { account: 'b', token: '3' }];
 	const token = oneAccount(async () => logins.shift()!);
 	const used: string[] = [];
-	const { saved, failed } = await saveTracks(album, album.tracks, folder, async (track) => (used.push(await token()), track.id), () => undefined, new AbortController().signal);
+	const { saved, failed } = await saveTracks(album, album.tracks, folder, async (track) => (used.push((await token()).token), track.id), () => undefined, new AbortController().signal);
 	expect([saved, used, failed.length]).toEqual([2, ['1', '2'], 1]);
 });

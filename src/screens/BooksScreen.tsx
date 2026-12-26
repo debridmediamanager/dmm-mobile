@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useApp } from '../AppContext';
-import { bookOutcome, collectionName, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, type AudioBookResult, type BookKind, type BookProvider, type BookResult, type BookSource } from '../books';
+import { bookOutcome, collectionName, downloadBook, fetchBookCounts, groupCopies, searchBooks, sourceName, type AudioBookResult, type BookKind, type BookProvider, type BookResult, type BookSource, defaultSend } from '../books';
 import { formatBytes } from '../core';
 import { PROVIDER_META } from '../model';
 import type { RootStackParamList } from '../navigation';
@@ -15,6 +15,7 @@ import { webPrefs } from '../webPrefs';
 import { useRead } from './ExploreScreen';
 import { TvHeading } from './ListsScreen';
 import { QrSheet } from './QrSheet';
+import { whileSame } from '../dmmCall';
 
 const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 const PADDING = 12;
@@ -26,7 +27,7 @@ const zero = () => 0;
 /** DMM web's /books, for sponsors: ebooks saved from the user's own provider, audiobooks added to it, papers by DOI. */
 export function BooksScreen({ navigation }: NativeStackScreenProps<RootStackParamList, 'Books'>) {
 	const theme = useAppTheme();
-	const { snapshot, sponsor, addMany, loginForDmm } = useApp();
+	const { snapshot, sponsor, addMany, loginForDmm, loginScope } = useApp();
 	useSyncExternalStore(sponsor?.subscribe ?? none, sponsor?.getVersion ?? zero);
 	const [kind, setKind] = useState<BookKind>('ebook');
 	const [query, setQuery] = useState('');
@@ -86,12 +87,14 @@ export function BooksScreen({ navigation }: NativeStackScreenProps<RootStackPara
 			// The folder first: nothing is added to a provider for a book with nowhere to go.
 			const folder = await pickFolder();
 			if (!folder) return;
+			const still = loginScope('dmm', 'tb', 'pm', 'ad', 'rd');
 			const sponsorToken = await sponsor?.token();
 			if (!sponsorToken) throw new Error('This sponsorship is not active right now.');
 			setStatus('Preparing…');
 			const left: BookProvider[] = [];
 			const saving = downloadBook(sources, chosen, (provider) => snapshot.connected[provider], {
 				sponsorToken,
+				send: whileSame(still, defaultSend),
 				token: async (provider) => (await loginForDmm(provider)).token,
 				signal: controller.signal,
 				read: rangeBytes,

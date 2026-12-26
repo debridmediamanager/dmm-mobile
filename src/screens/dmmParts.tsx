@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useApp } from '../AppContext';
-import { errorText } from '../dmmCall';
+import { errorText, http, LoginChanged, whileSame } from '../dmmCall';
 import { searchTitles, type SearchRow } from '../search';
 import { searchToken } from '../searchToken';
 import { useAppTheme } from '../theme';
@@ -11,15 +11,17 @@ import { Icon, Pressable, styles, TextField, TvScale, useSheetStyles, type IconN
 export const edges: Array<'top' | 'bottom'> = Platform.isTV ? ['top', 'bottom'] : ['bottom'];
 export const PADDING = 12;
 
-/** The keys DMM's jobs run with, read fresh: a Real-Debrid device login renews its own. */
+/** The keys DMM's jobs run with, read fresh: a Real-Debrid device login renews its own. `send` carries them, and a sponsor token read after them, for as long as they are the logins'. */
 export function useKeys() {
-	const { providerToken, searchLogins, sponsor, snapshot } = useApp();
+	const { loginScope, providerToken, searchLogins, sponsor, snapshot } = useApp();
 	searchToken.identities = searchLogins.identities;
 	const { rd, tb } = snapshot.connected;
 	const read = useCallback(async () => {
+		const still = loginScope('rd', 'tb', 'dmm');
 		const [rdKey, tbKey] = await Promise.all([rd ? providerToken('rd') : null, tb ? providerToken('tb') : null]);
-		return { rd: rdKey, tb: tbKey };
-	}, [providerToken, rd, tb]);
+		if (!still()) throw new LoginChanged();
+		return { rd: rdKey, tb: tbKey, send: whileSame(still, http) };
+	}, [loginScope, providerToken, rd, tb]);
 	const sponsorToken = useCallback(async () => (sponsor ? sponsor.token().catch(() => null) : null), [sponsor]);
 	return { read, sponsorToken, hasRd: rd, hasTb: tb };
 }
