@@ -9,10 +9,20 @@ import { useAppTheme } from '../theme';
 import { DMM_ORIGIN } from '../tvLink';
 import { Pressable, QrCode, styles } from '../ui';
 import { BrowseScreen } from './BrowseScreen';
+import { CastButton } from './castParts';
+import { CastLinksScreen } from './CastLinksScreen';
+import { CastScreen } from './CastScreen';
+import { ChooseSetupScreen } from './ChooseSetupScreen';
+import { CleanNzbScreen } from './CleanNzbScreen';
+import { ComposeScreen } from './ComposeScreen';
+import { ConnectScreen } from './ConnectScreen';
 import { AnimeScreen, ExploreScreen, ShelvesScreen, TitleExtras } from './ExploreScreen';
+import { LinkDeviceScreen } from './LinkDeviceScreen';
 import { PrefsScreen } from './PrefsScreen';
 import { QrSheet } from './QrSheet';
 import { SearchScreen } from './SearchScreen';
+import { StatusScreen } from './StatusScreen';
+import { ToolsScreen } from './ToolsScreen';
 
 // Metro resolves discovery.ios.ts instead on iPhone, iPad and Apple TV.
 export const discovery = DMM_PAGE_LINK === 'none' ? null : {
@@ -21,6 +31,16 @@ export const discovery = DMM_PAGE_LINK === 'none' ? null : {
 	ShelvesScreen,
 	AnimeScreen,
 	PrefsScreen,
+	ToolsScreen,
+	CastScreen,
+	CastLinksScreen,
+	ConnectScreen,
+	LinkDeviceScreen,
+	CleanNzbScreen,
+	ChooseSetupScreen,
+	ComposeScreen,
+	StatusScreen,
+	CastButton,
 	TitleExtras,
 	SearchScreen: showsSearchTab(DMM_PAGE_LINK) ? SearchScreen : null,
 	OnDmm,

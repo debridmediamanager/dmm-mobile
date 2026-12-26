@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
 import { canCastItem, castEasynews, castFile, castItem, castRelease, castSettings, deleteCastLink, easynewsLogin, enrolCast, fetchCastLinks, filterCastLinks, installLinks, NeedsTitle, openInStremio, updateCast, type CastLogin, type CastSettings } from './cast';
-import { accountOf, castLogin, CastStore, readEasynews } from './castStore';
+import { accountOf, castLogin, CastStore, pushCastSettings, readEasynews } from './castStore';
 import type { Http } from './dmmCall';
 import type { LibraryItem } from './model';
 
@@ -171,5 +171,15 @@ describe('cast tokens on the device', () => {
 		expect(await castLogin('rd', app, store)).toBe(login);
 		expect(readEasynews('{"username":"u"}')).toBeNull();
 		expect(readEasynews('nope')).toBeNull();
+	});
+	it('sends changed settings to the addons set up here, and to no signed-out account', async () => {
+		const store = new CastStore(memory());
+		await store.setToken('rd', login, 'RDTOKENRDTOKEN');
+		await store.setToken('ad', login, 'ADTOKENADTOKEN');
+		await store.setToken('pm', login, 'PMTOKENPMTOKEN');
+		const app = { login: async (service: string) => { if (service === 'pm') throw new Error('signed out'); return login; }, savedEasynews: async () => null };
+		const { calls, fetcher } = server([{ error: 'Busy' }, 429], [{}]);
+		await expect(pushCastSettings(app, { get: () => '1', on: () => false }, null, store, fetcher)).rejects.toThrow('Busy');
+		expect(calls.map(({ path }) => path)).toEqual(['/api/stremio/cast/updateSizeLimits', '/api/stremio-ad/cast/updateSizeLimits']);
 	});
 });

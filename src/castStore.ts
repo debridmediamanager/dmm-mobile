@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { easynewsLogin, type CastLogin, type CastService } from './cast';
+import { CAST_SERVICES, castSettings, easynewsLogin, updateCast, type CastLogin, type CastService } from './cast';
+import { http, type Http } from './dmmCall';
+import type { PrefName } from './webPrefs';
 
 /**
  * This device's DMM Cast tokens, one per account, and the Easynews login cast with. They stay on the device, as
@@ -43,6 +45,11 @@ export class CastStore {
 		await this.file.write(JSON.stringify(next));
 	}
 
+	/** The services set up on this device. */
+	async services(): Promise<CastService[]> {
+		const { tokens } = await this.load();
+		return CAST_SERVICES.map(({ id }) => id).filter((id) => tokens[id]);
+	}
 	/** The token of this very account; another account's is not offered. */
 	async token(service: CastService, login: CastLogin): Promise<string | null> {
 		const entry = (await this.load()).tokens[service];
@@ -75,8 +82,12 @@ export function readEasynews(raw: string | null | undefined): { username: string
 	}
 }
 
+export interface CastApp {
+	login(provider: Exclude<CastService, 'en'>): Promise<CastLogin>;
+	savedEasynews(): Promise<string | null>;
+}
 /** The login a service casts with: the app's own, or for Easynews the one kept here, else DMM's saved one. */
-export async function castLogin(service: CastService, app: { login(provider: Exclude<CastService, 'en'>): Promise<CastLogin>; savedEasynews(): Promise<string | null> }, store: CastStore = castStore): Promise<CastLogin | null> {
+export async function castLogin(service: CastService, app: CastApp, store: CastStore = castStore): Promise<CastLogin | null> {
 	if (service !== 'en') return app.login(service);
 	let account = await store.easynews();
 	if (!account) {
@@ -84,4 +95,21 @@ export async function castLogin(service: CastService, app: { login(provider: Exc
 		if (account) await store.setEasynews(account);
 	}
 	return account ? easynewsLogin(account.username, account.password) : null;
+}
+
+/** Sends changed casting settings to every addon set up here; one whose account is no longer signed in is left as it is. */
+export async function pushCastSettings(app: CastApp, prefs: { get(name: PrefName): string; on(name: PrefName): boolean }, sponsor: string | null, store: CastStore = castStore, fetcher: Http = http): Promise<void> {
+	const failed: string[] = [];
+	for (const service of await store.services()) {
+		const login = await castLogin(service, app, store).catch(() => null);
+		const token = login && (await store.token(service, login));
+		if (!token) continue;
+		try {
+			const next = await updateCast(service, login, token, castSettings(service, prefs), sponsor, fetcher);
+			if (next !== token) await store.setToken(service, login, next);
+		} catch (error) {
+			failed.push(error instanceof Error ? error.message : String(error));
+		}
+	}
+	if (failed.length) throw new Error([...new Set(failed)].join(' '));
 }

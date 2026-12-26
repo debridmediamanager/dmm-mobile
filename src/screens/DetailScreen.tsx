@@ -20,6 +20,7 @@ import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
 import { EmptyState, ErrorBanner, FilterButton, Icon, Pressable, ProviderBadge, Screen, styles, useLayout, type IconName } from '../ui';
 import { confirmNativeAction } from '../confirmAction';
+import { discovery } from './discovery';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Detail'>;
 
@@ -211,6 +212,7 @@ export function DetailScreen({ route, navigation }: Props) {
 					{Platform.isTV ? null : actionButton('share-variant', 'Magnet', 'Share item magnet', shareMagnet)}
 					{Platform.isTV ? null : actionButton('format-list-bulleted', 'Hash list', 'Share hash list link', shareHashlist)}
 					{item.files.length > 0 && !Platform.isTV ? actionButton('link-variant', action.startsWith('links:') ? `Links ${action.slice(6)}…` : 'Links', 'Share all file links', () => void shareAllLinks(), Boolean(action)) : null}
+					{discovery ? <discovery.CastButton target={{ item }} /> : null}
 					{item.reinsertable ? actionButton('restore', action === 'reinsert' ? 'Reinserting…' : 'Reinsert', 'Reinsert item', confirmReinsert, Boolean(action)) : null}
 					{actionButton('delete-outline', action === 'delete' ? 'Deleting…' : 'Delete', 'Delete item', confirmDelete, action === 'delete', theme.danger)}
 				</View>
