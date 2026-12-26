@@ -1,4 +1,5 @@
 import { becomesReady } from './cachedAdd';
+import { isDemoToken } from './demo';
 import type { ProviderId } from './model';
 import { flattenAdFiles, providerCall } from './providerApi';
 import { appTokenHeaders, searchToken } from './searchToken';
@@ -14,7 +15,7 @@ const WITHIN_MS = 5_000;
 
 export interface AddedRelease {
 	provider: ProviderId;
-	/** The provider login the add was made with. Never the demo's: it has none. */
+	/** The provider login the add was made with. The demo's goes nowhere. */
 	token: string;
 	hash: string;
 	/** The transfer's library id. */
@@ -22,6 +23,7 @@ export interface AddedRelease {
 	imdbId: string;
 }
 type Post = typeof dmmFetch;
+const reported = (provider: ProviderId, token: string): boolean => REPORTED.includes(provider) && !isDemoToken(token);
 
 async function send(post: Post, path: string, body: Record<string, unknown>): Promise<void> {
 	const [dmmProblemKey, solution] = await searchToken.get();
@@ -40,7 +42,7 @@ async function allDebridRecord(token: string, id: string): Promise<Record<string
 }
 
 export async function reportCached({ provider, token, hash, id, imdbId }: AddedRelease, post: Post = dmmFetch): Promise<void> {
-	if (!REPORTED.includes(provider) || !/^tt\d+$/.test(imdbId)) return;
+	if (!reported(provider, token) || !/^tt\d+$/.test(imdbId)) return;
 	const lower = hash.toLowerCase();
 	const raw = id.slice(id.indexOf(':') + 1);
 	try {
@@ -57,7 +59,7 @@ export async function reportCached({ provider, token, hash, id, imdbId }: AddedR
 
 /** For a release DMM has down as cached; `id` is null where the provider refused it outright. */
 export async function reportUncached({ provider, token, hash, id }: Omit<AddedRelease, 'id' | 'imdbId'> & { id: string | null }, post: Post = dmmFetch): Promise<void> {
-	if (!REPORTED.includes(provider)) return;
+	if (!reported(provider, token)) return;
 	const lower = hash.toLowerCase();
 	const reason = 'Not instant when added in DMM Mobile';
 	const telling = provider === 'ad'
@@ -73,7 +75,7 @@ export async function reportUncached({ provider, token, hash, id }: Omit<AddedRe
 
 /** After an ordinary add, which stays either way: sees whether it was cached. `marked` is whether DMM said it was. */
 export async function reportAdd(release: AddedRelease, ready: boolean | undefined, marked: boolean, post: Post = dmmFetch): Promise<void> {
-	if (!REPORTED.includes(release.provider)) return;
+	if (!reported(release.provider, release.token)) return;
 	const cached = ready ?? (await becomesReady(release.provider, release.token, release.id).catch(() => null));
 	if (cached) await reportCached(release, post);
 	else if (cached === false && marked) await reportUncached(release, post);

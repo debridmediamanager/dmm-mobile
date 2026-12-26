@@ -3,6 +3,7 @@ const api = vi.hoisted(() => ({ becomesReady: vi.fn(), ad: vi.fn(), token: vi.fn
 vi.mock('./cachedAdd', () => ({ becomesReady: api.becomesReady }));
 vi.mock('./providerApi', async () => ({ providerCall: { ad: api.ad }, flattenAdFiles: () => [{ id: 'B/a.mkv', name: 'B/a.mkv', size: 3, link: 'https://alldebrid.com/f/1' }] }));
 vi.mock('./searchToken', () => ({ searchToken: { get: api.token }, appTokenHeaders: async () => ({ 'x-dmm-app-token': 'token' }) }));
+import { DEMO_KEY } from './demo';
 import { reportAdd, reportCached, reportUncached } from './availabilityReports';
 
 const HASH = 'A'.repeat(40);
@@ -51,6 +52,9 @@ it('says nothing of what DMM keeps no table for, or has no IMDb title for', asyn
 		await reportUncached({ ...release, provider, id: 'x' }, post);
 	}
 	await reportCached({ ...release, provider: 'rd', id: 'rd:X', imdbId: 'anime:x' }, post);
+	// Nor of the demo library.
+	await reportCached({ ...release, provider: 'rd', id: 'rd:X', token: DEMO_KEY }, post);
+	await reportUncached({ ...release, provider: 'rd', id: 'rd:X', token: DEMO_KEY }, post);
 	expect(api.token).not.toHaveBeenCalled();
 	expect(post).not.toHaveBeenCalled();
 });
