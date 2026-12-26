@@ -252,3 +252,40 @@ it('calls the platform fetch on its own, which a browser refuses as anyone\'s me
 	expect(receivers.length).toBeGreaterThan(0);
 	expect(receivers.every((receiver) => receiver === undefined)).toBe(true);
 });
+
+describe('what is learned of a row', () => {
+	it('asks once for the copies transfers left on Real-Debrid, and only for an account that can use them', async () => {
+		const other = 'b'.repeat(40);
+		const routes: Parameters<typeof server>[0] = [['/api/torrents/movie', () => answer(200, { results: [row(HASH, 'Big Buck Bunny 1080p'), row(other, 'Big Buck Bunny 720p')] })]];
+		const asked: string[][] = [];
+		const transferred = async (hashes: readonly string[]) => (asked.push([...hashes]), new Map([[HASH, 'c'.repeat(40)]]));
+		const found = search(movie, server(routes).fetcher, { keys: async () => ({ rd: 'k', tb: 'k' }), transferred });
+		await found.start();
+		expect(asked).toEqual([[HASH, other]]);
+		expect(found.state.rows.find((r) => r.hash === HASH)).toMatchObject({ tbTransferred: true, tbTransferredHash: 'c'.repeat(40) });
+		expect(found.state.rows.find((r) => r.hash === other)?.tbTransferred).toBeUndefined();
+		await search(movie, server(routes).fetcher, { transferred }).start();
+		expect(asked).toHaveLength(1);
+		const failing = search(movie, server(routes).fetcher, { keys: async () => ({ rd: 'k', tb: 'k' }), transferred: async () => { throw new Error('down'); } });
+		await failing.start();
+		expect(failing.state.settled).toBe(true);
+	});
+
+	it('dates a check\'s answer, and leaves the other rows untouched by a note', async () => {
+		const { fetcher } = server([['/api/torrents/movie', () => answer(200, { results: [row(HASH, 'Big Buck Bunny 1080p'), row('b'.repeat(40), 'Big Buck Bunny 720p')] })]]);
+		const found = search(movie, fetcher);
+		await found.start();
+		found.mark(HASH, 'rd', false);
+		const [first, second] = found.state.rows;
+		expect(first.cacheChecks?.rd).toMatchObject({ state: 'miss', at: expect.any(Number) });
+		found.note(new Map([[HASH, { trackerStats: { seeders: 1, leechers: 0, downloads: 0, hasActivity: false } }]]));
+		expect(found.state.rows[0].trackerStats?.seeders).toBe(1);
+		expect(found.state.rows[1]).toBe(second);
+	});
+
+	it('asks DMM for a show\'s specials as season 0', async () => {
+		const { asked, fetcher } = server([['/api/torrents/tv', () => answer(200, { results: [] })]]);
+		await search({ ...season, season: 0 }, fetcher).start();
+		expect(new URL(asked[0]).searchParams.get('seasonNum')).toBe('0');
+	});
+});
