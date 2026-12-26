@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('expo-secure-store', () => ({}));
+import { mayTakeOut, moment } from './addTurns';
 import { cachedAdd } from './cachedAdd';
 import type { ProviderId } from './model';
 import dlMiss from './test/fixtures/dl-seedbox-add-not-cached-2026-11-04.json';
+import { addMagnet } from './providerApi';
 import tbMiss from './test/fixtures/tb-createtorrent-not-cached-404-2026-12-12.json';
 
 const HASH = 'a'.repeat(40);
@@ -73,6 +75,18 @@ describe('an instant add', () => {
 		expect([there, service.rows]).toEqual([1, []]);
 	});
 
+	it.each([
+		['a cached-only add', () => addMagnet('ad', 'token', HASH, undefined, { cachedOnly: true })],
+		['an add of a run', () => add('ad')],
+	])('claims a transfer that was there for a moment only, so whoever made it leaves it: %s', async (what, press) => {
+		const id = what === 'an add of a run' ? '901' : '902';
+		const listedAt = moment();
+		provider([{ id, hash: HASH, ready: true }], true);
+		expect(mayTakeOut('ad', HASH, `ad:${id}`, listedAt)).toBe(true);
+		await press();
+		expect(mayTakeOut('ad', HASH, `ad:${id}`, listedAt)).toBe(false);
+	});
+
 	it('keeps what is ready', async () => {
 		const service = provider([], true);
 		expect(await add('rd')).toBe('added');
@@ -94,12 +108,19 @@ describe('an instant add', () => {
 	});
 
 	it('gives the torrent time to be ready, and does not take a failed look for a miss', async () => {
-		const service = provider([], true, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 1 && asked < 4 ? [429, { error: 'too_many_requests' }] : null));
+		const service = provider([], true, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 1 && asked < 4 ? [503, { error: 'service_unavailable' }] : null));
 		expect(await add('rd')).toBe('added');
 		expect(service.rows).toHaveLength(1);
-		const blind = provider([], true, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 1 ? [429, { error: 'too_many_requests' }] : null));
+		const blind = provider([], true, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 1 ? [503, { error: 'service_unavailable' }] : null));
 		expect(await add('rd')).toBe('paused');
 		expect(blind.rows).toEqual([]);
+	});
+
+	it('stops looking at the first rate limit, and takes the release out again', async () => {
+		const service = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 2 && asked < 8 ? [429, { error: 'too_many_requests' }] : null));
+		expect(await add('rd')).toBe('paused');
+		expect(service.count('GET /torrents/info')).toBe(3);
+		expect(service.rows).toEqual([]);
 	});
 
 	it('does two adds of one release after another, so a check cannot take out what was kept', async () => {
@@ -118,13 +139,13 @@ describe('an instant add', () => {
 	});
 
 	it('goes by the answers it got, when the last look failed', async () => {
-		const service = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked === 7 ? [429, { error: 'too_many_requests' }] : null));
+		const service = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked === 7 ? [503, { error: 'service_unavailable' }] : null));
 		expect(await add('rd')).toBe('uncached');
 		expect(service.rows).toEqual([]);
 	});
 
-	it('takes one look and then refusals for no answer', async () => {
-		const service = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 2 ? [429, { error: 'too_many_requests' }] : null));
+	it('takes one look and then failures for no answer', async () => {
+		const service = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 2 ? [503, { error: 'service_unavailable' }] : null));
 		expect(await add('rd')).toBe('paused');
 		expect(service.rows).toEqual([]);
 		const refused = provider([], false, (path, asked) => (path.startsWith('GET /torrents/info') && asked > 2 ? [401, { error: 'bad_token' }] : null));
