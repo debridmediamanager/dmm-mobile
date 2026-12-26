@@ -170,16 +170,17 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	const ask = useAsk();
 	useSyncExternalStore(webPrefs.subscribe, webPrefs.getVersion);
 	const [part, setPart] = useState<ReleasePart>(episode ?? null);
-	const [query, setQuery] = useState(() => webPrefs.get('defaultTorrentsFilter'));
+	const [query, setQuery] = useState(() => startingQuery(target, Number(facts.year)));
 	const typed = useDeferredValue(query);
 	const [bestFirst, setBestFirst] = useState(true);
 	const [sheet, setSheet] = useState<{ title: string; detail?: string; actions: SheetAction[] } | null>(null);
+	const [info, setInfo] = useState<{ row: SearchResult; notes: string } | null>(null);
 	const [busy, setBusy] = useState<Record<string, string>>({});
 	const [unsure, setUnsure] = useState(false);
 
 	const search = useMemo(() => {
 		searchToken.identities = searchLogins.identities;
-		return new ReleaseSearch(target, { keys: searchLogins.keys, sponsor: async () => (await sponsor?.token()) ?? null });
+		return new ReleaseSearch(target, { keys: searchLogins.keys, sponsor: async () => (await sponsor?.token()) ?? null, transferred });
 	}, [searchLogins, sponsor, target]);
 	const state = useSyncExternalStore(search.subscribe, search.getState);
 	const [unavailable, setUnavailable] = useState(false);
@@ -199,6 +200,21 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			search.stop();
 		};
 	}, [episode, search]);
+
+	// Seeders DMM has on file, for what no service has ready. Never beside a search: they share one limit.
+	const withStats = webPrefs.on('includeTrackerStats') && Boolean(target.imdbId);
+	const statsAsked = useRef(new Set<string>());
+	useEffect(() => {
+		if (!withStats || !state.settled) return;
+		const wanted = search.getState().rows.filter((row) => !row.trackerStats && !statsAsked.current.has(row.hash) && !PROVIDERS.some((provider) => availableOn(row, provider))).map((row) => row.hash);
+		if (!wanted.length) return;
+		const controller = new AbortController();
+		void storedStats(wanted, target.imdbId, (stats, batch) => {
+			batch.forEach((hash) => statsAsked.current.add(hash));
+			search.note(new Map([...stats].map(([hash, trackerStats]) => [hash, { trackerStats }])));
+		}, { signal: controller.signal });
+		return () => controller.abort();
+	}, [search, state.settled, target.imdbId, withStats]);
 
 	const reader = useMemo(() => (target.kind === 'season' ? createTvEpisodeReader({ season: target.season, episodeCounts: target.episodeCounts, seasonCount: target.seasonCount, anime: target.anime }) : null), [target]);
 	const bestMatch = webPrefs.get('bestMatch').trim();
@@ -260,6 +276,10 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 	const held = useMemo(() => heldByHash(snapshot.items), [snapshot.items]);
 	const latest = useRef(held);
 	latest.current = held;
+	const expected = facts.episodeCount || state.animeEpisodes?.episodes.at(-1)?.episode || 0;
+	// Counted once the answers are in: every one of them would filter the whole list again.
+	const byVideos = useMemo(() => !state.settled ? [] : videoChips(target, expected).map((chip) => ({ ...chip, count: rowsFor(hasVideos(typed, chip.query) ? typed : toggleVideos(typed, chip.query)).length })).filter((chip) => chip.count || hasVideos(typed, chip.query)), [expected, rowsFor, state.settled, target, typed]);
+	const byWord = useMemo(() => wordChips(target, facts), [facts, target]);
 	const copyOn = (row: SearchResult, provider: ProviderId) => held.get(row.hash.toLowerCase())?.find((item) => item.provider === provider);
 
 	const working = async (row: SearchResult, label: string, title: string, work: () => Promise<void>) => {
@@ -285,8 +305,8 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		return true;
 	};
 	/** Adds the release when the library lacks it, then opens its video. */
-	const play = (row: SearchResult, provider: ProviderId, name?: string) =>
-		working(row, 'Opening…', `Could not play from ${PROVIDER_META[provider].label}`, async () => {
+	const play = (row: SearchResult, provider: ProviderId, name?: string, listed = row) =>
+		working(listed, 'Opening…', `Could not play from ${PROVIDER_META[provider].label}`, async () => {
 			const find = () => latest.current.get(row.hash.toLowerCase())?.find((item) => item.provider === provider);
 			let item: LibraryItem | undefined = find();
 			if (!item && !(await add(row, provider, true))) return;
@@ -407,6 +427,24 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			setRun(null);
 		}
 	};
+	/** A check's other half where Settings asks for tracker stats: who shares what the service does not hold. */
+	const countSeeders = async (row: SearchResult): Promise<string> => {
+		if (!webPrefs.on('includeTrackerStats') || PROVIDERS.some((provider) => provider !== 'rd' && provider !== 'ad' && provider !== 'dl' && availableOn(row, provider))) return '';
+		const found = await seeders(row.hash).catch(() => null);
+		if (!found) return '';
+		search.note(new Map([[row.hash.toLowerCase(), { trackerStats: toStats(found) }]]));
+		return `${found.seeders} seeding, ${found.leechers} downloading`;
+	};
+	/** Adds the best film a service has ready, and only if it is: nothing is left downloading (DMM web's Instant RD). */
+	const addBest = (row: SearchResult, provider: ProviderId) => void working(row, 'Adding…', `Could not add it to ${PROVIDER_META[provider].label}`, async () => {
+		if (addRuns.busy(provider)) throw new Error(RUN_BUSY);
+		if (!(await clearedToAdd(provider, await providerToken(provider), row.hash))) return;
+		const outcome = await addCached(provider, row.hash);
+		const { label } = PROVIDER_META[provider];
+		if (outcome === 'paused') throw new Error(`${label} is not taking adds right now. Try again in a few minutes.`);
+		search.mark(row.hash, provider, outcome === 'added');
+		Alert.alert(outcome === 'added' ? `Added to ${label}` : `Not cached on ${label} after all`, outcome === 'added' ? row.title : 'Nothing was kept. Quick actions offers the next one now.');
+	});
 	const quick = () => {
 		const actions: SheetAction[] = [];
 		// A dub nobody asked for is not picked on the person's behalf.
@@ -418,6 +456,8 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 		}
 		if (target.kind === 'movie') {
 			for (const provider of providers.filter(hasCache)) {
+				const add = listed.find((row) => availableOn(row, provider) && !archiveOn(row, provider));
+				if (add && !copyOn(add, provider)) actions.push({ label: `Add the best to ${PROVIDER_META[provider].label}`, onPress: () => addBest(add, provider) });
 				const first = listed.find((row) => castable(row, provider));
 				if (first) actions.push({ label: `Cast the best from ${castName(provider)}`, onPress: () => void working(first, 'Casting…', 'Could not cast', castable(first, provider)!) });
 			}
@@ -433,14 +473,23 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			}
 		}
 		for (const provider of (['rd', 'ad', 'dl'] as const).filter((each) => connected[each] && shown.some((row) => !availableOn(row, each)))) actions.push({ label: `Check all listed on ${PROVIDER_META[provider].label}`, onPress: () => void checkListed(provider) });
-		setSheet({ title: 'Quick actions', detail: actions.length ? `${shown.length} listed releases` : 'Nothing listed is cached on your services.', actions });
+		const detail = actions.length ? `${shown.length} listed releases` : 'Nothing listed is cached on your services.';
+		if (target.imdbId && target.kind !== 'anime') actions.push({ label: 'Open in Stremio', onPress: () => openStremio(target.kind === 'season' ? getStremioDetailUrl(target.imdbId, { season: target.season, episode: typeof part === 'number' ? part : 1 }) : getStremioDetailUrl(target.imdbId)) });
+		setSheet({ title: 'Quick actions', detail, actions });
 	};
 	const open = useRef<(row: SearchResult) => void>(() => undefined);
 	open.current = (row) => {
 		const player = providers.find((provider) => copyOn(row, provider)?.status === 'finished') ?? playsOn(row, connected);
+		const notes = cacheNotes(row, providers, Date.now());
 		const actions: SheetAction[] = [];
 		if (player) actions.push({ label: `${copyOn(row, player) ? 'Play' : 'Add and play'} from ${PROVIDER_META[player].label}`, onPress: () => void play(row, player) });
 		if (player && videosOf(row).length > 1) actions.push({ label: `Files (${videosOf(row).length})`, onPress: () => chooseFile(row, player) });
+		const moved = connected.rd ? movedCopy(row) : null;
+		if (moved) {
+			const there = copyOn(moved, 'rd');
+			if (there?.status === 'finished') actions.push({ label: 'Play the Real-Debrid copy', onPress: () => void play(moved, 'rd', undefined, row) });
+			else if (!there) actions.push({ label: 'Add the Real-Debrid copy · cached', onPress: () => void working(row, 'Adding…', 'Could not add it to Real-Debrid', async () => void (await add(moved, 'rd'))) });
+		}
 		for (const provider of providers) {
 			const { label } = PROVIDER_META[provider];
 			const copy = copyOn(row, provider);
@@ -450,7 +499,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 					destructive: true,
 					onPress: () => Alert.alert(`Remove from ${label}?`, row.title, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void working(row, 'Removing…', `Could not remove it from ${label}`, () => remove(provider, copy.id)) }]),
 				});
-			} else actions.push({ label: `Add to ${label}${availableOn(row, provider) ? ' · cached' : ''}`, onPress: () => void working(row, 'Adding…', `Could not add it to ${label}`, async () => void (await add(row, provider))) });
+			} else actions.push({ label: `Add to ${label}${availableOn(row, provider) ? (archiveOn(row, provider) ? ' · cached archive' : ' · cached') : ''}`, onPress: () => void working(row, 'Adding…', `Could not add it to ${label}`, async () => void (await add(row, provider))) });
 		}
 		for (const provider of providers.filter(hasCache)) {
 			const send = castable(row, provider);
@@ -464,17 +513,19 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				const outcome = await addCached(provider, row.hash, false);
 				if (outcome === 'paused') throw new Error(`${label} is not taking adds right now. Try again in a few minutes.`);
 				search.mark(row.hash, provider, outcome === 'added');
-				Alert.alert(outcome === 'added' ? `Cached on ${label}` : `Not cached on ${label}`, row.title);
+				const shared = outcome === 'added' ? '' : await countSeeders(row);
+				Alert.alert(outcome === 'added' ? `Cached on ${label}` : `Not cached on ${label}`, [shared, row.title].filter(Boolean).join('\n'));
 			}) });
 		}
 		if (!PROVIDERS.some((provider) => availableOn(row, provider))) actions.push({ label: 'Count seeders', onPress: () => void working(row, 'Asking the trackers…', 'Could not count seeders', async () => {
 			const found = await seeders(row.hash);
+			search.note(new Map([[row.hash.toLowerCase(), { trackerStats: toStats(found) }]]));
 			Alert.alert(`${found.seeders} seeding, ${found.leechers} downloading`, row.title);
 		}) });
 		if (target.imdbId && connected.rd && !copyOn(row, 'rd') && !row.rdAvailable) {
 			const input = { hash: row.hash, imdbId: target.imdbId, title: row.title, sizeBytes: row.fileSize ? Math.round(row.fileSize * 1024 * 1024) : undefined };
 			const returnPath = target.kind === 'season' ? `/show/${target.imdbId}/${target.season}` : target.kind === 'movie' ? `/movie/${target.imdbId}` : undefined;
-			if (connected.tb && row.tbAvailable) {
+			if (connected.tb && row.tbAvailable && !row.tbTransferred) {
 				actions.push({ label: SEND_LABEL, onPress: () => void working(row, 'Sending…', 'Could not send it to Real-Debrid', async () => {
 					const outcome = await send({ ...input, returnPath });
 					Alert.alert(outcome === 'done' ? 'In your Real-Debrid library' : 'Transfer started', outcome === 'done' ? row.title : 'Follow it under Browse, Transfers.');
@@ -485,9 +536,10 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				Alert.alert(filed.delivered ? 'In your Real-Debrid library' : 'Requested', row.title);
 			}) }]) });
 		}
+		actions.push({ label: 'Release info', onPress: () => setInfo({ row, notes }) });
 		if (!Platform.isTV) actions.push({ label: 'Share magnet', onPress: () => void Share.share({ message: magnetForHash(row.hash, row.title) }).catch(() => undefined) });
 		if (providers.length) actions.push({ label: 'Report', onPress: () => report(row) });
-		setSheet({ title: row.title, detail: sizeLine(row, target, facts.episodeCount), actions });
+		setSheet({ title: row.title, detail: [sizeLine(row, target, facts.episodeCount), notes].filter(Boolean).join('\n'), actions });
 	};
 	const openRow = useCallback((row: SearchResult) => open.current(row), []);
 
@@ -543,7 +595,7 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 			) : null}
 			<View style={{ paddingHorizontal: PADDING }}><SearchField accessibilityLabel="Filter releases" placeholder="Filter: 1080p, hevc, -cam" value={query} onChangeText={(text) => setQuery(text.toLowerCase())} /></View>
 			<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: PADDING }}>
-				{shown.length && providers.length ? <FilterButton label="Quick actions" active={false} onPress={quick} /> : null}
+				{(shown.length && providers.length) || (target.imdbId && target.kind !== 'anime') ? <FilterButton label="Quick actions" active={false} onPress={quick} /> : null}
 				{bestMatch ? <FilterButton label="Best match" active={bestFirst} onPress={() => setBestFirst(!bestFirst)} /> : null}
 				{[...providers.filter(hasCache).map((provider) => [`is:${provider}`, `${SHORT[provider]} cached`]), ...(providers.length > 1 ? [['is:cached', 'Any cached']] : [])].map(([token, label]) => <FilterButton key={token} label={label} active={hasAvailabilityToken(query, token)} onPress={() => setQuery(toggleAvailabilityToken(query, token))} />)}
 				{RESOLUTIONS.map((resolution) => <FilterButton key={resolution} label={resolution} active={hasResolutionToken(query, resolution)} onPress={() => setQuery(toggleResolutionToken(query, resolution))} />)}
@@ -554,6 +606,8 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				{languageChip('audio', 'Audio')}
 				{languageChip('subs', 'Subtitles')}
 				{hasTrackToken(query, 'audio') || hasTrackToken(query, 'subs') ? <FilterButton label="Include unknown" active={unsure} onPress={() => setUnsure(!unsure)} /> : null}
+				{byVideos.map((chip) => <FilterButton key={chip.label} label={`${chip.label} ${chip.count}`} accessibilityLabel={`${chip.label}, ${chip.count} releases`} active={hasVideos(query, chip.query)} onPress={() => setQuery(toggleVideos(query, chip.query))} />)}
+				{byWord.map((chip) => <FilterButton key={chip.label} label={chip.label} active={hasWord(query, chip.query)} onPress={() => setQuery(toggleWord(query, chip.query))} />)}
 				{webPrefs.on('showMassReportButtons') && query.trim() && shown.length ? <FilterButton label="Report listed" active={false} onPress={reportShown} /> : null}
 			</ScrollView>
 			<View style={[styles.row, { gap: 8, paddingHorizontal: PADDING }]}>
@@ -579,13 +633,14 @@ function Results({ target, facts, episode }: { target: ReleaseTarget; facts: Sho
 				initialNumToRender={12}
 				windowSize={9}
 				contentContainerStyle={{ paddingBottom: 24 }}
-				renderItem={({ item }) => <ReleaseRow row={item} line={sizeLine(item, target, facts.episodeCount)} audio={webPrefs.on('showAudioFlags') ? audio.get(item.hash.toLowerCase()) : undefined} subs={webPrefs.on('showSubtitleFlags') ? subs.get(item.hash.toLowerCase()) : undefined} providers={providers} held={held.get(item.hash.toLowerCase())} busy={busy[item.hash]} onOpen={openRow} />}
+				renderItem={({ item }) => <ReleaseRow row={item} line={[sizeLine(item, target, facts.episodeCount), seedLine(item), connected.rd && item.tbTransferred && !item.rdAvailable ? 'on Real-Debrid under another name' : ''].filter(Boolean).join(' · ')} audio={webPrefs.on('showAudioFlags') ? audio.get(item.hash.toLowerCase()) : undefined} subs={webPrefs.on('showSubtitleFlags') ? subs.get(item.hash.toLowerCase()) : undefined} providers={providers} held={held.get(item.hash.toLowerCase())} busy={busy[item.hash]} onOpen={openRow} />}
 				ListEmptyComponent={state.settled && !state.error ? <EmptyState title={state.rows.length ? 'No release matches' : 'No releases yet'} detail={state.rows.length ? 'Clear the filter, or pick another episode.' : target.kind === 'anime' ? 'DMM has found none of this anime so far.' : 'DMM has been asked to look for this title. Come back in a while.'} /> : undefined}
 				ListFooterComponent={state.settled && state.hasMore ? (
 					<Pressable accessibilityRole="button" accessibilityLabel="Show more releases" onPress={() => void search.more(part)} style={[styles.outlineButton, { borderColor: theme.accent, margin: PADDING }]}><Text style={[styles.outlineButtonText, { color: theme.accent }]}>Show more</Text></Pressable>
 				) : undefined}
 			/>
 			{sheet ? <ActionSheet {...sheet} onClose={() => setSheet(null)} /> : null}
+			{info ? <ReleaseInfo row={info.row} size={sizeLine(info.row, target, facts.episodeCount)} notes={info.notes} identity={searchLogins.identities()[0]} onClose={() => setInfo(null)} /> : null}
 		</>
 	);
 }
@@ -601,7 +656,7 @@ const ReleaseRow = memo(function ReleaseRow({ row, line, audio, subs, providers,
 	const cached = providers.filter((provider) => availableOn(row, provider));
 	const mine = providers.filter((provider) => held?.some((item) => item.provider === provider));
 	const spoken = [audio && languagesOf(audio), subs && languagesOf(subs) && `subs ${languagesOf(subs)}`].filter(Boolean).join(' · ');
-	const label = [row.title, line, cached.length ? `cached on ${cached.map((provider) => PROVIDER_META[provider].label).join(', ')}` : 'not known to be cached', mine.length ? `in your library on ${mine.map((provider) => PROVIDER_META[provider].label).join(', ')}` : '', row.program ? `contains a program: ${row.program.name}` : '', busy].filter(Boolean).join(', ');
+	const label = [row.title, line, cached.length ? `cached on ${cached.map((provider) => `${PROVIDER_META[provider].label}${archiveOn(row, provider) ? ' as an archive' : ''}`).join(', ')}` : 'not known to be cached', mine.length ? `in your library on ${mine.map((provider) => PROVIDER_META[provider].label).join(', ')}` : '', row.program ? `contains a program: ${row.program.name}` : '', busy].filter(Boolean).join(', ');
 	return (
 		<Pressable accessibilityRole="button" accessibilityLabel={label} disabled={Boolean(busy)} onPress={() => onOpen(row)} style={({ pressed, focused }) => ({ gap: 4, paddingHorizontal: PADDING, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.border, backgroundColor: pressed || focused ? theme.surface : 'transparent' })}>
 			<Text numberOfLines={3} style={{ color: theme.text, fontSize: 14, lineHeight: 19 }}>{row.title}</Text>
@@ -609,7 +664,7 @@ const ReleaseRow = memo(function ReleaseRow({ row, line, audio, subs, providers,
 				{providers.filter((provider) => cached.includes(provider) || mine.includes(provider)).map((provider) => (
 					<View key={provider} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: PROVIDER_META[provider].color, borderRadius: 4, paddingHorizontal: 4 }}>
 						{mine.includes(provider) ? <Icon name="check" size={11} color={provider === 'tb' || provider === 'pm' ? '#fff' : '#111827'} /> : null}
-						<Text style={{ fontSize: 10.5, fontWeight: '800', color: provider === 'tb' || provider === 'pm' ? '#fff' : '#111827' }}>{SHORT[provider]}</Text>
+						<Text style={{ fontSize: 10.5, fontWeight: '800', color: provider === 'tb' || provider === 'pm' ? '#fff' : '#111827' }}>{SHORT[provider]}{archiveOn(row, provider) ? ' archive' : ''}</Text>
 					</View>
 				))}
 				{row.program ? <Text numberOfLines={1} style={{ color: theme.danger, fontSize: 12.5 }}>Contains a program: {row.program.name}</Text> : null}
