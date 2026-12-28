@@ -1,0 +1,2 @@
+A big TorBox library no longer crashes the app after you connect it.
+New Movies and Shows pages: browse what is trending and popular, opened from Home.

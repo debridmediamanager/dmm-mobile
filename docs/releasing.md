@@ -96,6 +96,11 @@ changed Android's fingerprint, which already differed from `v1.3.0` since the VL
 2026-12-18, so Android fixes for 1.3.0 go out from a branch off `v1.3.0`. The workflow still exports iOS
 manifests, which no Apple build requests. Ship every iOS and tvOS change as a build.
 
+1.3.1 (versionCode 8, 2026-12-28, Android only) was built from the branch `release/1.3`, not from `main`: 1.3.0 plus
+what its over-the-air updates 2 and 3 already sent (the TorBox out-of-memory fixes, Movies and Shows), so that a new
+install has them from its first start. Fixes for 1.3.0 and 1.3.1 go out from that branch. The next Android release from
+`main` needs a version above 1.3.1 and a versionCode above 8, though `app.json` here still says 1.3.0 and 7.
+
 A binary runs its own code until an update newer than the build itself is
 published: updates are ordered by date, so one published before the build is
 ignored. Builds of older versions keep the last update published for their version. To
