@@ -120,6 +120,12 @@ app's first App Store version.
   Jumping far into a film plays again in about a second.
   A file your device cannot decode says why, with Open in another app.
   ```
+- 1.3.1 (Android only; the same text is `fastlane/metadata/android/en-US/changelogs/8.txt`):
+
+  ```text
+  A big TorBox library no longer crashes the app after you connect it.
+  New Movies and Shows pages: browse what is trending and popular, opened from Home.
+  ```
 
 ## Screenshots and previews
 
