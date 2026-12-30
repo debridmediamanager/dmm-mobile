@@ -245,6 +245,15 @@ no `EXUpdates*` keys in `Expo.plist`, no `updates` in `EXConstants.bundle/app.co
 Build with the archive steps above. `npx expo run:ios --unstable-rebundle` writes the embedded config without
 `ios/.xcode.env` and so puts the update URL back; never ship from it.
 
+Build 10 (2026-12-31) replaces build 9, which was never uploaded. The privacy policy, on the site and in App Store
+Connect, had described Search and signed-in title pages as part of every app through all four reviews, while the notes
+said Apple builds have neither. The typed demo key was a way in the build 9 notes did not mention. Both platforms carried
+the push entitlement and a Face ID text nothing uses, and Apple TV declared .torrent files it cannot import
+(`plugins/withoutUnusedAppleCapabilities.js`; `qa/check-apple-app.sh` fails on build 9 and passes on build 10). The
+screenshots showed a fixture no reviewer could open; the new ones are plain simulator captures of the demo library.
+Before each submission compare the notes with the app, the description, the screenshots, both copies of the privacy
+policy, /support and /apple. None of this is confirmed as Apple's reason.
+
 ### If review cites guideline 5.2.3
 
 Apple rejects apps that "facilitate illegal file sharing". The notes in
