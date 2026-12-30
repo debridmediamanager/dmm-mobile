@@ -12,6 +12,14 @@ export const DEMO_KEY = 'dmmdemo';
 
 export const isDemoToken = (token: string | undefined): boolean => token?.trim().toLowerCase() === DEMO_KEY;
 
+/**
+ * Why a key typed into a service's field is refused before that service is asked, or null. On iPhone, iPad and Apple TV
+ * the demo opens only from its button, which everyone sees on Sign in: a key that has to be known would be a hidden way
+ * in (App Review guideline 2.5.19). Google Play's review signs in with the key (docs/store/review.md), so Android takes it.
+ */
+export const typedKeyRefusal = (os: string, token: string): string | null =>
+	os === 'ios' && isDemoToken(token) ? 'That is not an API key. To look around without an account, use “Try the demo library” on Sign in.' : null;
+
 const MB = 1024 ** 2;
 const ARCHIVE = 'https://archive.org/download';
 const TOS_SUBS = 'https://download.blender.org/demo/movies/ToS/subtitles';

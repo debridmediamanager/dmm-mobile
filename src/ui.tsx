@@ -7,6 +7,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { startDeviceLogin, supportsDeviceLogin, waitForApproval, type DeviceLogin, type StoredCredential } from './auth';
 import type { LibraryItem, MediaType, ProviderId } from './model';
 import { PROVIDER_META, statusLabel } from './model';
+import { typedKeyRefusal } from './demo';
 import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvLink';
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
@@ -493,6 +494,8 @@ export function CredentialInput({
 	const meta = PROVIDER_META[provider];
 	const submit = async () => {
 		setLocalError('');
+		const refusal = typedKeyRefusal(Platform.OS, token);
+		if (refusal) return setLocalError(refusal);
 		try {
 			await onConnect(token);
 			setToken('');

@@ -43,7 +43,7 @@
         ],
         "LSSupportsOpeningDocumentsInPlace": false
       },
-      "buildNumber": "9",
+      "buildNumber": "10",
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -85,7 +85,12 @@
       ]
     },
     "plugins": [
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       "expo-status-bar",
       [
         "expo-font",
@@ -124,7 +129,8 @@
       "./plugins/withPictureInPicture",
       "./plugins/withCleartextTraffic",
       "./plugins/withoutDependencyInfo",
-      "./plugins/withoutAppleUpdates"
+      "./plugins/withoutAppleUpdates",
+      "./plugins/withoutUnusedAppleCapabilities"
     ],
     "updates": {
       "url": "https://ota.debridmediamanager.com/manifest",
