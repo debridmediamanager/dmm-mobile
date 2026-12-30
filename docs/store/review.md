@@ -39,9 +39,10 @@ Thank you for reviewing DMM Mobile again. No message has named the feature that 
 
 WHAT WAS WRONG AND IS FIXED
 1. Our privacy policy said Search sends queries to our server and opens results signed in on our website. That is the Android app only. The policy now says so, and describes what this app sends.
-2. The demo also opened by typing a key into any API key field. In build 10 only the visible button opens it.
-3. Earlier builds declared things they never used: an update module and its server address, push notifications, Face ID, and .torrent files on Apple TV. All are removed.
-4. The screenshots showed sample files you could not open. The new ones show the demo library.
+2. The demo also opened by typing a key into any API key field. It can no longer be typed; the visible button starts the demo.
+3. Version 1.2.0 checked our server for over-the-air updates. Later builds did not, but still contained the update module. Builds also declared push notifications, Face ID and, on Apple TV, .torrent files without using them. All are removed.
+4. If the demo was open when the last account was disconnected, Trakt or Simkl stayed linked although Settings no longer showed them. They are now unlinked.
+5. The screenshots showed sample files you could not open. The new ones show the demo library.
 
 LIVE ACCOUNT
 Use the Real-Debrid API token in Sign-In Information. iPhone and iPad: on Sign in, paste it under Real-Debrid and tap Save key. Apple TV: choose "Enter an API key instead" first. The library holds four openly licensed Blender films.
@@ -52,16 +53,16 @@ WHAT THE APP DOES
 It lists and plays files in the user's own Real-Debrid, AllDebrid, TorBox, Premiumize, Offcloud or Debrid-Link account. It hosts nothing, sells nothing and has no peer-to-peer client.
 - Sign in by code on the service's site or by API key; on Apple TV also by QR code from a phone signed in on our site.
 - Library: titles or transfers, search within the library, filters, sort, bulk delete, reinsert, duplicates.
-- Add (+): magnet links, info hashes, .torrent files (iPhone, iPad) and, on TorBox, web links. The service does the transfer. The app also opens magnet: links.
+- Add (+): magnet links, info hashes, .torrent files (iPhone, iPad) and, on TorBox, web links; several at once is fine. The service does the transfer. Magnet links from other apps open here.
 - Player: subtitles, audio, chapters, speed, delays, sleep timer, other copies, next episode; or another player app.
 - iPhone, iPad: share magnet, file or hash list links (a hash list opens on our site), back up and restore, local episode alerts.
-- Trakt or Simkl, connected in Settings: watch history, the user's lists and Calendar. These can show titles the user does not have, with details but nothing to play or download. A Trakt login saved on our site is used automatically.
-- Long press: a Home poster, an episode, a Calendar entry or a Library item shows more actions or selects it.
+- Trakt or Simkl, connected in Settings: watch history, lists the user made or liked, and Calendar. These can show titles the user does not have, with details but nothing to play or download. A Trakt login saved on our site is used automatically.
+- Long press: a Home poster, an episode or its watched box, a Calendar entry or a Library item shows more actions or selects it.
 - Logins and settings sync through debridmediamanager.com, or the user's own server set in Accounts.
-Some actions depend on the service: file selection is Real-Debrid only, web links TorBox only. No feature is switched on or off remotely.
+Some actions depend on the service: file selection is Real-Debrid only; TorBox also lists the account's web and Usenet downloads; restoring only cached items is TorBox and AllDebrid. No feature is switched on or off remotely.
 
 NOT IN THIS APP
-Our website and Android app also have title search and a catalogue where releases can be found and added. This app has no such screen. Its links to our site are Privacy policy, Help and support, and shared hash lists; those pages link to our home page.
+Our website and Android app also have title search and a catalogue where releases can be found and added. This app has no such screen. Its links to our site are Privacy policy, Help and support, shared hash lists and, on Apple TV, the phone sign-in page; the site links to its home page.
 
 TO TEST
 1. Open Tears of Steel, play 30 seconds in the built-in player, return Home: Continue Watching.

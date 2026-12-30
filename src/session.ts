@@ -273,8 +273,9 @@ export class LibrarySession {
 		this.failures.delete(provider);
 		this.loading.delete(provider);
 		this.notify();
-		// Signed out of everything: whoever signs in next must not inherit this Trakt or Simkl login.
-		if (!Object.values(this.tokens).some(Boolean)) {
+		// Signed out of everything: whoever signs in next must not inherit this Trakt or Simkl login. The demo left on its own
+		// counts too: Settings shows no tracker beside it, so one still syncing could not be seen or disconnected.
+		if (!Object.values(this.tokens).some((token) => token && !isDemoToken(token))) {
 			void this.trakt?.forget();
 			void this.simkl?.disconnect();
 		}
