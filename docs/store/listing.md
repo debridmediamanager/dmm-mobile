@@ -10,7 +10,7 @@ and tvOS on December 11, 2026. Both Apple drafts use the same English copy.
 | Developer / seller | Ben Adrian Sarmiento |
 | Privacy policy | https://debridmediamanager.com/privacy |
 | Support | https://debridmediamanager.com/support |
-| Marketing site | https://debridmediamanager.com |
+| Marketing site | App Store: https://debridmediamanager.com/apple. Google Play: https://debridmediamanager.com |
 | Contact email | support@debridmediamanager.com |
 | Category | App Store: Utilities (secondary Entertainment). Google Play: Tools |
 | Price | Free, no in-app purchases, no ads |
@@ -256,6 +256,6 @@ shipped them, with their push, wake-lock, install-referrer and launcher-badge pe
 exact-alarm permission.
 Picture in picture (1.2.0) is the main activity's `supportsPictureInPicture` attribute: no permission, no foreground
 service and no Play declaration.
-The App Store build has no push entitlement.
+The App Store builds have no push entitlement since build 10; builds 1 to 9 carried one that nothing used.
 
 **App access:** see `review.md`.

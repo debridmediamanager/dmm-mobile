@@ -8,7 +8,7 @@ vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }));
 import { playbackKey } from './playback';
 import { groupTitles } from './titles';
 import { historyFor, libraryHistory, TRACKERS } from './watched';
-import { demoIdentification, DEMO_KEY, resetDemo, withDemo } from './demo';
+import { demoIdentification, DEMO_KEY, resetDemo, typedKeyRefusal, withDemo } from './demo';
 import type { ProviderId } from './model';
 import { LibrarySession, type SessionApi } from './session';
 import type { CredentialStorage } from './storage';
@@ -41,6 +41,13 @@ describe('the demo library reviewers sign in with', () => {
 		expect(items.map((item) => item.title)).toEqual(['Tears of Steel (2012) 1080p', 'Sintel (2010) 2K', 'Big Buck Bunny (2008) 720p', 'Cosmos Laundromat (2015)']);
 		expect(dmm.restore).not.toHaveBeenCalled();
 		expect(dmm.save).not.toHaveBeenCalled();
+	});
+
+	it('opens only from its button on Apple platforms, where a key to know would be a hidden way in', () => {
+		expect(typedKeyRefusal('ios', ` ${DEMO_KEY.toUpperCase()} `)).toContain('Try the demo library');
+		expect(typedKeyRefusal('ios', 'a-real-key')).toBeNull();
+		// Google Play's review types it (docs/store/review.md).
+		expect(typedKeyRefusal('android', DEMO_KEY)).toBeNull();
 	});
 
 	it('plays a real file and refuses the one still downloading', async () => {
