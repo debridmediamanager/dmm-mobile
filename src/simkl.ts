@@ -134,6 +134,8 @@ export class SimklAccount {
 	/** Simkl refused the login: connect again. */
 	refused = false;
 	version = 0;
+	/** Times it was disconnected: a renewal under way then must not sign it in again. */
+	private left = 0;
 
 	constructor(private readonly call: Call = simklCall, private readonly store: SecretStore = secureStore, private readonly now: () => number = Date.now) {}
 
@@ -183,10 +185,15 @@ export class SimklAccount {
 
 	/** Forgets the login and revokes it: the grant is this device's alone. */
 	async disconnect(): Promise<void> {
+		this.left++;
 		await this.load();
 		const login = this.stored.login;
 		await this.save();
-		if (login) void this.call('POST', '/oauth2/revoke', { client_id: SIMKL_CLIENT_ID, token: login.refreshToken }).catch(() => undefined);
+		if (login) this.revoke(login);
+	}
+
+	private revoke(login: SimklLogin): void {
+		void this.call('POST', '/oauth2/revoke', { client_id: SIMKL_CLIENT_ID, token: login.refreshToken }).catch(() => undefined);
 	}
 
 	/** An access token, renewed in its last hour or at once when Simkl refused it (`stale`); null without a usable login. */
@@ -200,7 +207,12 @@ export class SimklAccount {
 	}
 
 	private async renew(login: SimklLogin): Promise<SimklLogin | null> {
+		const left = this.left;
 		const renewed = await renewSimklLogin(login, this.call, this.now());
+		if (left !== this.left) {
+			if (renewed !== 'relink') this.revoke(renewed);
+			return null;
+		}
 		if (renewed === 'relink') {
 			this.refused = true;
 			this.notify();

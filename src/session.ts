@@ -182,7 +182,17 @@ export class LibrarySession {
 			this.tokens[provider] = credential.token;
 			if (credential.label) this.labels[provider] = credential.label;
 		}
+		// Left by a build before 10 beside the demo or no login at all: nothing on screen would show it syncing.
+		if (!this.hasRealToken()) await this.forgetTrackers().catch(() => undefined);
 		this.notify();
+	}
+
+	private hasRealToken(): boolean {
+		return Object.values(this.tokens).some((token) => token && !isDemoToken(token));
+	}
+
+	private async forgetTrackers(): Promise<void> {
+		await Promise.all([this.trakt?.forget(), this.simkl?.disconnect()]);
 	}
 
 	snapshot(): SessionSnapshot {
@@ -258,7 +268,8 @@ export class LibrarySession {
 	}
 
 	async disconnect(provider: ProviderId): Promise<void> {
-		this.removedLogins.add(provider);
+		// The demo was never saved: leaving it must not take the service's real login out of the saved state.
+		if (!this.isDemo(provider)) this.removedLogins.add(provider);
 		this.schedulePush();
 		this.connectionOperations[provider] += 1;
 		this.generations[provider] += 1;
@@ -275,10 +286,7 @@ export class LibrarySession {
 		this.notify();
 		// Signed out of everything: whoever signs in next must not inherit this Trakt or Simkl login. The demo left on its own
 		// counts too: Settings shows no tracker beside it, so one still syncing could not be seen or disconnected.
-		if (!Object.values(this.tokens).some((token) => token && !isDemoToken(token))) {
-			void this.trakt?.forget();
-			void this.simkl?.disconnect();
-		}
+		if (!this.hasRealToken()) void this.forgetTrackers().catch(() => undefined);
 		try {
 			await this.enqueueStorage(provider, () => this.storage.remove(provider));
 		} catch (error) {
@@ -298,9 +306,12 @@ export class LibrarySession {
 		const credential = this.credentials[provider];
 		const [identity] = credential ? identitiesFor({ [provider]: credential }) : [];
 		if (!identity) return;
+		// Disconnected while DMM was answering: what it held is not signed in to any more.
+		const operation = this.connectionOperations[provider];
+		const current = () => this.connectionOperations[provider] === operation;
 		try {
 			const state = await this.sync.restore(identity);
-			if (state) await this.adoptState(state);
+			if (state && current()) await this.adoptState(state, current);
 		} catch {
 			// DMM unreachable or the login refused there: nothing to bring back this time.
 		}
@@ -311,7 +322,7 @@ export class LibrarySession {
 	 * Connects the logins a DMM web state holds that this device lacks and adopts the settings it has not set:
 	 * a restore after a sign-in, or a TV linked from a phone (DMM's /tv pairing). Failing logins are skipped.
 	 */
-	async adoptState(state: BrowserState): Promise<ProviderId[]> {
+	async adoptState(state: BrowserState, current: () => boolean = () => true): Promise<ProviderId[]> {
 		await this.trakt?.adopt(state);
 		const restored = credentialsFromState(state);
 		for (const other of Object.keys(restored) as ProviderId[]) this.removedLogins.delete(other);
@@ -323,6 +334,7 @@ export class LibrarySession {
 					try {
 						let login = restored[other]!;
 						if (needsRenewal(login) || !login.token) login = await this.api.renewCredential(other, login);
+						if (!current()) return;
 						await this.saveLogin(other, login);
 						await this.refreshProvider(other);
 					} catch {
@@ -374,9 +386,12 @@ export class LibrarySession {
 		const identities = identitiesFor(this.credentials);
 		if (!this.sync || identities.length === 0) return;
 		// Read fresh each time: another device may have saved since, and a cached copy would erase its changes.
+		const left = this.trakt?.left;
 		const remote = (await this.sync.restore(identities[0])) ?? {};
+		// Signed out of everything meanwhile.
+		if (!this.hasRealToken()) return;
 		// A Trakt login renewed or signed in elsewhere since is newer than ours: ours may be dead already.
-		await this.trakt?.adopt(remote);
+		if (this.trakt?.left === left) await this.trakt?.adopt(remote);
 		const removed = this.trakt?.removed ? [...this.removedLogins, 'trakt' as const] : this.removedLogins;
 		const state = mergeState(remote, { ...stateFromApp(this.credentials, await loadSettings()), ...this.trakt?.state() }, removed);
 		await this.sync.save(identities, state);

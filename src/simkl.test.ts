@@ -111,6 +111,20 @@ describe('linking Simkl (device code, live answers 2026-11-12)', () => {
 		expect(account.refused).toBe(true);
 	});
 
+	it('stays signed out, and revokes the new grant, when a renewal finishes after it was disconnected', async () => {
+		let finish!: (answer: unknown) => void;
+		const call = vi.fn((_method: string, path: string) => (path === '/oauth2/token' ? new Promise((resolve) => (finish = resolve)) : Promise.resolve(reply(settings))));
+		const account = new SimklAccount(call as never, memory(), () => NOW);
+		await account.connect({ ...login(), expiresAt: NOW - 1 });
+		const token = account.token();
+		await vi.waitFor(() => expect(call).toHaveBeenCalledWith('POST', '/oauth2/token', expect.anything()));
+		await account.disconnect();
+		finish(reply(refreshReadOnly));
+		expect(await token).toBeNull();
+		expect(account.login).toBeNull();
+		expect(call).toHaveBeenLastCalledWith('POST', '/oauth2/revoke', expect.objectContaining({ token: 'simkl_rt_REFRESHTOKEN' }));
+	});
+
 	it('takes a read-only grant (DMM\'s Kodi link asks for media:read) as read-only', async () => {
 		const account = new SimklAccount(vi.fn(), memory(), () => NOW);
 		await account.connect({ ...login(), scope: refreshReadOnly.body.scope });

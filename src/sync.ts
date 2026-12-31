@@ -119,7 +119,8 @@ export function credentialsFromState(state: BrowserState): Credentials {
 	const dlToken = read('dl:accessToken');
 	if (dlRefresh) found.dl = { token: dlToken ?? '', refresh: dlRefresh, expiresAt: dlToken ? Number(read('dl:tokenExpiry')) || 1 : 1 };
 	else if (read('dl:apiKey')) found.dl = { token: read('dl:apiKey')! };
-	return found;
+	// Never the demo: it opens from its own button, not from what another device or a phone sends.
+	return withoutDemo(found);
 }
 
 /** The settings a saved state holds that this app understands. */

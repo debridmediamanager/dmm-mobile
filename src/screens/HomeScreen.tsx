@@ -9,6 +9,7 @@ import type { LibraryFile, LibraryItem } from '../model';
 import { PROVIDER_META } from '../model';
 import type { RootStackParamList } from '../navigation';
 import { useAppTheme } from '../theme';
+import { emptyLibraryHint } from '../tvHints';
 import { timeLabel, dayLabel, dayStart } from '../calendar';
 import { episodeCode, groupTitles, mainFile, pickCopy, seasonRange } from '../titles';
 import { ActionSheet, EmptyState, ErrorBanner, IconButton, Pressable, Screen, styles, useLayout, type SheetAction } from '../ui';
@@ -302,7 +303,7 @@ export function HomeScreen() {
 			{!ready ? (
 				<EmptyState title="Unlocking secure accounts…" />
 			) : snapshot.items.length === 0 ? (
-				refreshing ? <EmptyState title="Loading library…" /> : <View><EmptyState title="Nothing in your library yet" detail={`Add magnets or .torrent files in Library${discovery ? ', or on DMM web' : ''}. Films and shows show up here as posters, and whatever you start watching waits here to continue.`} />{openLibrary}</View>
+				refreshing ? <EmptyState title="Loading library…" /> : <View><EmptyState title="Nothing in your library yet" detail={emptyLibraryHint(Platform.isTV, Boolean(discovery))} />{openLibrary}</View>
 			) : groups.length === 0 ? (
 				<View><EmptyState title={titles.progress || refreshing ? 'Naming your library…' : 'No films or shows named yet'} detail={titles.error || 'DMM names each release as a film or show; the rest stay in Library.'} />{openLibrary}</View>
 			) : (

@@ -221,6 +221,77 @@ describe('the Trakt login in the saved state (remember across devices)', () => {
 		await vi.waitFor(() => expect(session.trakt!.login).toBeNull());
 	});
 
+	it('drops a tracker an older build left beside the demo before anything can sync it', async () => {
+		secure.set('dmm.library.trakt', JSON.stringify({ login: login(Date.now() + 80 * DAY) }));
+		secure.set('dmm.library.simkl', JSON.stringify({ login: { accessToken: 'SA', refreshToken: 'SR', expiresAt: Date.now() + 80 * DAY, scope: 'media:read media:write' } }));
+		const revoked = vi.fn(async () => new Response('{}'));
+		vi.stubGlobal('fetch', revoked);
+		try {
+			const kept = storage();
+			await kept.set('tb', 'dmmdemo');
+			const session = new LibrarySession(kept, api(), { restore: vi.fn(async () => null), save: vi.fn(async () => undefined) });
+			await session.loadCredentials();
+			await session.trakt!.load();
+			await session.simkl!.load();
+			expect([session.trakt!.login, session.simkl!.login]).toEqual([null, null]);
+			expect(secure.get('dmm.library.trakt')).toBe('{}');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('keeps a tracker beside a real login at start', async () => {
+		secure.set('dmm.library.trakt', JSON.stringify({ login: login(Date.now() + 80 * DAY) }));
+		const kept = storage();
+		await kept.set('tb', 'TBKEY');
+		const session = new LibrarySession(kept, api(), { restore: vi.fn(async () => null), save: vi.fn(async () => undefined) });
+		await session.loadCredentials();
+		await session.trakt!.load();
+		expect(session.trakt!.login).not.toBeNull();
+	});
+
+	it('brings nothing back when DMM answers after the account was disconnected', async () => {
+		let answer!: (state: Record<string, string>) => void;
+		const restore = vi.fn(() => new Promise<Record<string, string> | null>((resolve) => (answer = resolve)));
+		const session = new LibrarySession(storage(), api(), { restore, save: vi.fn(async () => undefined) });
+		await session.connect('tb', 'TBKEY');
+		await vi.waitFor(() => expect(restore).toHaveBeenCalled());
+		await session.disconnect('tb');
+		answer({ ...webState, 'pm:apiKey': '"PMKEY"' });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(session.trakt!.login).toBeNull();
+		expect(session.snapshot().connected.pm).toBe(false);
+	});
+
+	it('does not sign Trakt in again when a renewal finishes after it was disconnected', async () => {
+		let finish!: (answer: { status: number; data: unknown }) => void;
+		const post = vi.fn(() => new Promise<{ status: number; data: any }>((resolve) => (finish = resolve)));
+		const account = new TraktAccount(hooks(), post, memory(), () => NOW);
+		await account.connect(login(NOW - 1));
+		const token = account.token();
+		await vi.waitFor(() => expect(post).toHaveBeenCalled());
+		await account.disconnect();
+		finish({ status: renewed.status, data: renewed.body });
+		expect(await token).toBeNull();
+		expect(account.login).toBeNull();
+	});
+
+	it("leaves a service's saved login alone when only the demo is disconnected from it", async () => {
+		vi.useFakeTimers();
+		try {
+			let remote: Record<string, string> = { 'tb:apiKey': '"REAL"', 'pm:apiKey': '"PMKEY"' };
+			const session = new LibrarySession(storage(), api(), { restore: vi.fn(async () => ({ ...remote })), save: vi.fn(async (_who, state) => void (remote = state)) });
+			await session.connect('tb', 'dmmdemo');
+			await session.connect('pm', 'PMKEY');
+			await vi.advanceTimersByTimeAsync(3000);
+			await session.disconnect('tb');
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(remote['tb:apiKey']).toBe('"REAL"');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('never syncs Trakt for the demo key, and has no Trakt where nothing syncs', () => {
 		expect(new LibrarySession(storage(), api()).trakt).toBeNull();
 	});

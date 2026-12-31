@@ -12,10 +12,13 @@ import { DMM_ORIGIN, pollTvPairing, startTvPairing, type TvPairing } from './tvL
 import type { BrowserState } from './sync';
 import { formatBytes } from './core';
 import { useAppTheme } from './theme';
+import { opensWebPages } from './tvHints';
 import { isWide, keepsSideInsets, screenCornerAdaptation, sheetSideInsets } from './layout';
 
 /** Apple TV lays out 1920×1080 points where Android TV has 960×540 dp; drawing at half size and scaling by two gives both one layout. */
 export const TV_SCALE = Platform.OS === 'ios' && Platform.isTV ? 2 : 1;
+
+const OPENS_WEB = opensWebPages(Platform.OS, Platform.isTV);
 
 /** Wraps the app and each modal's content (a modal is a window of its own) in the Apple TV scale. */
 export function TvScale({ children }: { children: ReactNode }) {
@@ -552,9 +555,9 @@ export function CredentialInput({
 				<View style={{ gap: 10, alignItems: 'center' }}>
 					<Text style={[styles.subheading, { color: theme.muted, textAlign: 'center' }]}>Approve this code on {host(device.verificationUrl)}:</Text>
 					<Text selectable accessibilityLabel={`${meta.label} sign-in code ${device.userCode}`} style={[styles.deviceCode, { color: theme.text }]}>{device.userCode}</Text>
-					<Pressable accessibilityRole="link" accessibilityLabel={`Open ${host(device.verificationUrl)}`} onPress={() => void Linking.openURL(device.verificationUrl)} style={[styles.primaryButton, { backgroundColor: theme.accent, alignSelf: 'stretch' }]}>
+					{OPENS_WEB ? <Pressable accessibilityRole="link" accessibilityLabel={`Open ${host(device.verificationUrl)}`} onPress={() => void Linking.openURL(device.verificationUrl)} style={[styles.primaryButton, { backgroundColor: theme.accent, alignSelf: 'stretch' }]}>
 						<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>Open {host(device.verificationUrl)}</Text>
-					</Pressable>
+					</Pressable> : null}
 					<View style={styles.row}>
 						<ActivityIndicator color={theme.muted} />
 						<Text style={[styles.detailMeta, { color: theme.muted, marginTop: 0 }]}>{busy ? 'Signed in, checking the account…' : 'Waiting for approval…'}</Text>
@@ -588,9 +591,9 @@ export function CredentialInput({
 						<Pressable accessibilityRole="button" accessibilityLabel={`Connect ${meta.label}`} onPress={() => void submit()} disabled={busy || !token.trim()} style={[supportsDeviceLogin(provider) ? styles.outlineButton : styles.primaryButton, supportsDeviceLogin(provider) ? { borderColor: theme.accent, flex: 1, alignItems: 'center', minHeight: 44 } : { backgroundColor: theme.accent, flex: 1 }, { opacity: busy || !token.trim() ? 0.55 : 1 }]}>
 							{busy ? <ActivityIndicator color={supportsDeviceLogin(provider) ? theme.accent : theme.onAccent} /> : <Text style={[styles.primaryButtonText, { color: supportsDeviceLogin(provider) ? theme.accent : theme.onAccent }]}>Save key</Text>}
 						</Pressable>
-						<Pressable accessibilityRole="link" accessibilityLabel={`Get a ${meta.label} ${meta.credentialLabel}`} onPress={() => void Linking.openURL(meta.keyUrl)} hitSlop={8}>
+						{OPENS_WEB ? <Pressable accessibilityRole="link" accessibilityLabel={`Get a ${meta.label} ${meta.credentialLabel}`} onPress={() => void Linking.openURL(meta.keyUrl)} hitSlop={8}>
 							<Text style={{ color: theme.accent, fontWeight: '700' }}>Get key</Text>
-						</Pressable>
+						</Pressable> : null}
 					</View>
 				</>
 			)}

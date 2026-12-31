@@ -138,6 +138,8 @@ export class TraktAccount {
 	refused = false;
 	/** Bumped on every change, for useSyncExternalStore. */
 	version = 0;
+	/** Times it was disconnected or forgotten: an answer asked for before then must not bring the login back. */
+	left = 0;
 
 	constructor(private readonly hooks: TraktHooks, private readonly post: Post = dmmPost, private readonly store: SecretStore = secureStore, private readonly now: () => number = Date.now) {}
 
@@ -199,9 +201,10 @@ export class TraktAccount {
 	/** Reads DMM's saved state once, quietly, and takes a newer Trakt login from it. */
 	async adoptSaved(): Promise<boolean> {
 		await this.load();
+		const left = this.left;
 		try {
 			const state = await this.hooks.pull();
-			return state ? await this.adopt(state) : false;
+			return state && left === this.left ? await this.adopt(state) : false;
 		} catch {
 			return false;
 		}
@@ -218,6 +221,7 @@ export class TraktAccount {
 
 	/** Forgets the login here and, with the next save, in DMM's store. Not revoked: DMM web may be using the same token. */
 	async disconnect(): Promise<void> {
+		this.left++;
 		await this.load();
 		const login = this.stored.login;
 		this.removed = true;
@@ -228,6 +232,7 @@ export class TraktAccount {
 
 	/** Signed out of every provider: the next person signing in must not inherit this Trakt login. */
 	async forget(): Promise<void> {
+		this.left++;
 		await this.load();
 		this.removed = false;
 		this.refused = false;
@@ -249,12 +254,15 @@ export class TraktAccount {
 
 	private async renew(current: TraktLogin): Promise<TraktLogin | null> {
 		let login = current;
+		const left = this.left;
 		// Refresh tokens work once: when DMM web or another device renewed first, ours is dead and theirs is saved at DMM.
 		if (await this.adoptSaved()) {
 			if (this.usable()) return this.usable();
 			login = this.stored.login!;
 		}
+		if (left !== this.left) return null;
 		const renewed = await renewTraktLogin(login, this.post);
+		if (left !== this.left) return null;
 		if (renewed === 'relink') {
 			if (await this.adoptSaved()) return this.usable();
 			this.refused = true;
