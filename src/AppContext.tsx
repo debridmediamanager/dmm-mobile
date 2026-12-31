@@ -64,11 +64,14 @@ interface AppContextValue {
 	trackersAvailable: boolean;
 }
 
+const NO_TRACKERS: TrackerSync[] = [];
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children, session: injectedSession }: { children: React.ReactNode; session?: LibrarySession }) {
 	const session = useMemo(() => injectedSession ?? new LibrarySession(), [injectedSession]);
 	const [ready, setReady] = useState(false);
+	/** The saved logins are read, and a tracker left beside the demo is gone: no screen may start a tracker's sync before. */
+	const [loaded, setLoaded] = useState(false);
 	const [startupError, setStartupError] = useState('');
 	const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => session.snapshot());
 	const sync = useCallback(() => setSnapshot(session.snapshot()), [session]);
@@ -95,6 +98,7 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 		try {
 			await loadDmmOrigin();
 			await session.loadCredentials();
+			setLoaded(true);
 			setReady(true);
 			sync();
 			// DMM web's Trakt login, when this device has none (or an older one), is used as it is; reading it starts a sync.
@@ -191,12 +195,12 @@ export function AppProvider({ children, session: injectedSession }: { children: 
 			linkState,
 			browserState,
 			titles,
-			trakt,
-			simkl,
-			trackers,
+			trakt: loaded ? trakt : null,
+			simkl: loaded ? simkl : null,
+			trackers: loaded ? trackers : NO_TRACKERS,
 			trackersAvailable: session.titleIdentities().length > 0,
 		}),
-		[titles, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
+		[titles, loaded, trakt, simkl, trackers, add, addFile, addMany, browserState, bulk, checkRdUncached, linkState, reinsert, bootstrap, connect, detail, disconnect, openFile, ready, refreshAll, remove, selectFiles, snapshot, startupError]
 	);
 
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
