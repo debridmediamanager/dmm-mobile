@@ -263,6 +263,31 @@ describe('the Trakt login in the saved state (remember across devices)', () => {
 		expect(session.snapshot().connected.pm).toBe(false);
 	});
 
+	it('never saves the next account behind the one that left while DMM was answering', async () => {
+		vi.useFakeTimers();
+		try {
+			const answers: ((state: null) => void)[] = [];
+			const saves: [unknown, Record<string, string>][] = [];
+			const session = new LibrarySession(storage(), api(), { restore: vi.fn(() => new Promise<null>((resolve) => void answers.push(resolve))), save: vi.fn(async (who, state) => void saves.push([who, state])) });
+			await session.connect('tb', 'FIRST');
+			await vi.advanceTimersByTimeAsync(10);
+			answers.shift()!(null);
+			await vi.advanceTimersByTimeAsync(2500);
+			// The save is waiting for DMM's copy.
+			expect(answers).toHaveLength(1);
+			await session.disconnect('tb');
+			await session.connect('pm', 'SECOND');
+			for (let i = 0; i < 6; i++) {
+				answers.splice(0).forEach((answer) => answer(null));
+				await vi.advanceTimersByTimeAsync(2500);
+			}
+			expect(saves.length).toBeGreaterThan(0);
+			for (const [who, state] of saves) expect([JSON.stringify(who).includes('FIRST'), state['pm:apiKey']]).not.toEqual([true, '"SECOND"']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('does not sign Trakt in again when a renewal finishes after it was disconnected', async () => {
 		let finish!: (answer: { status: number; data: unknown }) => void;
 		const post = vi.fn(() => new Promise<{ status: number; data: any }>((resolve) => (finish = resolve)));

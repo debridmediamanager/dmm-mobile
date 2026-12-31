@@ -30,7 +30,7 @@ describe('Settings on a TV', () => {
 	it('gives Privacy policy and Help and support something the remote can focus, below the Version row', async () => {
 		const session = new LibrarySession();
 		await session.connect('tb', DEMO_KEY);
-		context.value = { snapshot: session.snapshot(), trakt: session.trakt, simkl: session.simkl, trackersAvailable: false };
+		context.value = { snapshot: session.snapshot(), trakt: { account: session.trakt }, simkl: { account: session.simkl }, trackersAvailable: false };
 		const html = renderToStaticMarkup(createElement(SettingsScreen));
 		const version = html.indexOf('Version 1.3.0');
 		const privacy = html.indexOf('Privacy policy');

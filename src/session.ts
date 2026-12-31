@@ -250,12 +250,12 @@ export class LibrarySession {
 		void this.restoreAfterLogin(provider);
 	}
 
-	private async saveLogin(provider: ProviderId, input: string | StoredCredential): Promise<void> {
+	private async saveLogin(provider: ProviderId, input: string | StoredCredential, current: () => boolean = () => true): Promise<void> {
 		const credential = typeof input === 'string' ? { token: input.trim() } : { ...input, token: input.token.trim() };
 		const generation = this.generations[provider];
 		const operation = ++this.connectionOperations[provider];
 		const account = await this.api.validateCredential(provider, credential.token);
-		if (!this.isCurrentConnection(provider, generation, operation)) throw new Error('Connection was cancelled.');
+		if (!current() || !this.isCurrentConnection(provider, generation, operation)) throw new Error('Connection was cancelled.');
 		if (account.label) credential.label = account.label;
 		await this.enqueueStorage(provider, () => this.storage.set(provider, serializeCredential(credential)));
 		if (!this.isCurrentConnection(provider, generation, operation)) throw new Error('Connection was cancelled.');
@@ -335,13 +335,14 @@ export class LibrarySession {
 						let login = restored[other]!;
 						if (needsRenewal(login) || !login.token) login = await this.api.renewCredential(other, login);
 						if (!current()) return;
-						await this.saveLogin(other, login);
+						await this.saveLogin(other, login, current);
 						await this.refreshProvider(other);
 					} catch {
 						// A saved login that no longer works is left for the user to sign in again.
 					}
 				})
 		);
+		if (!current()) return [];
 		const local = await loadSettings();
 		const remote = settingsFromState(state);
 		for (const name of Object.keys(remote) as SettingName[]) {
@@ -388,8 +389,8 @@ export class LibrarySession {
 		// Read fresh each time: another device may have saved since, and a cached copy would erase its changes.
 		const left = this.trakt?.left;
 		const remote = (await this.sync.restore(identities[0])) ?? {};
-		// Signed out of everything meanwhile.
-		if (!this.hasRealToken()) return;
+		// Signed out, or in with another account, meanwhile: its login must not be saved behind the one that left.
+		if (JSON.stringify(identities) !== JSON.stringify(identitiesFor(this.credentials))) return this.schedulePush();
 		// A Trakt login renewed or signed in elsewhere since is newer than ours: ours may be dead already.
 		if (this.trakt?.left === left) await this.trakt?.adopt(remote);
 		const removed = this.trakt?.removed ? [...this.removedLogins, 'trakt' as const] : this.removedLogins;

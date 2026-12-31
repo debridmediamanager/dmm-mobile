@@ -24,8 +24,8 @@ describe('demo settings', () => {
 		await session.connect('tb', DEMO_KEY);
 		context.value = {
 			snapshot: session.snapshot(),
-			trakt: session.trakt,
-			simkl: session.simkl,
+			trakt: { account: session.trakt },
+			simkl: { account: session.simkl },
 			trackersAvailable: session.titleIdentities().length > 0,
 		};
 		const html = renderToStaticMarkup(createElement(SettingsScreen));
@@ -35,5 +35,16 @@ describe('demo settings', () => {
 		expect(html).toContain('This device only');
 		expect(html).not.toContain('Always on in the app');
 		expect(html).not.toMatch(/Connect (Trakt|Simkl)/);
+	});
+
+	it('shows a tracker that is linked beside the demo, so what syncs can be seen and disconnected', async () => {
+		const session = new LibrarySession();
+		await session.connect('tb', DEMO_KEY);
+		await session.trakt!.connect({ accessToken: 'AT', refreshToken: 'RT', expiresAt: Date.now() + 9e8, slug: 'dmm-test' });
+		const tracker = { account: session.trakt, api: { name: 'Trakt' }, subscribe: () => () => undefined, getVersion: () => 0 };
+		context.value = { snapshot: session.snapshot(), trakt: tracker, simkl: { account: session.simkl }, trackersAvailable: false };
+		const html = renderToStaticMarkup(createElement(SettingsScreen));
+		expect(html).toMatch(/Disconnect Trakt/);
+		expect(html).not.toMatch(/Connect Simkl/);
 	});
 });
