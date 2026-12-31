@@ -4,3 +4,9 @@ export const emptyLibraryHint = (tv: boolean, web: boolean): string =>
 
 /** Apple TV has no browser: a button that opens a web page would do nothing there. */
 export const opensWebPages = (os: string, tv: boolean): boolean => !(os === 'ios' && tv);
+
+/**
+ * Whether Settings shows a tracker's row. A linked one always has it: whatever way it was linked, what syncs can be seen
+ * and disconnected. An unlinked one is offered only beside a real login, not to the demo.
+ */
+export const showsTracker = (available: boolean, linked: boolean): boolean => available || linked;

@@ -11,6 +11,7 @@ import { addChoiceFor, type AddChoice } from '../multiAdd';
 import { playersForPlatform } from '../player';
 import { loadSettings, onSettingsChange, saveSetting, type AppSettings, type SettingName } from '../settings';
 import { useAppTheme } from '../theme';
+import { showsTracker } from '../tvHints';
 import { UpdateRows } from './UpdateRows';
 import { pageCodeButton, scrollOncePerOpening } from '../pageCode';
 import { ActionSheet, DropdownChip, FilterButton, Pressable, QrCode, Screen, styles, type SheetAction, useLayout } from '../ui';
@@ -50,8 +51,8 @@ function TrackerRow<Login, Link extends TrackerLink>({ tracker, account, start, 
 }) {
 	const theme = useAppTheme();
 	const { name } = tracker.api;
-	useSyncExternalStore(account.subscribe, account.getVersion);
-	useSyncExternalStore(tracker.subscribe, tracker.getVersion);
+	useSyncExternalStore(account.subscribe, account.getVersion, account.getVersion);
+	useSyncExternalStore(tracker.subscribe, tracker.getVersion, tracker.getVersion);
 	const [link, setLink] = useState<TrackerLink | null>(null);
 	const [error, setError] = useState('');
 	const waiting = useRef<{ cancelled: boolean } | null>(null);
@@ -145,6 +146,8 @@ function TrackerRow<Login, Link extends TrackerLink>({ tracker, account, start, 
 }
 
 /** The DMM web Settings that apply to the app, under the same keys so they follow you across devices. */
+const never = () => () => undefined;
+
 export function SettingsScreen() {
 	const theme = useAppTheme();
 	const { wide } = useLayout();
@@ -189,6 +192,11 @@ export function SettingsScreen() {
 	const players = playersForPlatform();
 	const player = players.find((option) => option.id === settings.player) ?? players[0];
 	const connected = PROVIDERS.filter((id) => snapshot.connected[id]);
+	// A login read or adopted while Settings is open shows its row at once.
+	const traktLogin = () => trakt?.account.login;
+	useSyncExternalStore(trakt ? trakt.account.subscribe : never, traktLogin, traktLogin);
+	const simklLogin = () => simkl?.account.login;
+	useSyncExternalStore(simkl ? simkl.account.subscribe : never, simklLogin, simklLogin);
 	const demoOnly = !trackersAvailable && Boolean(trakt || simkl) && connected.length > 0;
 	// A saved provider that is not connected here (it may be on DMM web) leaves adds on the first connected one.
 	const addProvider = settings.addProvider && (settings.addProvider === 'all' || connected.includes(settings.addProvider as ProviderId)) ? addChoiceFor(settings.addProvider, connected) : null;
@@ -225,7 +233,7 @@ export function SettingsScreen() {
 					'Add a provider in Accounts to link a tracker here. A linked tracker syncs watch history and adds Lists to Home. Demo playback stays on this device.',
 					null
 				) : null}
-				{trakt && trackersAvailable ? (
+				{trakt && showsTracker(trackersAvailable, Boolean(trakt.account.login)) ? (
 					<TrackerRow<TraktLogin, TraktLink>
 						tracker={trakt}
 						account={trakt.account}
@@ -236,7 +244,7 @@ export function SettingsScreen() {
 						reveal={reveal}
 					/>
 				) : null}
-				{simkl && trackersAvailable ? (
+				{simkl && showsTracker(trackersAvailable, Boolean(simkl.account.login)) ? (
 					<TrackerRow
 						tracker={simkl}
 						account={simkl.account}

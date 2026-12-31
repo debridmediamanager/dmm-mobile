@@ -405,9 +405,10 @@ export function ActionSheet({ title, detail, actions, onClose, landscape = false
 		// iOS presents a Modal in portrait unless told otherwise, turning the landscape player behind it sideways.
 		<Modal visible animationType="slide" transparent onRequestClose={onClose} supportedOrientations={landscape ? ['landscape'] : undefined}>
 			<TvScale>
-			{/* Neither layer takes a remote's focus: only the actions in the sheet should. */}
-			<RNPressable focusable={false} style={sheetStyles.backdrop} onPress={onClose} accessibilityLabel="Close actions">
-				<RNPressable focusable={false} style={[sheetStyles.sheet, { backgroundColor: theme.surface }]} onPress={() => undefined}>
+			{/* Neither layer takes a remote's focus: only the actions in the sheet should. Nor is either an accessibility element: iOS
+			    treats one as a single item, and VoiceOver could not reach the actions inside (found 2026-12-31). */}
+			<RNPressable accessible={false} focusable={false} style={sheetStyles.backdrop} onPress={onClose}>
+				<RNPressable accessible={false} focusable={false} style={[sheetStyles.sheet, { backgroundColor: theme.surface }]} onPress={() => undefined}>
 					<View style={styles.rowBetween}>
 						<Text numberOfLines={3} style={[styles.modalTitle, { flex: 1, color: theme.text }]}>{title}</Text>
 						<Pressable accessibilityRole="button" accessibilityLabel="Close actions" onPress={onClose} hitSlop={10}><Icon name="close" size={24} color={theme.muted} /></Pressable>
@@ -542,7 +543,7 @@ export function CredentialInput({
 			const login = await startDeviceLogin(provider);
 			if (controller.signal.aborted) return;
 			setDevice(login);
-			void Linking.openURL(login.verificationUrl).catch(() => undefined);
+			if (OPENS_WEB) void Linking.openURL(login.verificationUrl).catch(() => undefined);
 			const credential = await waitForApproval(login, controller.signal);
 			if (!credential) return;
 			await onConnect(credential);
@@ -578,7 +579,7 @@ export function CredentialInput({
 				</View>
 			) : device ? (
 				<View style={{ gap: 10, alignItems: 'center' }}>
-					<Text style={[styles.subheading, { color: theme.muted, textAlign: 'center' }]}>Approve this code on {host(device.verificationUrl)}:</Text>
+					<Text style={[styles.subheading, { color: theme.muted, textAlign: 'center' }]}>Approve this code on {OPENS_WEB ? host(device.verificationUrl) : device.verificationUrl.replace(/^https?:\/\//, '')}:</Text>
 					<Text selectable accessibilityLabel={`${meta.label} sign-in code ${device.userCode}`} style={[styles.deviceCode, { color: theme.text }]}>{device.userCode}</Text>
 					{OPENS_WEB ? <Pressable accessibilityRole="link" accessibilityLabel={`Open ${host(device.verificationUrl)}`} onPress={() => void Linking.openURL(device.verificationUrl)} style={[styles.primaryButton, { backgroundColor: theme.accent, alignSelf: 'stretch' }]}>
 						<Text style={[styles.primaryButtonText, { color: theme.onAccent }]}>Open {host(device.verificationUrl)}</Text>
