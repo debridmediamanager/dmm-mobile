@@ -59,12 +59,9 @@ const ORIGIN_KEY = 'dmm.library.origin';
 /** Reads this device's DMM server before anything calls DMM. */
 export async function loadDmmOrigin(): Promise<void> {
 	if (Platform.OS === 'web') return;
-	try {
-		const saved = await SecureStore.getItemAsync(ORIGIN_KEY);
-		if (saved) setDmmOrigin(normalizeDmmOrigin(saved));
-	} catch {
-		// Unreadable or no longer valid: debridmediamanager.com.
-	}
+	// A failed read stops the start, which offers Retry: going on would send a self-hoster's logins to debridmediamanager.com.
+	const saved = await SecureStore.getItemAsync(ORIGIN_KEY);
+	if (saved) setDmmOrigin(normalizeDmmOrigin(saved));
 }
 
 /** Saves the DMM server typed in (blank = debridmediamanager.com) and returns it as used. */
