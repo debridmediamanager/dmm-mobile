@@ -209,7 +209,11 @@ export class SimklAccount {
 		await this.load();
 		const login = this.stored.login;
 		await this.save();
-		if (login) void this.call('POST', '/oauth2/revoke', { client_id: SIMKL_CLIENT_ID, token: login.refreshToken }).catch(() => undefined);
+		if (login) this.revoke(login);
+	}
+
+	private revoke(login: SimklLogin): void {
+		void this.call('POST', '/oauth2/revoke', { client_id: SIMKL_CLIENT_ID, token: login.refreshToken }).catch(() => undefined);
 	}
 
 	/** An access token, renewed in its last hour or at once when Simkl refused it (`stale`); null without a usable login. */
@@ -225,7 +229,10 @@ export class SimklAccount {
 	private async renew(login: SimklLogin): Promise<SimklLogin | null> {
 		const renewed = await renewSimklLogin(login, this.call, this.now());
 		// Disconnected, or connected again, meanwhile: that stands.
-		if (this.stored.login !== login) return this.login;
+		if (this.stored.login !== login) {
+			if (!this.stored.login && renewed !== 'relink') this.revoke(renewed);
+			return this.login;
+		}
 		if (renewed === 'relink') {
 			this.refused = true;
 			this.notify();

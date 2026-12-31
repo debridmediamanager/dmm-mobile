@@ -74,6 +74,10 @@ describe('DMM web state <-> app', () => {
 		expect(credentialsFromState(state).tb).toEqual({ token: 'TBKEY' });
 	});
 
+	it('never takes the demo from a saved state or a phone', () => {
+		expect(credentialsFromState({ 'tb:apiKey': '"dmmdemo"', 'pm:apiKey': '"PMKEY"' })).toEqual({ pm: { token: 'PMKEY' } });
+	});
+
 	// DMM web knows players as "<os>/<app>": on 2026-11-12 its Watch POSTed /api/watch/resolve/browser and got a 404.
 	it("keeps the app's own players ('builtin', 'browser') off DMM web, whose Watch would fail on them", () => {
 		expect(stateFromApp({}, { player: 'builtin', addProvider: 'rd' })).toEqual({ 'settings:addMagnetProvider': 'rd' });

@@ -305,10 +305,22 @@ export class LibrarySession {
 			this.tokens[provider] = credential.token;
 			if (credential.label) this.labels[provider] = credential.label;
 		}
+		// Left by an older build beside the demo: nothing on screen would show it syncing.
+		if (this.demoAlone()) await this.forgetTrackers().catch(() => undefined);
 		this.notify();
 		if (!this.sync) return;
 		await this.log.load();
 		if (!this.allReached()) this.schedulePush();
+	}
+
+	/** Signed in to the demo and nothing else: Settings shows no tracker then. */
+	private demoAlone(): boolean {
+		const tokens = Object.values(this.tokens).filter(Boolean);
+		return tokens.length > 0 && tokens.every(isDemoToken);
+	}
+
+	private async forgetTrackers(): Promise<void> {
+		await Promise.all([this.trakt?.forget(), this.simkl?.disconnect()]);
 	}
 
 	snapshot(): SessionSnapshot {
@@ -454,7 +466,8 @@ export class LibrarySession {
 	}
 
 	async disconnect(provider: ProviderId): Promise<void> {
-		if (this.sync) void this.log.change([provider]).catch(() => undefined);
+		// The demo was never saved: leaving it must not take the service's real login out of the saved state.
+		if (this.sync && !this.isDemo(provider)) void this.log.change([provider]).catch(() => undefined);
 		this.schedulePush();
 		this.connectionOperations[provider] += 1;
 		this.dropLibrary(provider);
@@ -463,10 +476,7 @@ export class LibrarySession {
 		if (!Object.values(this.tokens).some(Boolean)) void this.forgetAll();
 		// The demo left on its own counts for the trackers: Settings shows none beside it, so one still syncing could not be
 		// seen or disconnected.
-		else if (!Object.values(this.tokens).some((token) => token && !isDemoToken(token))) {
-			void this.trakt?.forget();
-			void this.simkl?.disconnect();
-		}
+		else if (this.demoAlone()) void this.forgetTrackers().catch(() => undefined);
 		this.notify();
 		try {
 			await this.keepLogin(provider);
