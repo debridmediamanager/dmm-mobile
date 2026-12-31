@@ -513,7 +513,7 @@ export class LibrarySession {
 	 * `still`: from before the state was read, so that a provider disconnected since stays so.
 	 */
 	async adoptState(state: BrowserState, still: Scope = this.scope()): Promise<ProviderId[]> {
-		if (!(await this.adoptInto([this.trakt, this.sponsor, this.easynews, this.accounts, webPrefs], state, still))) return [];
+		if (!(await this.adoptInto([this.sponsor, this.easynews, this.accounts, webPrefs], state, still))) return [];
 		const restored = credentialsFromState(state);
 		const others = (Object.keys(restored) as ProviderId[]).filter((other) => still(other));
 		await Promise.all(
@@ -532,6 +532,8 @@ export class LibrarySession {
 					}
 				})
 		);
+		// Only beside a login that works: a tracker alone would sync with nothing on screen to show or disconnect it.
+		if (this.hasRealLogin && !(await this.adoptInto([this.trakt], state, still))) return [];
 		const local = await loadSettings();
 		if (!still()) return [];
 		const remote = settingsFromState(state);
