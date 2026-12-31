@@ -59,8 +59,8 @@ It lists and plays files in the user's own Real-Debrid, AllDebrid, TorBox, Premi
 - Player: subtitles, audio, chapters, speed, delays, sleep timer, other copies, next episode; or another player app.
 - iPhone, iPad: share magnet, file or hash list links (a hash list opens on our site, where signed-in users can add its items), back up and restore, local episode alerts.
 - Calendar: episodes of the user's shows.
-- Trakt or Simkl, connected in Settings: watch history, Trakt lists the user made or liked, Simkl status lists. These can show titles the user does not have, with details (on Simkl's site too) but nothing to play or download. A Trakt login saved on our site is used automatically.
-- Hold a Home poster or an episode's watched box for actions, a Calendar entry for its show, a row under Torrents to select it.
+- Trakt or Simkl, connected in Settings: watch history, Trakt lists the user made or liked, Simkl status lists. These can show titles the user does not have, with details (on iPhone and iPad also on Simkl's site) but nothing to play or download. A Trakt login saved on our site is used automatically.
+- Hold a film or Continue Watching poster on Home or an episode's watched box for actions, a Calendar entry for its show, a row under Torrents to select it.
 - Logins and settings sync through debridmediamanager.com, or the user's own server set in Accounts.
 Some actions depend on the service: file selection is Real-Debrid only; TorBox also lists web and Usenet downloads. Nothing is switched on or off remotely.
 

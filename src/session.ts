@@ -259,6 +259,10 @@ export class LibrarySession {
 		if (account.label) credential.label = account.label;
 		await this.enqueueStorage(provider, () => this.storage.set(provider, serializeCredential(credential)));
 		if (!this.isCurrentConnection(provider, generation, operation)) throw new Error('Connection was cancelled.');
+		if (!current()) {
+			await this.enqueueStorage(provider, () => this.storage.remove(provider));
+			throw new Error('Connection was cancelled.');
+		}
 		this.credentials[provider] = credential;
 		this.tokens[provider] = credential.token;
 		if (account.label) this.labels[provider] = account.label;
@@ -323,7 +327,6 @@ export class LibrarySession {
 	 * a restore after a sign-in, or a TV linked from a phone (DMM's /tv pairing). Failing logins are skipped.
 	 */
 	async adoptState(state: BrowserState, current: () => boolean = () => true): Promise<ProviderId[]> {
-		await this.trakt?.adopt(state);
 		const restored = credentialsFromState(state);
 		for (const other of Object.keys(restored) as ProviderId[]) this.removedLogins.delete(other);
 		await Promise.all(
@@ -343,6 +346,8 @@ export class LibrarySession {
 				})
 		);
 		if (!current()) return [];
+		// Only beside a login that works: a tracker alone would sync with nothing on screen to show or disconnect it.
+		if (this.hasRealToken()) await this.trakt?.adopt(state);
 		const local = await loadSettings();
 		const remote = settingsFromState(state);
 		for (const name of Object.keys(remote) as SettingName[]) {
@@ -393,12 +398,17 @@ export class LibrarySession {
 		if (JSON.stringify(identities) !== JSON.stringify(identitiesFor(this.credentials))) return this.schedulePush();
 		// A Trakt login renewed or signed in elsewhere since is newer than ours: ours may be dead already.
 		if (this.trakt?.left === left) await this.trakt?.adopt(remote);
-		const removed = this.trakt?.removed ? [...this.removedLogins, 'trakt' as const] : this.removedLogins;
-		const state = mergeState(remote, { ...stateFromApp(this.credentials, await loadSettings()), ...this.trakt?.state() }, removed);
+		const settings = await loadSettings();
+		// Again, as reading took a moment. No wait from here to the request.
+		if (JSON.stringify(identities) !== JSON.stringify(identitiesFor(this.credentials))) return this.schedulePush();
+		const logins = [...this.removedLogins];
+		const traktRemoved = this.trakt?.removed;
+		const state = mergeState(remote, { ...stateFromApp(this.credentials, settings), ...this.trakt?.state() }, traktRemoved ? [...logins, 'trakt' as const] : logins);
 		await this.sync.save(identities, state);
 		// Those logins are gone from DMM now; a later save must not erase them if another device adds them back.
-		this.removedLogins.clear();
-		if (this.trakt) this.trakt.removed = false;
+		// One removed while this save was under way is still to be said.
+		logins.forEach((provider) => this.removedLogins.delete(provider));
+		if (this.trakt && traktRemoved) this.trakt.removed = false;
 	}
 
 	async refreshProvider(provider: ProviderId): Promise<void> {

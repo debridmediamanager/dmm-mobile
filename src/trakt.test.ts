@@ -288,6 +288,52 @@ describe('the Trakt login in the saved state (remember across devices)', () => {
 		}
 	});
 
+	it('links no tracker from a phone whose debrid logins all fail', async () => {
+		const session = new LibrarySession(storage(), { ...api(), validateCredential: vi.fn(async () => { throw new Error('refused'); }) } as never, { restore: vi.fn(async () => null), save: vi.fn(async () => undefined) });
+		expect(await session.adoptState(webState as never)).toEqual([]);
+		expect(session.trakt!.login).toBeNull();
+	});
+
+	it('still removes a login disconnected while an earlier save was under way', async () => {
+		vi.useFakeTimers();
+		try {
+			const saves: Record<string, string>[] = [];
+			let release: () => void = () => undefined;
+			const session = new LibrarySession(storage(), api(), {
+				restore: vi.fn(async () => saves.at(-1) ?? null),
+				save: vi.fn(async (_who, state) => { saves.push(state as never); if (saves.length === 1) await new Promise<void>((resolve) => (release = resolve)); }),
+			} as never);
+			await session.connect('tb', 'FIRST');
+			await session.connect('pm', 'SECOND');
+			await vi.advanceTimersByTimeAsync(2500);
+			expect(saves).toHaveLength(1);
+			await session.disconnect('pm');
+			release();
+			await vi.advanceTimersByTimeAsync(6000);
+			expect(saves.length).toBeGreaterThan(1);
+			expect(saves.at(-1)).not.toHaveProperty('pm:apiKey');
+			expect(JSON.stringify(saves.at(-1))).not.toContain('SECOND');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('takes back a restored login stored after the account it came with was disconnected', async () => {
+		const kept = storage();
+		const set = kept.set.bind(kept);
+		let release: () => void = () => undefined;
+		const waiting = vi.fn();
+		kept.set = (async (provider: 'tb' | 'pm', value: string) => { if (provider === 'pm') { waiting(); await new Promise<void>((resolve) => (release = resolve)); } return set(provider, value); }) as never;
+		const remove = vi.spyOn(kept, 'remove');
+		const session = new LibrarySession(kept, api(), { restore: vi.fn(async () => ({ 'pm:apiKey': '"SECOND"' })), save: vi.fn(async () => undefined) } as never);
+		await session.connect('tb', 'FIRST');
+		await vi.waitFor(() => expect(waiting).toHaveBeenCalled());
+		await session.disconnect('tb');
+		release();
+		await vi.waitFor(() => expect(remove).toHaveBeenCalledWith('pm'));
+		expect(session.snapshot().connected.pm).toBeFalsy();
+	});
+
 	it('does not sign Trakt in again when a renewal finishes after it was disconnected', async () => {
 		let finish!: (answer: { status: number; data: unknown }) => void;
 		const post = vi.fn(() => new Promise<{ status: number; data: any }>((resolve) => (finish = resolve)));
