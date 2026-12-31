@@ -581,7 +581,12 @@ export function PlayerScreen({ route, navigation }: Props) {
 					showNowPlaying={false}
 					progressUpdateInterval={500}
 					onProgress={({ currentTime, duration: length }) => {
-						if (currentTime * 1000 !== position.current.time) position.current.movedAt = Date.now();
+						if (currentTime * 1000 !== position.current.time) {
+							position.current.movedAt = Date.now();
+							// It plays: libVLC does not always say that buffering ended, and the spinner stayed over the film (seen on
+							// iPhone, iPad and Apple TV simulators, 2026-12-31).
+							setBuffering(false);
+						}
 						position.current.time = currentTime * 1000;
 						if (length > 0 && length * 1000 !== position.current.duration) {
 							position.current.duration = length * 1000;
