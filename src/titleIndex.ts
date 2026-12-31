@@ -145,7 +145,7 @@ export class TitleIndex {
 		const identities = this.logins();
 		const now = this.now();
 		const todo = items.filter((item) => {
-			if (!identifiable(item) || demoIdentification(item.hash)) return false;
+			if (item.demo || !identifiable(item) || demoIdentification(item.hash)) return false;
 			const answer = this.cached.answers[identificationKey(item)];
 			return !answer || (answer[1] === null && now - answer[0] > MISS_TTL);
 		});

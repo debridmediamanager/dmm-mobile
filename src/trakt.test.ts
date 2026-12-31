@@ -231,6 +231,16 @@ describe('the Trakt login in the saved state (remember across devices)', () => {
 		expect(session.trakt!.removed).toBe(false);
 	});
 
+	it('forgets Trakt when only the demo is left, where Settings has no row to disconnect it with', async () => {
+		const sync: BrowserStateApi = { restore: vi.fn(async () => ({ ...webState })), save: vi.fn(async () => undefined) };
+		const session = new LibrarySession(storage(), api(), sync);
+		await session.connect('rd', 'dmmdemo');
+		await session.connect('tb', 'TBKEY');
+		await vi.waitFor(() => expect(session.trakt!.login).not.toBeNull());
+		await session.disconnect('tb');
+		await vi.waitFor(() => expect(session.trakt!.login).toBeNull());
+	});
+
 	it('never syncs Trakt for the demo key, and has no Trakt where nothing syncs', () => {
 		expect(new LibrarySession(storage(), api()).trakt).toBeNull();
 	});

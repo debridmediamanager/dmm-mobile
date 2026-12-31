@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEMO_KEY, resetDemo, withDemo } from './demo';
+import type { SessionApi } from './session';
 import type { LibraryFile, LibraryItem } from './model';
 import { ProviderApiError } from './providerApi';
 import { TitleIndex, type CacheStore } from './titleIndex';
@@ -357,6 +359,16 @@ describe('TitleIndex', () => {
 		await index.identify([demo]);
 		expect(post).not.toHaveBeenCalled();
 		expect(index.identification(demo)).toEqual({ imdbId: 'tt2285752', title: 'Tears of Steel', year: 2012, kind: 'movie' });
+	});
+
+	it('keeps what is added to the demo from DMM, a real login beside it or not', async () => {
+		const api = withDemo({} as SessionApi);
+		await api.addMagnet('tb', DEMO_KEY, `magnet:?xt=urn:btih:${'b'.repeat(40)}&dn=South+Park+S01`);
+		const added = (await api.listLibrary('tb', DEMO_KEY)).find((item) => item.hash === 'b'.repeat(40))!;
+		resetDemo();
+		const post = vi.fn<Post>(async () => json(200, { results: [null], complete: true }));
+		await new TitleIndex({ identities: () => [PM_LOGIN], scope: () => () => true, detail: vi.fn() }, memoryStore(), post).identify([added]);
+		expect(post).not.toHaveBeenCalled();
 	});
 
 	it("reads Real-Debrid file lists one at a time, waits out a 429, and keeps finished ones", async () => {

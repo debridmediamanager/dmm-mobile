@@ -461,6 +461,12 @@ export class LibrarySession {
 		delete this.tokens[provider];
 		delete this.credentials[provider];
 		if (!Object.values(this.tokens).some(Boolean)) void this.forgetAll();
+		// The demo left on its own counts for the trackers: Settings shows none beside it, so one still syncing could not be
+		// seen or disconnected.
+		else if (!Object.values(this.tokens).some((token) => token && !isDemoToken(token))) {
+			void this.trakt?.forget();
+			void this.simkl?.disconnect();
+		}
 		this.notify();
 		try {
 			await this.keepLogin(provider);
